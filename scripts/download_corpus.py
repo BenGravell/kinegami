@@ -21,7 +21,7 @@ def main():
                 if hashlib.file_digest(existing, "sha256").hexdigest() == expected:
                     print(f"Verified {name}")
                     continue
-        url = f'https://github.com/BenGravell/trajalyzer/releases/download/{manifest["tag"]}/{name}'
+        url = f'https://github.com/BenGravell/kinegami/releases/download/{manifest["tag"]}/{name}'
         print(f"Downloading {name}...", flush=True)
         temporary = None
         try:
