@@ -10,7 +10,7 @@ const origin = [90, 420];
 const speed = 12;
 const scale = 10;
 const simulationStep = 40;
-const streamCount = 9;
+const streamCount = 16;
 const trailCount = 7;
 // Reversed CMasher guppy (Ellert van der Velden, BSD-3-Clause), sampled from
 // https://cmap-docs.readthedocs.io/en/stable/catalog/diverging/cmasher:guppy/
@@ -55,7 +55,7 @@ function advanceFlock(flock, dt, pace) {
       for (let d = 0; d < 4; d++) {
         // Cohesion and alignment are local; separation prevents overlapping streams.
         if (distance < 3.5) {
-          force[d] += 0.035 * delta[d] + 0.12 * (other.velocity[d] - boid.velocity[d]);
+          force[d] += 0.07 * delta[d] + 0.12 * (other.velocity[d] - boid.velocity[d]);
         }
         if (distance < 1.8 && distance > 0.001) {
           force[d] -= (0.32 * delta[d]) / (distance * distance);
