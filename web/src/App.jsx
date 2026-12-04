@@ -46,8 +46,8 @@ const chapters = [
   {
     id: 'cover',
     label: 'Cover',
-    title: 'The Shape of Going Somewhere',
-    introduction: 'How can past drives help a car plan its next move?',
+    title: 'Kinegami',
+    introduction: 'Folding vehicle motion into a compact space.',
   },
   {
     id: 'dataset',
@@ -271,10 +271,10 @@ export default function App() {
         </a>
         <nav className="story-contents" aria-label="Story chapters">
           <ol>
-            {chapters.map(({ id, label }) => (
+            {chapters.map(({ id, title }) => (
               <li key={id}>
                 <Button
-                  label={label}
+                  label={title}
                   variant="ghost"
                   href={`#${id}`}
                   aria-current={id === page ? 'step' : undefined}
