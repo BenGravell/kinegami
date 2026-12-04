@@ -34,7 +34,7 @@ COLUMNS = [
 
 def read_public(url, *, timeout=60):
     """Retry transient S3/network failures during a long corpus extraction."""
-    request = urllib.request.Request(url, headers={"User-Agent": "trajalyzer/0.3"})
+    request = urllib.request.Request(url, headers={"User-Agent": "kinegami/0.3"})
     for attempt in range(6):
         try:
             with urllib.request.urlopen(request, timeout=timeout) as response:

@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta
       name="description"
-      content="Follow recorded drives from Argoverse 2 and see how eight numbers can describe five seconds of slowing, speeding up, or turning."
+      content="Kinegami: Folding vehicle motion into a compact space."
     />
-    <title>Trajalyzer · From observed paths to cubic actions</title>
+    <title>Kinegami: Folding vehicle motion into a compact space.</title>
     <style>
       #startup {
         --startup-ink: #1f1f1f;
@@ -109,7 +109,7 @@
             if (!startup) return;
             startup.querySelector('.startup-spinner').hidden = true;
             startup.querySelector('progress').hidden = true;
-            document.getElementById('startup-message').textContent = 'Couldn’t load Trajalyzer.';
+            document.getElementById('startup-message').textContent = 'Couldn’t load Kinegami.';
             const retry = document.getElementById('startup-retry');
             retry.href = window.location.href;
             retry.hidden = false;
@@ -125,10 +125,10 @@
     </script>
   </head>
   <body>
-    <section id="startup" aria-label="Trajalyzer startup">
+    <section id="startup" aria-label="Kinegami startup">
       <i class="startup-spinner" aria-hidden="true"></i>
-      <p id="startup-message" role="status">Loading Trajalyzer…</p>
-      <progress class="startup-progress" aria-label="Loading Trajalyzer"></progress>
+      <p id="startup-message" role="status">Loading Kinegami…</p>
+      <progress class="startup-progress" aria-label="Loading Kinegami"></progress>
       <a id="startup-retry" href="" hidden>Reload page</a>
       <noscript>Enable JavaScript to read the interactive story.</noscript>
     </section>

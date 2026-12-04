@@ -1,4 +1,4 @@
-name: Deploy Trajalyzer to GitHub Pages
+name: Deploy Kinegami to GitHub Pages
 on:
   push:
     branches: [main]

@@ -10,7 +10,7 @@ export const themes = {
     tokens: {
       ...neutralTheme.tokens,
       '--font-family-body': 'Bitter, Georgia, serif',
-      '--font-family-heading': '"Trajalyzer Figtree", Arial, sans-serif',
+      '--font-family-heading': '"Kinegami Figtree", Arial, sans-serif',
       '--color-background-body': '#D9D9D9',
       '--color-background-surface': '#FFFFFF',
       '--color-background-muted': '#D9D9D9',

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { loadColumnarCatalog, readColumnarRows } from './columnarCorpus.js';
 
-const base = new URL('https://example.test/trajalyzer/');
+const base = new URL('https://example.test/kinegami/');
 const url = new URL('catalog.parquet', base);
 const bytes = await readFile(new URL('../../data/corpus/catalog.parquet', import.meta.url));
 const readRows = (byteLength) =>

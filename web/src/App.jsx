@@ -267,7 +267,7 @@ export default function App() {
     <article className="story">
       <header className="story-header">
         <a className="story-brand" href="#cover">
-          Trajalyzer
+          Kinegami
         </a>
         <nav className="story-contents" aria-label="Story chapters">
           <ol>

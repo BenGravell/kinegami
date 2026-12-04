@@ -1,8 +1,8 @@
-# Trajalyzer · From observed paths to cubic actions
+# Kinegami: Folding vehicle motion into a compact space.
 
-The car slows. Where will it go next? Trajalyzer follows recorded drives to see how cars slow and turn, then fits five seconds of motion with eight numbers. The drives come from [Argoverse 2 Motion Forecasting](https://www.argoverse.org/av2.html) (AV2).
+Kinegami follows recorded trajectories to see how cars drive, then fits five seconds of motion to a compact trajectory generation model. The drives come from [Argoverse 2 Motion Forecasting](https://www.argoverse.org/av2.html) (AV2).
 
-[Read the interactive story](https://bengravell.github.io/trajalyzer/)
+[Read the interactive story](https://bengravell.github.io/kinegami/)
 
 1. **Dataset and paths.** Watch a sample of recorded drives split into 12 groups. Compare the shapes on the same grid, then follow the drives from their shared start in 3D. The gray outline encloses all 80,495 accepted paths.
 2. **Action profiles.** Watch the sampling rate change across the position, acceleration, and curvature plots for the first five seconds of each drive. At 10 Hz, five seconds spans 50 intervals of 100 ms each. Neighboring samples often look alike, which motivates fitting a curve with fewer coefficients.
@@ -66,7 +66,7 @@ Kinematic state is `(x, y, yaw, speed)` and the inferred action is `(acceleratio
 
 ## Publish a full-data corpus
 
-The [AV2 guide](docs/data_sources.md) gives the commands for refreshing the corpus. Upload the Parquet files to a new GitHub Release and update `scripts/corpus-release.json` with the release tag and SHA-256 checksums. The Pages workflow downloads that pinned release and publishes derived assets at <https://bengravell.github.io/trajalyzer/>. The optional `--tracks vehicles` scope retains non-ego vehicle and bus actors for later experiments.
+The [AV2 guide](docs/data_sources.md) gives the commands for refreshing the corpus. Upload the Parquet files to a new GitHub Release and update `scripts/corpus-release.json` with the release tag and SHA-256 checksums. The Pages workflow downloads that pinned release and publishes derived assets at <https://bengravell.github.io/kinegami/>. The optional `--tracks vehicles` scope retains non-ego vehicle and bus actors for later experiments.
 
 AV2 is CC BY-NC-SA 4.0, attributed `© 2021 Argo AI, LLC`. The full-data run reports its actual eligibility count.
 
