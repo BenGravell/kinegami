@@ -2,15 +2,14 @@ import { useLayoutEffect, useRef } from 'react';
 import continuousUrl from '../../data/models/continuous-speed-bank.json?url';
 import { continuousSpeedCoefficients } from './continuousSpeed.js';
 import { rolloutCoefficients } from './rollout.js';
-import coverIndices from './cover-action-indices.json';
 import { concaveHull } from './concaveHull.js';
 
 const width = 960;
-const height = 840;
+const height = 1040;
 const origin = [90, 420];
 const speed = 12;
 const scale = 10;
-const transitionDuration = 6000;
+const simulationStep = 40;
 const streamCount = 9;
 const trailCount = 7;
 // Reversed CMasher guppy (Ellert van der Velden, BSD-3-Clause), sampled from
@@ -32,23 +31,85 @@ function speedColor(value) {
   return `rgb(${guppy[index].map((channel, i) => Math.round(channel + (next[i] - channel) * fraction)).join(', ')})`;
 }
 
-// A stable random selection for each stream and transition keeps the animation
-// continuous when paused, resumed, or sampled at an earlier trail position.
-function selection(stream, transition, count) {
-  const value = Math.sin((stream + 1) * 127.1 + transition * 311.7) * 43758.5453;
-  return Math.floor((value - Math.floor(value)) * count);
+// Each coordinate is a phase on a circle. Shortest wrapped differences keep
+// flock interactions continuous across the seam; cosine maps phases to ranges.
+const tau = 2 * Math.PI;
+const wrap = (value) => ((value % tau) + tau) % tau;
+const difference = (a, b) => ((a - b + 3 * Math.PI) % tau) - Math.PI;
+
+function makeFlock(seed) {
+  return Array.from({ length: streamCount }, (_, i) => ({
+    phase: Array.from({ length: 4 }, (_, d) => wrap((i + 1) * (d + 2) * 2.399 + seed)),
+    velocity: Array.from({ length: 4 }, (_, d) => 0.12 * Math.sin(i * 3.1 + d * 1.7 + seed)),
+  }));
 }
 
-function coefficientsAt(rows, featuredRows, stream, time) {
-  const position = time / transitionDuration + stream * 0.37;
-  const step = Math.floor(position);
-  const fraction = position - step;
-  const blend = fraction * fraction * (3 - 2 * fraction);
-  const candidates = stream === 0 ? featuredRows : rows;
-  const index = (transition) => selection(stream, transition, candidates.length);
-  const from = candidates[index(step)];
-  const to = candidates[index(step + 1)];
-  return from.map((value, i) => value + (to[i] - value) * blend);
+function advanceFlock(flock, dt, pace) {
+  const next = flock.map((boid, i) => {
+    const force = [0, 0, 0, 0];
+    for (let j = 0; j < flock.length; j++) {
+      if (i === j) continue;
+      const other = flock[j];
+      const delta = boid.phase.map((value, d) => difference(other.phase[d], value));
+      const distance = Math.hypot(...delta);
+      for (let d = 0; d < 4; d++) {
+        // Cohesion and alignment are local; separation prevents overlapping streams.
+        if (distance < 3.5) {
+          force[d] += 0.035 * delta[d] + 0.12 * (other.velocity[d] - boid.velocity[d]);
+        }
+        if (distance < 1.8 && distance > 0.001) {
+          force[d] -= (0.32 * delta[d]) / (distance * distance);
+        }
+      }
+    }
+    const velocity = boid.velocity.map((value, d) => value + force[d] * dt);
+    const magnitude = Math.hypot(...velocity);
+    const target = Math.max(0.1 * pace, Math.min(0.34 * pace, magnitude));
+    return {
+      velocity: velocity.map((value) => (magnitude ? (value * target) / magnitude : 0)),
+      phase: boid.phase,
+    };
+  });
+  next.forEach((boid, i) => {
+    flock[i] = {
+      ...boid,
+      phase: boid.phase.map((value, d) => wrap(value + boid.velocity[d] * dt)),
+    };
+  });
+}
+
+function flockCoefficients(flocks, ranges) {
+  return Array.from({ length: streamCount }, (_, i) =>
+    flocks.flatMap((flock, group) =>
+      flock[i].phase.map((phase, d) => {
+        const [min, max] = ranges[group * 4 + d];
+        return (min + max) / 2 + ((max - min) / 2) * Math.cos(phase);
+      }),
+    ),
+  );
+}
+
+// Deterministic low-discrepancy samples cover the eight-dimensional box. The
+// backdrop is a sampled envelope, not an exact boundary of all possible paths.
+function rangeHull(bank, ranges) {
+  const primes = [2, 3, 5, 7, 11, 13, 17, 19];
+  function radicalInverse(index, base) {
+    let value = 0;
+    for (let factor = 1 / base; index; factor /= base) {
+      value += (index % base) * factor;
+      index = Math.floor(index / base);
+    }
+    return value;
+  }
+  const points = [];
+  for (let sample = 0; sample < 2304; sample++) {
+    const coefficients = ranges.map(([min, max], d) => {
+      const fraction = sample < 256 ? (sample >> d) & 1 : radicalInverse(sample - 255, primes[d]);
+      return min + (max - min) * fraction;
+    });
+    points.push(...rolloutCoefficients(bank, coefficients, speed).points);
+  }
+  return concaveHull(points, 20);
 }
 
 function rollout(bank, coefficients) {
@@ -67,11 +128,10 @@ function drawBackdrop(context, colors, hull = []) {
   context.fillRect(0, 0, width, height);
   if (hull.length >= 3) {
     context.fillStyle = '#e3e3e3';
-    // Include each side's reachable area on both sides of the centerline.
-    for (const direction of [1, -1]) {
+    {
       context.beginPath();
       hull.forEach(([x, y], i) => {
-        const point = [origin[0] + x * scale, origin[1] - direction * y * scale];
+        const point = [origin[0] + x * scale, origin[1] - y * scale];
         if (i === 0) context.moveTo(...point);
         else context.lineTo(...point);
       });
@@ -97,7 +157,7 @@ function drawBackdrop(context, colors, hull = []) {
   context.moveTo(40, origin[1] + 0.5);
   context.lineTo(920, origin[1] + 0.5);
   context.moveTo(origin[0] + 0.5, 40);
-  context.lineTo(origin[0] + 0.5, 800);
+  context.lineTo(origin[0] + 0.5, height - 40);
   context.stroke();
   context.globalAlpha = 1;
 }
@@ -129,14 +189,23 @@ export default function CoverTrajectories() {
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const controller = new AbortController();
     let request;
-    let started;
+    let lastFrame;
     let bank;
-    let rows;
-    let featuredRows;
+    let ranges;
+    let flocks;
+    let history = [];
+    let simulatedTime = 0;
     function draw(time) {
       context.drawImage(backdrop, 0, 0);
       if (!bank) return;
-      const featuredCoefficients = coefficientsAt(rows, featuredRows, 0, time);
+      while (simulatedTime + simulationStep <= time) {
+        advanceFlock(flocks[0], simulationStep / 1000, 0.7);
+        advanceFlock(flocks[1], simulationStep / 1000, 1);
+        simulatedTime += simulationStep;
+        history.push(flockCoefficients(flocks, ranges));
+        if (history.length > 50) history.shift();
+      }
+      const featuredCoefficients = history.at(-1)[0];
       featuredCoefficients.forEach((value, i) => {
         if (coefficientCells.current[i]) {
           const rounded = Math.abs(value).toFixed(2);
@@ -150,7 +219,10 @@ export default function CoverTrajectories() {
       for (let trail = trailCount; trail >= 0; trail--) {
         for (let order = 0; order < streamCount; order++) {
           const stream = (order + 1) % streamCount;
-          const coefficients = coefficientsAt(rows, featuredRows, stream, time - trail * 260);
+          const coefficients =
+            history[Math.max(0, history.length - 1 - Math.round((trail * 260) / simulationStep))][
+              stream
+            ];
           const featured = stream === 0;
           context.strokeStyle = featured && trail === 0 ? colors.orange : colors.trace;
           context.globalAlpha =
@@ -169,6 +241,7 @@ export default function CoverTrajectories() {
           if (featured && trail === 0) {
             coefficientTable.current.style.color = terminalColor;
             context.shadowBlur = 0;
+            context.lineWidth = 12;
             for (let i = 1; i < points.length; i++) {
               const [x0, y0] = points[i - 1];
               const [x1, y1] = points[i];
@@ -181,11 +254,6 @@ export default function CoverTrajectories() {
               gradient.addColorStop(0, speedColor(speeds[i - 1]));
               gradient.addColorStop(1, speedColor(speeds[i]));
               context.strokeStyle = gradient;
-              // A constant phase follows rollout time, so the pulse advances
-              // with the simulated flow even as the vehicle changes speed.
-              const sampleTime = (i - 0.5) / bank.sample_rate_hz;
-              const phase = (2 * Math.PI * (time / 1000 - sampleTime)) / 1.5;
-              context.lineWidth = 12 + 4 * Math.sin(phase);
               context.beginPath();
               context.moveTo(origin[0] + x0 * scale, origin[1] - y0 * scale);
               context.lineTo(origin[0] + x1 * scale, origin[1] - y1 * scale);
@@ -213,14 +281,14 @@ export default function CoverTrajectories() {
       context.stroke();
     }
     function tick(now) {
-      started ??= now - elapsed.current;
-      elapsed.current = now - started;
+      if (lastFrame !== undefined) elapsed.current += Math.min(now - lastFrame, 100);
+      lastFrame = now;
       draw(elapsed.current);
       request = requestAnimationFrame(tick);
     }
     function syncMotion() {
       cancelAnimationFrame(request);
-      started = undefined;
+      lastFrame = undefined;
       draw(elapsed.current);
       if (bank && !motion.matches) request = requestAnimationFrame(tick);
     }
@@ -234,22 +302,18 @@ export default function CoverTrajectories() {
         if (controller.signal.aborted) return;
         bank = data;
         const dictionary = continuousSpeedCoefficients(bank, speed, 1024);
-        const points = new Map();
-        for (const coefficients of dictionary) {
-          for (const point of rolloutCoefficients(bank, coefficients, speed).points) {
-            points.set(`${point[0]},${point[1]}`, point);
+        ranges = Array.from({ length: 8 }, (_, i) => {
+          const values = dictionary.map((row) => row[i]);
+          // Curvature is mirrored by the cover, so both turning directions are available.
+          if (i >= 4) {
+            const extent = Math.max(...values.map(Math.abs));
+            return [-extent, extent];
           }
-        }
-        drawBackdrop(backdrop.getContext('2d'), colors, concaveHull([...points.values()], 20));
-        const selectedRows = coverIndices.map((index) => dictionary[index]);
-        // The last four coefficients control curvature in this cover dictionary.
-        rows = [
-          ...selectedRows,
-          ...selectedRows.map((row) => [...row.slice(0, 4), ...row.slice(4).map((v) => -v)]),
-        ];
-        featuredRows = [...rows].sort(
-          (a, b) => Math.hypot(...b.slice(4)) - Math.hypot(...a.slice(4)),
-        );
+          return [Math.min(...values), Math.max(...values)];
+        });
+        drawBackdrop(backdrop.getContext('2d'), colors, rangeHull(bank, ranges));
+        flocks = [makeFlock(0.8), makeFlock(3.2)];
+        history = [flockCoefficients(flocks, ranges)];
         syncMotion();
       })
       .catch((error) => {
@@ -269,7 +333,7 @@ export default function CoverTrajectories() {
         width={width}
         height={height}
         role="img"
-        aria-label="A fan of generated vehicle trajectories continuously changes shape over a grey hull of the action dictionary's reachable positions. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
+        aria-label="A fan of vehicle trajectories changes shape as two flocks steer acceleration and curvature coefficients. A grey sampled envelope shows positions generated from the coefficient ranges. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
       />
       <figcaption className="story-cover-coefficients" ref={coefficientTable}>
         <table aria-label="Highlighted trajectory polynomial coefficients">
