@@ -1,6 +1,18 @@
 import { storyPathGeometry } from './storyPathGeometry.js';
 
+// The figure draws one random member per group. Keep a variety of choices
+// without shipping the entire corpus to every visitor.
+const membersPerGroup = 32;
+
 export function packStoryPaths(catalog, groups) {
+  groups = groups.map(({ members, representative }) => {
+    if (members.length <= membersPerGroup) return { members, representative };
+    const sampled = Array.from({ length: membersPerGroup - 1 }, (_, i) =>
+      members[Math.floor(((i + 0.5) * members.length) / (membersPerGroup - 1))],
+    );
+    if (!sampled.includes(representative)) sampled.push(representative);
+    return { members: sampled, representative };
+  });
   const layout = groups.map(({ members, representative }) => [
     members.length,
     members.indexOf(representative),

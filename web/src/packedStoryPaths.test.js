@@ -33,3 +33,14 @@ test('packed story paths preserve group order, samples and representative geomet
   });
   assert.throws(() => unpackStoryPaths(bytes.buffer.slice(0, -2)), /Incomplete packaged paths/);
 });
+
+test('large groups retain their representative and a bounded spread of members', () => {
+  const catalog = { frames: 1, positionScale: 1 };
+  const members = Array.from({ length: 1000 }, (_, i) => Int16Array.of(i, 0));
+  const bytes = packStoryPaths(catalog, [{ members, representative: members[999] }]);
+  const [group] = unpackStoryPaths(bytes.buffer).clusters;
+  assert.ok(group.members.length <= 32);
+  assert.deepEqual(group.path, [[999, 0]]);
+  assert.ok(group.members.some((path) => path[0] < 30));
+  assert.ok(group.members.some((path) => path[0] > 970));
+});

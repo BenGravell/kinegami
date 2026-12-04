@@ -19,11 +19,12 @@ export function cameraFor(poses, bounds, width, height, descent, playback, contr
   ];
   const target = mapCenter.map((value, i) => mix(value, groupCenter[i], descent));
   // Forward is +X and left is +Y in the shared starting coordinate system.
-  const turn = Math.PI * ease(0, 1, playback);
-  const azimuth = mix((3 * Math.PI) / 2, Math.PI - turn + controls.orbit, descent);
+  const progress = ease(0, 1, playback);
+  const turn = (Math.PI / 6) * progress;
+  const azimuth = mix((3 * Math.PI) / 2, Math.PI + turn + controls.orbit, descent);
   const pitch = Math.max(
     12,
-    Math.min(82, mix(25, 36, playback) + 27 * Math.sin(turn) + controls.tilt),
+    Math.min(82, mix(25, 36, playback) + 27 * Math.sin(Math.PI * progress) + controls.tilt),
   );
   const elevation = mix(Math.PI / 2, (pitch * Math.PI) / 180, descent);
   const x = Math.cos(azimuth);
@@ -52,7 +53,7 @@ export function cameraFor(poses, bounds, width, height, descent, playback, contr
   const fit = Math.hypot(...fits.map((distance) => distance ** 8)) ** 0.125;
   const orbitDistance = (14 ** 8 + fit ** 8) ** 0.125;
   const approach = mix(mapDistance, orbitDistance * controls.distance, descent);
-  const shortfall = Math.max(...fits) * Math.min(1, controls.distance) - approach;
+  const shortfall = Math.max(...fits) - approach;
   const cushion = Math.max(0, 1 - Math.abs(shortfall) / 4) ** 2;
   const distance = approach + ease(0, 0.15, descent) * (Math.max(0, shortfall) + cushion);
   const eye = target.map((value, i) => value - forward[i] * distance);

@@ -3,6 +3,7 @@ import continuousUrl from '../../data/models/continuous-speed-bank.json?url';
 import { continuousSpeedCoefficients } from './continuousSpeed.js';
 import { rolloutCoefficients } from './rollout.js';
 import coverIndices from './cover-action-indices.json';
+import { concaveHull } from './concaveHull.js';
 
 const width = 960;
 const height = 840;
@@ -12,6 +13,24 @@ const scale = 10;
 const transitionDuration = 6000;
 const streamCount = 9;
 const trailCount = 7;
+// Reversed CMasher guppy (Ellert van der Velden, BSD-3-Clause), sampled from
+// https://cmap-docs.readthedocs.io/en/stable/catalog/diverging/cmasher:guppy/
+const guppy =
+  '1ECCBF 27C0C2 2AB4C5 28A9C8 259ECC 2293D1 2387D8 2C79E1 3A69EA 4A56F1 5941EF 622EE0 6422C9 631AAF 5F1396 5A0C7E 5E0F70 6B176D 791C6A 871F67 972062 A71E5C B81B55 C9154B D90A40 EA0131 F7131F FD3613 FE521B FE692B FC7E3D FA914F'
+    .split(' ')
+    .map((hex) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)));
+// The selected cover trajectories' 10th–90th percentile terminal changes are
+// approximately -2.3 to +4.4 m/s. Keep a symmetric, fixed scale across frames.
+const speedDeltaRange = 4.5;
+
+function speedColor(value) {
+  const position =
+    Math.max(0, Math.min(1, 0.5 + (value - speed) / (2 * speedDeltaRange))) * (guppy.length - 1);
+  const index = Math.floor(position);
+  const fraction = position - index;
+  const next = guppy[Math.min(index + 1, guppy.length - 1)];
+  return `rgb(${guppy[index].map((channel, i) => Math.round(channel + (next[i] - channel) * fraction)).join(', ')})`;
+}
 
 // A stable random selection for each stream and transition keeps the animation
 // continuous when paused, resumed, or sampled at an earlier trail position.
@@ -35,17 +54,28 @@ function coefficientsAt(rows, featuredRows, stream, time) {
 function rollout(bank, coefficients) {
   const path = new Path2D();
   path.moveTo(...origin);
-  const { points } = rolloutCoefficients(bank, coefficients, speed);
+  const { points, speeds } = rolloutCoefficients(bank, coefficients, speed);
   for (const [x, y] of points.slice(1)) {
     path.lineTo(origin[0] + x * scale, origin[1] - y * scale);
   }
   const [x, y] = points.at(-1);
-  return { path, end: [origin[0] + x * scale, origin[1] - y * scale] };
+  return { path, points, speeds, end: [origin[0] + x * scale, origin[1] - y * scale] };
 }
 
-function drawBackdrop(context, colors) {
+function drawBackdrop(context, colors, hull = []) {
   context.fillStyle = colors.panel;
   context.fillRect(0, 0, width, height);
+  if (hull.length >= 3) {
+    context.fillStyle = '#e3e3e3';
+    context.beginPath();
+    hull.forEach(([x, y], i) => {
+      const point = [origin[0] + x * scale, origin[1] - y * scale];
+      if (i === 0) context.moveTo(...point);
+      else context.lineTo(...point);
+    });
+    context.closePath();
+    context.fill();
+  }
   context.strokeStyle = colors.grid;
   context.lineWidth = 1;
   context.globalAlpha = 0.2;
@@ -73,6 +103,7 @@ export default function CoverTrajectories() {
   const canvas = useRef(null);
   const elapsed = useRef(0);
   const coefficientCells = useRef([]);
+  const coefficientTable = useRef(null);
 
   useLayoutEffect(() => {
     const surface = canvas.current;
@@ -82,7 +113,7 @@ export default function CoverTrajectories() {
     const colors = {
       panel: style.getPropertyValue('--color-background-surface'),
       grid: style.getPropertyValue('--color-text-secondary'),
-      trace: style.getPropertyValue('--color-border'),
+      trace: '#666666',
       orange: style.getPropertyValue('--color-text-accent'),
       core: style.getPropertyValue('--color-background-surface'),
     };
@@ -130,11 +161,34 @@ export default function CoverTrajectories() {
             context.shadowColor = colors.orange;
             context.shadowBlur = 14;
           }
-          const { path, end } = rollout(bank, coefficients);
-          context.stroke(path);
+          const { path, points, speeds, end } = rollout(bank, coefficients);
+          const terminalColor = speedColor(speeds.at(-1));
+          if (featured && trail === 0) {
+            coefficientTable.current.style.color = terminalColor;
+            context.shadowBlur = 0;
+            for (let i = 1; i < points.length; i++) {
+              const [x0, y0] = points[i - 1];
+              const [x1, y1] = points[i];
+              const gradient = context.createLinearGradient(
+                origin[0] + x0 * scale,
+                origin[1] - y0 * scale,
+                origin[0] + x1 * scale,
+                origin[1] - y1 * scale,
+              );
+              gradient.addColorStop(0, speedColor(speeds[i - 1]));
+              gradient.addColorStop(1, speedColor(speeds[i]));
+              context.strokeStyle = gradient;
+              context.beginPath();
+              context.moveTo(origin[0] + x0 * scale, origin[1] - y0 * scale);
+              context.lineTo(origin[0] + x1 * scale, origin[1] - y1 * scale);
+              context.stroke();
+            }
+          } else {
+            context.stroke(path);
+          }
           context.shadowBlur = 0;
           if (trail === 0) {
-            context.fillStyle = featured ? colors.orange : colors.trace;
+            context.fillStyle = featured ? terminalColor : colors.trace;
             context.beginPath();
             context.arc(...end, featured ? 4 : 2.5, 0, 2 * Math.PI);
             context.fill();
@@ -143,7 +197,7 @@ export default function CoverTrajectories() {
       }
       context.globalAlpha = 1;
       context.fillStyle = colors.panel;
-      context.strokeStyle = colors.orange;
+      context.strokeStyle = speedColor(speed);
       context.lineWidth = 2;
       context.beginPath();
       context.arc(...origin, 6, 0, 2 * Math.PI);
@@ -172,6 +226,13 @@ export default function CoverTrajectories() {
         if (controller.signal.aborted) return;
         bank = data;
         const dictionary = continuousSpeedCoefficients(bank, speed, 1024);
+        const points = new Map();
+        for (const coefficients of dictionary) {
+          for (const point of rolloutCoefficients(bank, coefficients, speed).points) {
+            points.set(`${point[0]},${point[1]}`, point);
+          }
+        }
+        drawBackdrop(backdrop.getContext('2d'), colors, concaveHull([...points.values()], 20));
         const selectedRows = coverIndices.map((index) => dictionary[index]);
         // The last four coefficients control curvature in this cover dictionary.
         rows = [
@@ -200,9 +261,9 @@ export default function CoverTrajectories() {
         width={width}
         height={height}
         role="img"
-        aria-label="A fan of generated vehicle trajectories continuously changes shape, with one orange highlighted trajectory and grey traces."
+        aria-label="A fan of generated vehicle trajectories continuously changes shape over a grey hull of the action dictionary's reachable positions. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
       />
-      <figcaption className="story-cover-coefficients">
+      <figcaption className="story-cover-coefficients" ref={coefficientTable}>
         <table aria-label="Highlighted trajectory polynomial coefficients">
           <thead>
             <tr>

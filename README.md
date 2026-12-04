@@ -1,15 +1,13 @@
-# Kinegami: Folding vehicle motion into a compact space.
+# Kinegami: Folding vehicle motion into a compact space
 
-Kinegami follows recorded trajectories to see how cars drive, then fits five seconds of motion to a compact trajectory generation model. The drives come from [Argoverse 2 Motion Forecasting](https://www.argoverse.org/av2.html) (AV2).
+Kinegami (Kinetic Origami) follows recorded trajectories to see how cars drive, then fits five seconds of motion to a compact trajectory generation model. The drives come from [Argoverse 2 Motion Forecasting](https://www.argoverse.org/av2.html) (AV2).
 
-[Read the interactive story](https://bengravell.github.io/kinegami/)
+Read the interactive data story at [https://bengravell.github.io/kinegami/](https://bengravell.github.io/kinegami/)
 
-1. **Dataset and paths.** Watch a sample of recorded drives split into 12 groups. Compare the shapes on the same grid, then follow the drives from their shared start in 3D. The gray outline encloses all 80,495 accepted paths.
-2. **Action profiles.** Watch the sampling rate change across the position, acceleration, and curvature plots for the first five seconds of each drive. At 10 Hz, five seconds spans 50 intervals of 100 ms each. Neighboring samples often look alike, which motivates fitting a curve with fewer coefficients.
-3. **Cubic actions.** Four coefficients shape the acceleration curve, and four shape the curvature curve. Compare the curves with actions inferred from drives held out of training. Look for changes the fit smooths over.
-4. **Motion planning.** Change the starting speed or add candidate paths to see how much of the fitted corpus each batch reproduces.
-
-Story references include [Data storytelling](https://www.databricks.com/blog/what-is-data-storytelling), [The anatomy of a data story](https://www.lightsondata.com/data-story-anatomy/), and [Midnight Eye’s interview with Hayao Miyazaki](https://old.midnighteye.com/interviews/hayao_miyazaki.shtml).
+Story references include
+- [Data storytelling](https://www.databricks.com/blog/what-is-data-storytelling)
+- [The anatomy of a data story](https://www.lightsondata.com/data-story-anatomy/)
+- [Midnight Eye’s interview with Hayao Miyazaki](https://old.midnighteye.com/interviews/hayao_miyazaki.shtml)
 
 ## Run locally
 

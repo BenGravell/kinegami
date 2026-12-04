@@ -7,6 +7,7 @@ export function rollout(frames, actionAt, initialSpeed, rate) {
   let totalDistance = 0;
   const points = [[0, 0]];
   const distances = [0];
+  const speeds = [initialSpeed];
   for (let t = 0; t < frames - 1; t++) {
     const [acceleration, curvature] = actionAt(t);
     const nextSpeed = Math.max(0, speed + acceleration / rate);
@@ -19,8 +20,9 @@ export function rollout(frames, actionAt, initialSpeed, rate) {
     totalDistance += distance;
     points.push([x, y]);
     distances.push(totalDistance);
+    speeds.push(speed);
   }
-  return { points, distances, totalDistance };
+  return { points, distances, speeds, totalDistance };
 }
 
 export function rolloutActions(actions, initialSpeed, rate) {

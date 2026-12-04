@@ -471,6 +471,11 @@ footer a {
   grid-template-rows: auto minmax(0, 1fr);
 }
 
+.story-cubics .story-prose {
+  min-block-size: 0;
+  overflow: auto;
+}
+
 .story-intro h1 {
   font-family: var(--font-family-heading);
   font-size: clamp(1.5rem, min(5vw, 9dvh), 4.65rem);
@@ -478,6 +483,11 @@ footer a {
   line-height: 0.97;
   letter-spacing: -0.055em;
   text-wrap: balance;
+}
+
+/* Chapter navigation focuses the heading for screen readers, not as a control. */
+#chapter-title:focus {
+  outline: none;
 }
 
 .story-intro p {
@@ -629,7 +639,7 @@ footer a {
   --fit-paper: color-mix(in srgb, var(--fit-ink) 8%, var(--color-background-surface));
   display: grid;
   block-size: 100%;
-  grid-template-rows: auto 2.5rem minmax(0, 1fr) minmax(0, 1fr) 4.5rem;
+  grid-template-rows: minmax(0, 22%) 2.5rem minmax(0, 1fr) minmax(0, 1fr) 4.5rem;
   gap: var(--spacing-2);
   padding: var(--spacing-3);
   font-family: var(--font-family-heading);
@@ -671,6 +681,7 @@ footer a {
   gap: var(--spacing-1) var(--spacing-3);
   padding: 0;
   list-style: none;
+  overflow: auto;
 }
 
 .fit-legend li {
@@ -1264,7 +1275,7 @@ footer a {
   }
 
   .story-cubics .fit-scene {
-    grid-template-rows: auto 1.5rem minmax(0, 1fr) minmax(0, 1fr) 3.75rem;
+    grid-template-rows: minmax(0, 22%) 1.5rem minmax(0, 1fr) minmax(0, 1fr) 3.75rem;
     gap: var(--spacing-1);
     padding: var(--spacing-2);
   }
