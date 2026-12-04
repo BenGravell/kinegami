@@ -67,14 +67,17 @@ function drawBackdrop(context, colors, hull = []) {
   context.fillRect(0, 0, width, height);
   if (hull.length >= 3) {
     context.fillStyle = '#e3e3e3';
-    context.beginPath();
-    hull.forEach(([x, y], i) => {
-      const point = [origin[0] + x * scale, origin[1] - y * scale];
-      if (i === 0) context.moveTo(...point);
-      else context.lineTo(...point);
-    });
-    context.closePath();
-    context.fill();
+    // Include each side's reachable area on both sides of the centerline.
+    for (const direction of [1, -1]) {
+      context.beginPath();
+      hull.forEach(([x, y], i) => {
+        const point = [origin[0] + x * scale, origin[1] - direction * y * scale];
+        if (i === 0) context.moveTo(...point);
+        else context.lineTo(...point);
+      });
+      context.closePath();
+      context.fill();
+    }
   }
   context.strokeStyle = colors.grid;
   context.lineWidth = 1;
@@ -178,6 +181,11 @@ export default function CoverTrajectories() {
               gradient.addColorStop(0, speedColor(speeds[i - 1]));
               gradient.addColorStop(1, speedColor(speeds[i]));
               context.strokeStyle = gradient;
+              // A constant phase follows rollout time, so the pulse advances
+              // with the simulated flow even as the vehicle changes speed.
+              const sampleTime = (i - 0.5) / bank.sample_rate_hz;
+              const phase = (2 * Math.PI * (time / 1000 - sampleTime)) / 1.5;
+              context.lineWidth = 12 + 4 * Math.sin(phase);
               context.beginPath();
               context.moveTo(origin[0] + x0 * scale, origin[1] - y0 * scale);
               context.lineTo(origin[0] + x1 * scale, origin[1] - y1 * scale);
@@ -190,7 +198,7 @@ export default function CoverTrajectories() {
           if (trail === 0) {
             context.fillStyle = featured ? terminalColor : colors.trace;
             context.beginPath();
-            context.arc(...end, featured ? 4 : 2.5, 0, 2 * Math.PI);
+            context.arc(...end, featured ? context.lineWidth / 2 : 2.5, 0, 2 * Math.PI);
             context.fill();
           }
         }
