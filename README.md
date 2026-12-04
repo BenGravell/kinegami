@@ -29,7 +29,7 @@ npm --prefix web run preview
 
 The corpus is downloaded from a versioned GitHub Release into `data/corpus`. The build creates a compact derived path asset; the Parquet files are not published to GitHub Pages.
 
-Activate the Python environment with `source .venv/bin/activate` or, in Git Bash on Windows, `source .venv/Scripts/activate`. `./scripts/check.sh` runs Ruff, Black, Python tests, ESLint, Prettier, and the Vite build. The Pages workflow also validates the downloaded AV2 corpus before deployment.
+Activate the Python environment with `source .venv/bin/activate` or, in Git Bash on Windows, `source .venv/Scripts/activate`. `./scripts/check.sh` runs Ruff, Black, Python tests, ESLint, Prettier, and the Vite build. The pre-push hook and Pages workflow both run `python scripts/pre_push.py`, which also downloads and validates the pinned AV2 corpus. Run `scripts/setup.sh` to install the hooks and dependencies.
 
 The Python package lives in `src/`. Corpus ingestion and export are grouped in `src/corpus/`, and model fitting and search are in `src/experiments/`. The commands in `scripts/` parse CLI arguments and coordinate calls to those modules.
 

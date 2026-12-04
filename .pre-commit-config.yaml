@@ -31,7 +31,7 @@ repos:
         files: ^web/(src/|index\.html|vite\.config\.js|package(-lock)?\.json|eslint\.config\.js|\.prettierrc)
       - id: pre-push
         name: Full local checks
-        entry: ./scripts/check.sh
+        entry: python scripts/pre_push.py
         language: system
         pass_filenames: false
         always_run: true

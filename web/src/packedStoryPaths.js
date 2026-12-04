@@ -7,8 +7,9 @@ const membersPerGroup = 32;
 export function packStoryPaths(catalog, groups) {
   groups = groups.map(({ members, representative }) => {
     if (members.length <= membersPerGroup) return { members, representative };
-    const sampled = Array.from({ length: membersPerGroup - 1 }, (_, i) =>
-      members[Math.floor(((i + 0.5) * members.length) / (membersPerGroup - 1))],
+    const sampled = Array.from(
+      { length: membersPerGroup - 1 },
+      (_, i) => members[Math.floor(((i + 0.5) * members.length) / (membersPerGroup - 1))],
     );
     if (!sampled.includes(representative)) sampled.push(representative);
     return { members: sampled, representative };

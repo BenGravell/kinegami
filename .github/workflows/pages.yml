@@ -27,9 +27,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
         working-directory: web
-      - run: python scripts/download_corpus.py
-      - run: python scripts/check_av2_corpus.py data/corpus --require-source-velocity
-      - run: ./scripts/check.sh
+      - run: python scripts/pre_push.py
       - uses: actions/configure-pages@v5
         with:
           enablement: true
