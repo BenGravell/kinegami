@@ -1,0 +1,62 @@
+"""Render the packaged story windows as a transparent, plot-aligned PNG.
+
+Run after a local production build: python scripts/render-story-raster.py
+"""
+
+import glob
+import gzip
+import json
+import struct
+from pathlib import Path
+
+import numpy as np
+from PIL import (  # pyrefly: ignore [missing-import]  # Optional raster tool.
+    Image,
+    ImageDraw,
+)
+
+root = Path(__file__).resolve().parents[1]
+source = max(
+    glob.glob(str(root / "dist/assets/story-paths*.gz")), key=lambda p: Path(p).stat().st_mtime
+)
+with gzip.open(source, "rb") as compressed:
+    data = compressed.read()
+metadata_size = struct.unpack_from("<I", data)[0]
+metadata = json.loads(data[4 : 4 + metadata_size])
+catalog = metadata["catalog"]
+scale = catalog["positionScale"]
+bounds = catalog["bounds"]
+longest = max((bounds[1][i] - bounds[0][i]) * scale for i in range(2))
+padding = longest * 0.035
+low = [min(0, bounds[0][i] * scale) - padding for i in range(2)]
+high = [max(0, bounds[1][i] * scale) + padding for i in range(2)]
+width = 1600
+height = round(width * (high[1] - low[1]) / (high[0] - low[0]))
+pixel_scale = width / (high[0] - low[0])
+density = np.zeros((height, width), dtype=np.uint16)
+offset = 4 + metadata_size
+path_length = catalog["frames"] * 2
+count = sum(group[0] for group in metadata["layout"])
+batch_size = 20
+for start in range(0, count, batch_size):
+    batch = Image.new("L", (width, height))
+    draw = ImageDraw.Draw(batch)
+    for _ in range(min(batch_size, count - start)):
+        delta = struct.unpack_from(f"<{path_length}h", data, offset)
+        offset += path_length * 2
+        x = y = 0
+        points = []
+        for i in range(0, path_length, 2):
+            x += delta[i]
+            y += delta[i + 1]
+            points.append(((x * scale - low[0]) * pixel_scale, (high[1] - y * scale) * pixel_scale))
+        draw.line(points, fill=1, width=3)
+    density += np.asarray(batch, dtype=np.uint16)
+# Match the opacity of the 1,200 sampled SVG paths while retaining all windows.
+sampled_paths = sum(min(100, group[0]) for group in metadata["layout"])
+opacity_per_path = 0.35 * sampled_paths / count
+alpha = Image.fromarray(np.uint8(255 * (1 - np.exp(-density.astype(float) * opacity_per_path))))
+image = Image.new("RGBA", (width, height), (83, 83, 83, 0))
+image.putalpha(alpha)
+image.save(root / "src/assets/story-raster.png", optimize=True)
+print(f"Rendered {count:,} windows to {width} x {height}")

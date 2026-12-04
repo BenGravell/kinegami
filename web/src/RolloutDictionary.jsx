@@ -1,0 +1,253 @@
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Button } from '@astryxdesign/core/Button';
+import { Selector } from '@astryxdesign/core/Selector';
+import { Slider } from '@astryxdesign/core/Slider';
+import continuousUrl from '../../data/models/continuous-speed-bank.json?url';
+import readmeUrl from '../../data/models/continuous-speed-bank-README.md?url';
+import coverageWindows from '../../data/models/continuous-speed-coverage.json';
+import { continuousSpeedCoefficients } from './continuousSpeed.js';
+import { rolloutCoefficients } from './rollout.js';
+import RolloutCoverage from './RolloutCoverage.jsx';
+
+// Cover all available candidate counts and starting speeds on the same scale.
+const plotBounds = [-30, -40, 170, 50];
+
+function DownloadIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
+      <path
+        d="M12 3v12m-4-4 4 4 4-4M5 17v3h14v-3"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function project(bank, coefficients, initialSpeed) {
+  return coefficients.map((row) => {
+    const result = rolloutCoefficients(bank, row, initialSpeed);
+    const points = result.points.map(([x, y]) => [x, -y]);
+    return {
+      points,
+      d: `M ${points.map(([px, py]) => `${px.toFixed(3)},${py.toFixed(3)}`).join(' L ')}`,
+    };
+  });
+}
+
+function MovingCandidates({ paths, duration }) {
+  const motionRef = useRef(null);
+  useEffect(() => {
+    const element = motionRef.current;
+    const motion = window.matchMedia('(prefers-reduced-motion: no-preference)');
+    let frame;
+    let visible = false;
+    let start;
+    function tick(now) {
+      if (start === undefined) start = now;
+      const progress = ((now - start) / (duration * 1000)) % 1;
+      const segments = paths.map(({ points }) => {
+        const position = progress * (points.length - 1);
+        const index = Math.floor(position);
+        const fraction = position - index;
+        const [x, y] = points[index];
+        const [nextX, nextY] = points[index + 1];
+        return `M${(x + (nextX - x) * fraction).toFixed(3)},${(y + (nextY - y) * fraction).toFixed(3)}h.001`;
+      });
+      element.setAttribute('d', segments.join(''));
+      frame = requestAnimationFrame(tick);
+    }
+    function update() {
+      cancelAnimationFrame(frame);
+      if (visible && motion.matches) frame = requestAnimationFrame(tick);
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      update();
+    });
+    observer.observe(element.ownerSVGElement);
+    motion.addEventListener('change', update);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      motion.removeEventListener('change', update);
+    };
+  }, [paths, duration]);
+  return (
+    <path
+      ref={motionRef}
+      fill="none"
+      stroke="var(--color-text-accent)"
+      strokeWidth="3"
+      strokeLinecap="round"
+      vectorEffect="non-scaling-stroke"
+    />
+  );
+}
+
+function Dictionary({ bank }) {
+  const levels = [...bank.levels].sort((a, b) => a - b);
+  const [count, setCount] = useState(levels.includes(128) ? 128 : levels[levels.length - 1]);
+  const [speed, setSpeed] = useState(8);
+  const clipId = useId();
+  const coverageNotesId = useId();
+  const coefficients = useMemo(
+    () => continuousSpeedCoefficients(bank, speed, count),
+    [bank, speed, count],
+  );
+  const paths = useMemo(
+    () =>
+      project(bank, coefficients, speed).filter(({ points }) => points[points.length - 1][1] <= 0),
+    [bank, coefficients, speed],
+  );
+  const duration = (bank.frames - 1) / bank.sample_rate_hz;
+  const score = bank.coverage_scores[count];
+  return (
+    <section className="primitive-panel" aria-label="Candidate paths and corpus coverage">
+      <section className="candidate-count">
+        <Selector
+          label="Number of candidates"
+          isLabelHidden
+          size="sm"
+          presentation="adaptive"
+          value={String(count)}
+          options={levels.map((n) => ({
+            value: String(n),
+            label: `${n} ${n === 1 ? 'candidate' : 'candidates'}`,
+          }))}
+          onChange={(v) => setCount(Number(v))}
+        />
+      </section>
+      <RolloutCoverage
+        windows={coverageWindows}
+        sizeIndex={bank.levels.indexOf(count)}
+        score={score}
+        notesId={coverageNotesId}
+      />
+      <section className="candidate-speed">
+        <section className="playback-slider">
+          <Slider
+            label="Starting speed"
+            min={0}
+            max={20}
+            step={2}
+            value={speed}
+            onChange={setSpeed}
+            valueDisplay="none"
+            formatValue={(v) => v + ' m/s'}
+          />
+        </section>
+        <output className="playback-time candidate-speed-value">{speed} m/s</output>
+      </section>
+      <figure className="bank-plot">
+        <svg
+          role="img"
+          aria-label="Candidate paths ending on the left, viewed from above"
+          viewBox={plotBounds.join(' ')}
+          preserveAspectRatio="xMidYMid meet"
+        >
+          <defs>
+            <clipPath id={clipId}>
+              <rect
+                x={plotBounds[0]}
+                y={plotBounds[1]}
+                width={plotBounds[2]}
+                height={plotBounds[3]}
+              />
+            </clipPath>
+            <pattern id="bank-grid" width="10" height="10" patternUnits="userSpaceOnUse">
+              <path
+                d="M 0 10 V 0 H 10"
+                fill="none"
+                stroke="var(--color-border)"
+                vectorEffect="non-scaling-stroke"
+              />
+            </pattern>
+          </defs>
+          <rect
+            x={plotBounds[0]}
+            y={plotBounds[1]}
+            width={plotBounds[2]}
+            height={plotBounds[3]}
+            fill="url(#bank-grid)"
+          />
+          <g clipPath={`url(#${clipId})`}>
+            {paths.map((path, i) => (
+              <path
+                key={i}
+                d={path.d}
+                stroke="var(--color-text-secondary)"
+                opacity={count > 64 ? 0.16 : 0.4}
+                fill="none"
+                vectorEffect="non-scaling-stroke"
+              />
+            ))}
+          </g>
+          <circle cx="0" cy="0" r=".45" fill="currentColor" />
+          <g className="bank-motion" clipPath={`url(#${clipId})`}>
+            <MovingCandidates paths={paths} duration={duration} />
+          </g>
+        </svg>
+      </figure>
+      <footer className="candidate-links">
+        <Button
+          label="Download JSON"
+          size="sm"
+          href={continuousUrl}
+          download="continuous-speed-bank.json"
+          icon={<DownloadIcon />}
+        />
+        <Button
+          label="Download README"
+          size="sm"
+          href={readmeUrl}
+          download="README.md"
+          icon={<DownloadIcon />}
+        />
+      </footer>
+      <section
+        className="coverage-notes"
+        id={coverageNotesId}
+        popover="auto"
+        aria-label="How coverage is measured"
+      >
+        <p>
+          Each dot marks a five-second endpoint from a sample of the corpus. Coverage uses every
+          fitted window at its recorded starting speed.
+        </p>
+        <p>
+          To count as a close match, a candidate’s position error must be below{' '}
+          {bank.max_path_error_threshold_m} m at every sample in the window. The reference comes
+          from simulating the actions inferred from the drive.
+        </p>
+        <button type="button" popoverTarget={coverageNotesId} popoverTargetAction="hide">
+          Close
+        </button>
+      </section>
+    </section>
+  );
+}
+
+export default function RolloutDictionary() {
+  const [bank, setBank] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(continuousUrl, { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error('Could not load the candidate paths.');
+        return response.json();
+      })
+      .then((data) => {
+        if (!controller.signal.aborted) setBank(data);
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(e.message);
+      });
+    return () => controller.abort();
+  }, []);
+  if (error) return <p role="alert">{error}</p>;
+  return bank ? <Dictionary bank={bank} /> : <p role="status">Loading candidate paths…</p>;
+}

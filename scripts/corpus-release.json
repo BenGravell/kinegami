@@ -1,0 +1,12 @@
+{
+  "tag": "corpus-v1",
+  "files": {
+    "catalog.parquet": "55f7ca7c345c7d1e1b35a5615d8889675d7029a67e196c4ce515f0eea2c907b4",
+    "group-0.parquet": "3e49a4de6c1925172441f051578571b8678e5893ffa4d4695b3a3cabb6b10a2a",
+    "group-1.parquet": "b6ec35b3dc68362a71d8c39da0f6bc85ac831f4cb6cc64d3bce86c715f8fab68",
+    "group-2.parquet": "47532c02132306c4203eb596c465c154ff5826d8cfad5f83b46f33d9f4899b8c",
+    "group-3.parquet": "ab746d5b767a1c2e6fa038c815dc0a47e7608ded4935f94ae0735fc9589b95a2",
+    "group-4.parquet": "257045ecca1d922b9340615cd775ac328ebf9d52b0a6279517c588f70922cbe5",
+    "group-5.parquet": "7428203bc5a9fa64d5f95228f0e5510bab73dd54ba5c485b3fb9a60f7a8b37fd"
+  }
+}

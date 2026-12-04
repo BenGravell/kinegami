@@ -1,0 +1,13 @@
+/data/*
+!/data/models/
+**/__pycache__/
+web/node_modules/
+web/dist/
+web/viewer-assets/
+web/columnar-assets/
+.venv/
+*.egg-info/
+.ruff_cache/
+.pytest_cache/
+.pre-commit/
+.tools/
