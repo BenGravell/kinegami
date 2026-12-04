@@ -78,20 +78,52 @@ function advanceFlock(flock, dt, pace) {
   });
 }
 
-function flockCoefficients(flocks, ranges) {
-  return Array.from({ length: streamCount }, (_, i) =>
-    flocks.flatMap((flock, group) =>
-      flock[i].phase.map((phase, d) => {
-        const [min, max] = ranges[group * 4 + d];
-        return (min + max) / 2 + ((max - min) / 2) * Math.cos(phase);
+// Map each flock's phase to a smooth, distance-weighted blend of actual
+// four-coefficient dictionary vectors. This preserves within-group correlations.
+function dictionaryGroups(dictionary) {
+  const mirrored = dictionary.map((row) => [...row.slice(0, 4), ...row.slice(4).map((v) => -v)]);
+  return [0, 1].map((group) => {
+    const rows = [...dictionary, ...mirrored].map((row) => row.slice(group * 4, group * 4 + 4));
+    const bounds = Array.from({ length: 4 }, (_, d) => {
+      const sorted = rows.map((row) => row[d]).sort((a, b) => a - b);
+      return [
+        sorted[Math.floor((sorted.length - 1) * 0.1)],
+        sorted[Math.floor((sorted.length - 1) * 0.9)],
+      ];
+    });
+    const normalized = rows.map((row) =>
+      row.map((value, d) => {
+        const [min, max] = bounds[d];
+        return (value - min) / (max - min || 1);
       }),
-    ),
+    );
+    return { rows, normalized };
+  });
+}
+
+function blendGroup(phases, group) {
+  const target = phases.map((phase) => (1 + Math.cos(phase)) / 2);
+  const result = [0, 0, 0, 0];
+  let total = 0;
+  for (let i = 0; i < group.rows.length; i++) {
+    let distance = 0;
+    for (let d = 0; d < 4; d++) distance += (group.normalized[i][d] - target[d]) ** 2;
+    const weight = Math.exp(-distance / 0.12);
+    total += weight;
+    for (let d = 0; d < 4; d++) result[d] += weight * group.rows[i][d];
+  }
+  return result.map((value) => value / total);
+}
+
+function flockCoefficients(flocks, groups) {
+  return Array.from({ length: streamCount }, (_, i) =>
+    flocks.flatMap((flock, group) => blendGroup(flock[i].phase, groups[group])),
   );
 }
 
-// Deterministic low-discrepancy samples cover the eight-dimensional box. The
-// backdrop is a sampled envelope, not an exact boundary of all possible paths.
-function rangeHull(bank, ranges) {
+// Sample the same phase-to-dictionary mapping used by the flocks. This is a
+// sampled envelope, not an exact boundary of every possible rollout.
+function rangeHull(bank, groups) {
   const primes = [2, 3, 5, 7, 11, 13, 17, 19];
   function radicalInverse(index, base) {
     let value = 0;
@@ -102,11 +134,11 @@ function rangeHull(bank, ranges) {
     return value;
   }
   const points = [];
-  for (let sample = 0; sample < 2304; sample++) {
-    const coefficients = ranges.map(([min, max], d) => {
-      const fraction = sample < 256 ? (sample >> d) & 1 : radicalInverse(sample - 255, primes[d]);
-      return min + (max - min) * fraction;
-    });
+  for (let sample = 1; sample <= 1024; sample++) {
+    const phases = primes.map((base) => tau * radicalInverse(sample, base));
+    const coefficients = groups.flatMap((group, i) =>
+      blendGroup(phases.slice(i * 4, i * 4 + 4), group),
+    );
     points.push(...rolloutCoefficients(bank, coefficients, speed).points);
   }
   return concaveHull(points, 20);
@@ -191,7 +223,7 @@ export default function CoverTrajectories() {
     let request;
     let lastFrame;
     let bank;
-    let ranges;
+    let groups;
     let flocks;
     let history = [];
     let simulatedTime = 0;
@@ -202,7 +234,7 @@ export default function CoverTrajectories() {
         advanceFlock(flocks[0], simulationStep / 1000, 0.7);
         advanceFlock(flocks[1], simulationStep / 1000, 1);
         simulatedTime += simulationStep;
-        history.push(flockCoefficients(flocks, ranges));
+        history.push(flockCoefficients(flocks, groups));
         if (history.length > 50) history.shift();
       }
       const featuredCoefficients = history.at(-1)[0];
@@ -302,18 +334,10 @@ export default function CoverTrajectories() {
         if (controller.signal.aborted) return;
         bank = data;
         const dictionary = continuousSpeedCoefficients(bank, speed, 1024);
-        ranges = Array.from({ length: 8 }, (_, i) => {
-          const values = dictionary.map((row) => row[i]);
-          // Curvature is mirrored by the cover, so both turning directions are available.
-          if (i >= 4) {
-            const extent = Math.max(...values.map(Math.abs));
-            return [-extent, extent];
-          }
-          return [Math.min(...values), Math.max(...values)];
-        });
-        drawBackdrop(backdrop.getContext('2d'), colors, rangeHull(bank, ranges));
+        groups = dictionaryGroups(dictionary);
+        drawBackdrop(backdrop.getContext('2d'), colors, rangeHull(bank, groups));
         flocks = [makeFlock(0.8), makeFlock(3.2)];
-        history = [flockCoefficients(flocks, ranges)];
+        history = [flockCoefficients(flocks, groups)];
         syncMotion();
       })
       .catch((error) => {
@@ -333,7 +357,7 @@ export default function CoverTrajectories() {
         width={width}
         height={height}
         role="img"
-        aria-label="A fan of vehicle trajectories changes shape as two flocks steer acceleration and curvature coefficients. A grey sampled envelope shows positions generated from the coefficient ranges. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
+        aria-label="A fan of vehicle trajectories changes shape as two flocks steer acceleration and curvature coefficients. A grey sampled envelope shows positions generated from blends of dictionary coefficients. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
       />
       <figcaption className="story-cover-coefficients" ref={coefficientTable}>
         <table aria-label="Highlighted trajectory polynomial coefficients">
