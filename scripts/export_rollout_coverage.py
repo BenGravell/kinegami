@@ -32,7 +32,7 @@ def export(corpus, bank):
     model = bank["speed_model"]
 
     def decode(rows, speed):
-        return basis.decode(curvature_at_speed(rows, model, speed))
+        return basis.decode(curvature_at_speed(rows, model, speed, bank["decoder"]))
 
     _, errors, _ = nearest_rollouts(
         banks,

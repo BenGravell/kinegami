@@ -107,13 +107,34 @@ class RolloutDictionaryTests(TestCase):
         rows = np.array(bank["coefficients_by_size"]["32"])
         reference_speed = model["reference_speed_mps"]
         reference = continuous_speed_coefficients(bank, reference_speed, 32)
-        np.testing.assert_allclose(reference, rows)
+        np.testing.assert_allclose(reference[:, :4], rows[:, :4])
+        self.assertLess(np.max(np.abs(reference[:, 4:] - rows[:, 4:])), 0.02)
         doubled = continuous_speed_coefficients(bank, 2 * reference_speed, 32)
         np.testing.assert_array_equal(doubled[:, :4], rows[:, :4])
-        np.testing.assert_allclose(doubled[:, 4:], rows[:, 4:] / 4)
+        np.testing.assert_allclose(doubled[:, 4:], rows[:, 4:] / 4, rtol=0.001, atol=1e-8)
         stopped = continuous_speed_coefficients(bank, 0, 32)
         at_floor = continuous_speed_coefficients(bank, model["minimum_speed_mps"], 32)
         np.testing.assert_array_equal(stopped, at_floor)
+        basis = ActionBasis.from_record(bank["decoder"], 8)
+        self.assertLessEqual(
+            np.abs(basis.decode(stopped)[..., 1]).max(), model["curvature_limit_per_m"]
+        )
+        self.assertEqual(
+            model["curvature_limit_per_m"],
+            bank["recorded_kinematics"]["0"]["p99_peak_curvature_per_m"],
+        )
+
+    def test_legendre_coefficient_bound_holds_between_samples(self):
+        bank = json.loads((ROOT / "data/models/continuous-speed-bank.json").read_text())
+        limit = bank["speed_model"]["curvature_limit_per_m"]
+        scale = bank["decoder"]["scale"][1]
+        x = np.linspace(-1, 1, 10001)
+        for speed in (0, 1, 3, 10, 20):
+            rows = continuous_speed_coefficients(bank, speed, 128)
+            bounds = scale * np.abs(rows[:, 4:]).sum(axis=1)
+            self.assertTrue(np.all(bounds <= limit + 1e-12))
+            curves = scale * np.polynomial.legendre.legvander(x, 3) @ rows[:, 4:].T
+            self.assertLessEqual(np.max(np.abs(curves)), limit + 1e-12)
 
     def test_speed_conditioned_export_routes_and_preserves_mirrored_prefixes(self):
         bank = json.loads((ROOT / "data/models/speed-conditioned-bank.json").read_text())
@@ -170,7 +191,7 @@ class RolloutDictionaryTests(TestCase):
         self.assertEqual(bank["fitter"], "faiss_kmeans")
         self.assertEqual(bank["kmeans"]["features"], "xy_minus_zero_action_rollout")
         self.assertEqual(bank["kmeans"]["fit_windows"], bank["corpus_windows"])
-        self.assertEqual(bank["selected_model"], "inverse_square")
+        self.assertEqual(bank["selected_model"], "inverse_square_soft_curvature_limit")
         catalog = read_catalog(ROOT / "data/corpus")
         self.assertEqual(
             bank["corpus_trajectories"], sum(group["count"] for group in catalog["groups"])

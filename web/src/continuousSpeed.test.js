@@ -41,3 +41,31 @@ test('inverse-square conditioning scales curvature and floors the effective spee
     continuousSpeedCoefficients(bank, 1, 1),
   );
 });
+import { readFileSync } from 'node:fs';
+
+test('corpus-derived cap bounds decoded curvature and rescaling agrees', () => {
+  const bank = JSON.parse(
+    readFileSync(new URL('../../data/models/continuous-speed-bank.json', import.meta.url)),
+  );
+  const limit = bank.speed_model.curvature_limit_per_m;
+  for (const speed of [0, 1, 3, 10, 20]) {
+    const rows = continuousSpeedCoefficients(bank, speed, 32);
+    for (const row of rows) {
+      const bound =
+        bank.decoder.scale[1] * row.slice(4).reduce((sum, value) => sum + Math.abs(value), 0);
+      assert.ok(bound <= limit + 1e-12);
+      for (let t = 0; t < bank.frames; t++) {
+        const curvature = row.reduce(
+          (sum, value, i) => sum + value * bank.decoder.modes[i][2 * t + 1],
+          0,
+        );
+        assert.ok(Math.abs(curvature) <= limit + 1e-12);
+      }
+    }
+    const reference = continuousSpeedCoefficients(bank, 10, 32);
+    rows.forEach((row, i) => {
+      const rescaled = rescaleSpeedCoefficients(bank, reference[i], 10, speed);
+      row.forEach((value, j) => assert.ok(Math.abs(value - rescaled[j]) < 1e-9));
+    });
+  }
+});

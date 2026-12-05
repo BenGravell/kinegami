@@ -18,12 +18,21 @@ def speed_conditioned_coefficients(bank, initial_speed, size):
     return np.asarray(coefficients[:size])
 
 
-def curvature_at_speed(coefficients, model, initial_speed):
+def curvature_at_speed(coefficients, model, initial_speed, decoder=None):
     if not np.isfinite(initial_speed) or initial_speed < 0:
         raise ValueError("Initial speed must be finite and nonnegative")
     effective_speed = max(initial_speed, model["minimum_speed_mps"])
     adjusted = np.array(coefficients, dtype=float, copy=True)
-    adjusted[..., 4:] *= (model["reference_speed_mps"] / effective_speed) ** 2
+    gain = (model["reference_speed_mps"] / effective_speed) ** 2
+    if "curvature_limit_per_m" in model:
+        if decoder is None:
+            raise ValueError("Decoder is required for the curvature limit")
+        # |P_n(x)| <= 1 on [-1, 1], including between decoder samples.
+        bound = decoder["scale"][1] * np.sum(np.abs(adjusted[..., 4:]), axis=-1)
+        ratio = gain * bound / model["curvature_limit_per_m"]
+        gain = gain / (1 + ratio**4) ** 0.25
+        gain = np.expand_dims(gain, -1)
+    adjusted[..., 4:] *= gain
     return adjusted
 
 
@@ -38,7 +47,9 @@ def coefficients_for_size(bank, size):
 
 def continuous_speed_coefficients(bank, initial_speed, size):
     """Adjust a dictionary's curvature continuously at the supplied speed."""
-    return curvature_at_speed(coefficients_for_size(bank, size), bank["speed_model"], initial_speed)
+    return curvature_at_speed(
+        coefficients_for_size(bank, size), bank["speed_model"], initial_speed, bank["decoder"]
+    )
 
 
 @dataclass

@@ -74,6 +74,7 @@ def _lateral_diagnostics(actions, speeds, rate, cuts):
             count=int(np.sum(bins == band)),
             p90_peak_lateral_accel_mps2=float(np.quantile(lateral[bins == band], 0.90)),
             p90_peak_curvature_per_m=float(np.quantile(peak_curvature[bins == band], 0.90)),
+            p99_peak_curvature_per_m=float(np.quantile(peak_curvature[bins == band], 0.99)),
         )
         for band in np.unique(bins)
     }
@@ -150,20 +151,28 @@ def build(corpus, seed=42, size=1024):
     del positions, windows
     _, basis = next(fit_bases(actions, 8))
     reference_speed = max(float(np.median(speeds)), MINIMUM_SPEED_MPS)
-    model = dict(reference_speed_mps=reference_speed, minimum_speed_mps=MINIMUM_SPEED_MPS)
+    cuts = np.unique(np.quantile(speeds, [0.25, 0.5, 0.75]))
+    diagnostics = _lateral_diagnostics(actions, speeds, rate, cuts)
+    model = dict(
+        reference_speed_mps=reference_speed,
+        minimum_speed_mps=MINIMUM_SPEED_MPS,
+        curvature_limit_per_m=diagnostics[0]["p99_peak_curvature_per_m"],
+    )
+    decoder = dict(
+        offset=basis.offset.tolist(), modes=basis.modes.tolist(), scale=basis.scale.tolist()
+    )
     levels = [2**i for i in range(MINIMUM_DICTIONARY_SIZE.bit_length() - 1, size.bit_length())]
     banks = _fit_dictionary(residuals, speeds, basis, levels, seed, reference_speed, rate)
     del residuals
-    cuts = np.unique(np.quantile(speeds, [0.25, 0.5, 0.75]))
     position_tol = 2.0
 
     def decode(rows, speed):
-        return basis.decode(curvature_at_speed(rows, model, speed))
+        return basis.decode(curvature_at_speed(rows, model, speed, decoder))
 
     scores = evaluate(banks, actions, speeds, rate, cuts, decode, position_tol)
-    speed_model = "inverse_square"
+    speed_model = "inverse_square_soft_curvature_limit"
     return dict(
-        version=9,
+        version=11,
         fitter="faiss_kmeans",
         kmeans=dict(
             iterations=KMEANS_ITERATIONS,
@@ -175,7 +184,7 @@ def build(corpus, seed=42, size=1024):
         speed_model=model,
         coefficients_by_size={size: rows.tolist() for size, rows in banks.items()},
         coverage_scores=scores,
-        recorded_kinematics=_lateral_diagnostics(actions, speeds, rate, cuts),
+        recorded_kinematics=diagnostics,
         diagnostic_speed_thresholds_mps=cuts.tolist(),
         fit_speed_range_mps=[float(speeds.min()), float(speeds.max())],
         windows_per_trajectory=WINDOWS_PER_TRAJECTORY,
@@ -188,7 +197,5 @@ def build(corpus, seed=42, size=1024):
         sample_rate_hz=rate,
         max_path_error_threshold_m=position_tol,
         coefficient_order=COEFFICIENT_ORDER,
-        decoder=dict(
-            offset=basis.offset.tolist(), modes=basis.modes.tolist(), scale=basis.scale.tolist()
-        ),
+        decoder=decoder,
     )
