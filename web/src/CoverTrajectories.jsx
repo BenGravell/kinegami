@@ -9,6 +9,8 @@ const height = 1040;
 const origin = [90, 420];
 const speed = 12;
 const scale = 7.5;
+const carLength = 4.5; // metres
+const carWidth = 1.8; // metres
 const transitionDuration = 4500;
 const tourSize = 32;
 // Reversed CMasher guppy (Ellert van der Velden, BSD-3-Clause), sampled from
@@ -178,7 +180,7 @@ function makeCarSprites() {
   });
 }
 
-function drawParticles(context, bank, highlight, tour, time, particles, sprites) {
+function drawParticles(context, bank, highlight, tour, weights, time, particles, sprites) {
   context.save();
   context.lineCap = 'round';
   const duration = 4200;
@@ -197,8 +199,10 @@ function drawParticles(context, bank, highlight, tour, time, particles, sprites)
           // Freeze the complete geometry at launch. Later changes to the
           // highlighted path or the dictionary rollouts cannot move this pulse.
           const launchSpeed = 20 * randomUnit(slot * 37 + cycle * 7919);
+          const sample = randomUnit(slot * 101 + cycle * 3571 + 17) * weights.at(-1);
+          const target = tour[weights.findIndex((weight) => sample < weight)];
           const coefficients = highlight.map(
-            (value, index) => value + (tour[i].row[index] - value) * blend,
+            (value, index) => value + (target.row[index] - value) * blend,
           );
           const conditioned = rescaleSpeedCoefficients(bank, coefficients, speed, launchSpeed);
           particles[slot] = {
@@ -231,7 +235,19 @@ function drawParticles(context, bank, highlight, tour, time, particles, sprites)
         context.translate(x, y);
         context.rotate(angle);
         context.globalAlpha = [0.7, 0.6, 0.5][band] * visible;
-        context.drawImage(sprites[band], -12 * visible, -3.5, 12 * visible, 7);
+        const lengthPixels = carLength * scale * visible;
+        const widthPixels = carWidth * scale;
+        context.drawImage(
+          sprites[band],
+          1,
+          2,
+          22,
+          10,
+          -lengthPixels,
+          -widthPixels / 2,
+          lengthPixels,
+          widthPixels,
+        );
         context.restore();
       }
     }
@@ -293,6 +309,8 @@ export default function CoverTrajectories() {
     const trails = [];
     let lastTrailCapture = -Infinity;
     const particles = [];
+    let trajectoryWeights = [];
+    let lastWeightUpdate = -Infinity;
     const carSprites = makeCarSprites();
     context.drawImage(backdrop, 0, 0);
 
@@ -314,8 +332,34 @@ export default function CoverTrajectories() {
         initialSpeed,
       );
       const { points, speeds } = rolloutCoefficients(bank, featuredCoefficients, initialSpeed);
+      if (time - lastWeightUpdate >= 500 || time < lastWeightUpdate) {
+        let total = 0;
+        trajectoryWeights = tour.map(({ row }) => {
+          const conditioned = rescaleSpeedCoefficients(bank, row, speed, initialSpeed);
+          const candidate = rolloutCoefficients(bank, conditioned, initialSpeed).points;
+          let distance = 0;
+          for (let i = 1; i <= 8; i++) {
+            const index = Math.round((i * (points.length - 1)) / 8);
+            distance += (candidate[index][0] - points[index][0]) ** 2;
+            distance += (candidate[index][1] - points[index][1]) ** 2;
+          }
+          // A small baseline keeps distant trajectories eligible for sampling.
+          total += 0.1 + 1 / (1 + distance / (8 * 25 ** 2));
+          return total;
+        });
+        lastWeightUpdate = time;
+      }
       marksContext.clearRect(0, 0, width, height);
-      drawParticles(marksContext, bank, baseCoefficients, tour, time, particles, carSprites);
+      drawParticles(
+        marksContext,
+        bank,
+        baseCoefficients,
+        tour,
+        trajectoryWeights,
+        time,
+        particles,
+        carSprites,
+      );
       featuredCoefficients.forEach((value, i) => {
         if (coefficientCells.current[i]) {
           const rounded = Math.abs(value).toFixed(2);
@@ -384,6 +428,7 @@ export default function CoverTrajectories() {
     function syncMotion() {
       cancelAnimationFrame(request);
       lastFrame = undefined;
+      lastWeightUpdate = -Infinity;
       trails.length = 0;
       lastTrailCapture = -Infinity;
       draw(elapsed.current);
