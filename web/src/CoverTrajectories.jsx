@@ -3,7 +3,6 @@ import { useLayoutEffect, useRef } from 'react';
 import continuousUrl from '../../data/models/continuous-speed-bank.json?url';
 import { continuousSpeedCoefficients, rescaleSpeedCoefficients } from './continuousSpeed.js';
 import { rolloutCoefficients } from './rollout.js';
-import coverEnvelope from './cover-speed-envelope.json';
 
 const width = 960;
 const height = 1040;
@@ -223,29 +222,9 @@ function cloudPath(points, speeds, heading, rate, stream, time, fiber = 0, path 
   return { path, end };
 }
 
-function drawBackdrop(context, colors, hull = []) {
+function drawBackdrop(context, colors) {
   context.fillStyle = colors.panel;
   context.fillRect(0, 0, width, height);
-  if (hull.length >= 3) {
-    context.fillStyle = '#e3e3e3';
-    {
-      context.beginPath();
-      hull.forEach(([x, y], i) => {
-        const point = [origin[0] + x * scale, origin[1] - y * scale];
-        if (i === 0) context.moveTo(...point);
-        else context.lineTo(...point);
-      });
-      context.closePath();
-      context.fill();
-      // Filling the polygon and stroking its boundary with round joins gives
-      // its Minkowski sum with a disc of the orbit radius.
-      context.strokeStyle = context.fillStyle;
-      context.lineWidth = 2 * orbitRadius * scale;
-      context.lineJoin = 'round';
-      context.lineCap = 'round';
-      context.stroke();
-    }
-  }
   context.strokeStyle = colors.grid;
   context.lineWidth = 1;
   context.globalAlpha = 0.2;
@@ -290,13 +269,25 @@ export default function CoverTrajectories() {
     const backdrop = document.createElement('canvas');
     backdrop.width = width;
     backdrop.height = height;
-    drawBackdrop(backdrop.getContext('2d'), colors, coverEnvelope);
-    // A half-resolution history keeps the soft wake inexpensive on mobile.
-    const wake = document.createElement('canvas');
-    wake.width = width / 2;
-    wake.height = height / 2;
-    const wakeContext = wake.getContext('2d');
-    wakeContext.scale(0.5, 0.5);
+    drawBackdrop(backdrop.getContext('2d'), colors);
+    // Two half-resolution histories separate the brief color from the long
+    // grey afterimage. Rotating each pair prevents low-alpha pixel buildup.
+    const makeWake = (duration, fade) => ({
+      duration,
+      fade,
+      active: 0,
+      started: undefined,
+      buffers: Array.from({ length: 2 }, () => {
+        const surface = document.createElement('canvas');
+        surface.width = width / 2;
+        surface.height = height / 2;
+        const drawing = surface.getContext('2d');
+        drawing.scale(0.5, 0.5);
+        return { surface, drawing };
+      }),
+    });
+    const colorWake = makeWake(1600, 400);
+    const greyWake = makeWake(8000, 2000);
     let wakeTime;
     context.drawImage(backdrop, 0, 0);
 
@@ -324,30 +315,59 @@ export default function CoverTrajectories() {
       const endPoint = [origin[0] + points.at(-1)[0] * scale, origin[1] - points.at(-1)[1] * scale];
       const delta = wakeTime === undefined ? 16.7 : Math.min(time - wakeTime, 100);
       wakeTime = time;
-      // Fade by elapsed time, not frame count, so the wake looks consistent
-      // at different refresh rates. Reduced motion gets a single still image.
-      wakeContext.globalCompositeOperation = 'destination-out';
-      wakeContext.fillStyle = `rgba(0, 0, 0, ${motion.matches ? 1 : 1 - Math.exp(-delta / 420)})`;
-      wakeContext.fillRect(0, 0, width, height);
-      wakeContext.globalCompositeOperation = 'source-over';
-      wakeContext.lineCap = 'round';
-      wakeContext.lineWidth = 1.6;
-      const fiberColors = ['#1eccbf', '#6422c9', '#fd3613'];
+      for (const layer of [colorWake, greyWake]) {
+        if (layer.started === undefined) layer.started = time;
+        if (time - layer.started >= layer.duration) {
+          layer.active = 1 - layer.active;
+          layer.buffers[layer.active].drawing.clearRect(0, 0, width, height);
+          layer.started = time;
+        }
+        const drawing = layer.buffers[layer.active].drawing;
+        drawing.globalCompositeOperation = 'destination-out';
+        drawing.fillStyle = `rgba(0, 0, 0, ${motion.matches ? 1 : 1 - Math.exp(-delta / layer.fade)})`;
+        drawing.fillRect(0, 0, width, height);
+        drawing.globalCompositeOperation = 'source-over';
+        drawing.lineCap = 'round';
+        drawing.lineWidth = 1.6;
+      }
+      const colorContext = colorWake.buffers[colorWake.active].drawing;
+      const greyContext = greyWake.buffers[greyWake.active].drawing;
+      const fiberColors = ['#89aaa7', '#8c9da8', '#998fa5', '#ad9196', '#b59a8f'];
       for (let band = 0; band < fiberColors.length; band++) {
         const fibers = new Path2D();
         for (let stream = 1; stream < streamCount; stream++) {
-          cloudPath(points, speeds, heading, bank.sample_rate_hz, stream, time, band - 1, fibers);
+          cloudPath(
+            points,
+            speeds,
+            heading,
+            bank.sample_rate_hz,
+            stream,
+            time,
+            (band - 2) / 2,
+            fibers,
+          );
         }
-        const gradient = wakeContext.createLinearGradient(...origin, ...endPoint);
-        gradient.addColorStop(0, 'rgba(100, 34, 201, 0)');
+        const gradient = colorContext.createLinearGradient(...origin, ...endPoint);
+        gradient.addColorStop(0, 'rgba(150, 150, 150, 0)');
         gradient.addColorStop(0.35, fiberColors[band]);
-        gradient.addColorStop(1, speedColor(speeds.at(-1), initialSpeed));
-        wakeContext.strokeStyle = gradient;
-        wakeContext.globalAlpha = motion.matches ? 0.22 : 1 - Math.exp(-delta / 177);
-        wakeContext.stroke(fibers);
+        gradient.addColorStop(1, fiberColors[band]);
+        colorContext.strokeStyle = gradient;
+        colorContext.globalAlpha = motion.matches ? 0.12 : 1 - Math.exp(-delta / 350);
+        colorContext.stroke(fibers);
+        greyContext.strokeStyle = '#888888';
+        greyContext.globalAlpha = motion.matches ? 0.06 : 1 - Math.exp(-delta / 2200);
+        greyContext.stroke(fibers);
       }
-      wakeContext.globalAlpha = 1;
-      context.drawImage(wake, 0, 0, width, height);
+      for (const layer of [greyWake, colorWake]) {
+        layer.buffers[layer.active].drawing.globalAlpha = 1;
+        const previousOpacity = Math.max(0, 1 - (time - layer.started) / layer.fade);
+        if (previousOpacity > 0) {
+          context.globalAlpha = previousOpacity;
+          context.drawImage(layer.buffers[1 - layer.active].surface, 0, 0, width, height);
+        }
+        context.globalAlpha = 1;
+        context.drawImage(layer.buffers[layer.active].surface, 0, 0, width, height);
+      }
       featuredCoefficients.forEach((value, i) => {
         if (coefficientCells.current[i]) {
           const rounded = Math.abs(value).toFixed(2);
@@ -416,6 +436,10 @@ export default function CoverTrajectories() {
       cancelAnimationFrame(request);
       lastFrame = undefined;
       wakeTime = undefined;
+      for (const layer of [colorWake, greyWake]) {
+        layer.started = undefined;
+        for (const { drawing } of layer.buffers) drawing.clearRect(0, 0, width, height);
+      }
       draw(elapsed.current);
       if (bank && !motion.matches) request = requestAnimationFrame(tick);
     }
@@ -445,7 +469,7 @@ export default function CoverTrajectories() {
         width={width}
         height={height}
         role="img"
-        aria-label="A highlighted trajectory cycles through diverse action dictionary representatives while thin grey trajectory endpoints orbit within eight metres of it. Starting speed varies smoothly between 0 and 20 metres per second. A fixed grey envelope shows dictionary trajectories sampled across that speed range, expanded by the orbit radius. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
+        aria-label="A highlighted trajectory cycles through diverse action dictionary representatives while muted fibers orbit within eight metres of its endpoint, leaving fading grey trails. Starting speed varies smoothly between 0 and 20 metres per second. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
       />
       <figcaption className="story-cover-coefficients" ref={coefficientTable}>
         <table aria-label="Highlighted trajectory polynomial coefficients">
