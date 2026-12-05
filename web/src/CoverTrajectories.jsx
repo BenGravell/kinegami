@@ -160,18 +160,30 @@ function highlightSpeed(time) {
   return 20 * (randomUnit(index + 900) * (1 - smooth) + randomUnit(index + 901) * smooth);
 }
 
-function drawParticles(context, bank, highlight, tour, time, particles) {
+function makeCarSprites() {
+  return ['#347fb4', '#8247bf', '#da6953'].map((color) => {
+    const sprite = document.createElement('canvas');
+    sprite.width = 24;
+    sprite.height = 14;
+    const drawing = sprite.getContext('2d');
+    drawing.fillStyle = color;
+    drawing.beginPath();
+    drawing.roundRect(1, 2, 22, 10, 4);
+    drawing.fill();
+    drawing.fillStyle = 'rgba(255,255,255,0.65)';
+    drawing.beginPath();
+    drawing.roundRect(8, 3.5, 8, 7, 2);
+    drawing.fill();
+    return sprite;
+  });
+}
+
+function drawParticles(context, bank, highlight, tour, time, particles, sprites) {
   context.save();
   context.lineCap = 'round';
   const duration = 4200;
-  const palettes = [
-    ['#238fba', '#923bc4', '#e65774'],
-    ['#28a99e', '#6650c9', '#ec7850'],
-    ['#4e8fb9', '#a04db1', '#dc8957'],
-  ];
   for (let band = 0; band < 3; band++) {
     const blend = [0.18, 0.45, 1][band];
-    const fragments = new Path2D();
     for (let i = 0; i < tour.length; i++) {
       for (let particle = 0; particle < 3; particle++) {
         const rate = 0.8 + (i % 7) * 0.07;
@@ -209,21 +221,20 @@ function drawParticles(context, bank, highlight, tour, time, particles) {
         };
         const from = pointAt(start);
         const to = pointAt(end);
-        fragments.moveTo(origin[0] + from[0] * scale, origin[1] - from[1] * scale);
-        fragments.lineTo(origin[0] + to[0] * scale, origin[1] - to[1] * scale);
+        const dx = to[0] - from[0];
+        const dy = from[1] - to[1];
+        const visible = Math.min(1, (end - start) / length);
+        const x = origin[0] + to[0] * scale;
+        const y = origin[1] - to[1] * scale;
+        const angle = Math.atan2(dy, dx);
+        context.save();
+        context.translate(x, y);
+        context.rotate(angle);
+        context.globalAlpha = [0.7, 0.6, 0.5][band] * visible;
+        context.drawImage(sprites[band], -12 * visible, -3.5, 12 * visible, 7);
+        context.restore();
       }
     }
-    const gradient = context.createLinearGradient(origin[0], origin[1], width, origin[1]);
-    palettes[band].forEach((color, index) => gradient.addColorStop(index / 2, color));
-    context.strokeStyle = gradient;
-    // A broad translucent stroke gives the fragments a soft luminous wake
-    // without the cost of per-particle shadows or extra offscreen canvases.
-    context.lineWidth = 5;
-    context.globalAlpha = [0.1, 0.08, 0.06][band];
-    context.stroke(fragments);
-    context.lineWidth = 1.8;
-    context.globalAlpha = [0.48, 0.4, 0.3][band];
-    context.stroke(fragments);
   }
   context.restore();
 }
@@ -282,6 +293,7 @@ export default function CoverTrajectories() {
     const trails = [];
     let lastTrailCapture = -Infinity;
     const particles = [];
+    const carSprites = makeCarSprites();
     context.drawImage(backdrop, 0, 0);
 
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -303,7 +315,7 @@ export default function CoverTrajectories() {
       );
       const { points, speeds } = rolloutCoefficients(bank, featuredCoefficients, initialSpeed);
       marksContext.clearRect(0, 0, width, height);
-      drawParticles(marksContext, bank, baseCoefficients, tour, time, particles);
+      drawParticles(marksContext, bank, baseCoefficients, tour, time, particles, carSprites);
       featuredCoefficients.forEach((value, i) => {
         if (coefficientCells.current[i]) {
           const rounded = Math.abs(value).toFixed(2);
@@ -403,7 +415,7 @@ export default function CoverTrajectories() {
         width={width}
         height={height}
         role="img"
-        aria-label="A highlighted trajectory cycles through diverse action dictionary representatives while colorful particles travel outward along a spread of trajectories, concentrated near the highlight. The particles leave fading, desaturating trails. Each particle starts at a randomly selected speed between 0 and 20 metres per second, while the highlighted starting speed varies smoothly within that range. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
+        aria-label="A highlighted trajectory cycles through diverse action dictionary representatives while colorful top-down car sprites travel outward along a spread of trajectories, concentrated near the highlight. The particles leave fading, desaturating trails. Each particle starts at a randomly selected speed between 0 and 20 metres per second, while the highlighted starting speed varies smoothly within that range. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
       />
       <figcaption className="story-cover-coefficients" ref={coefficientTable}>
         <table aria-label="Highlighted trajectory polynomial coefficients">
