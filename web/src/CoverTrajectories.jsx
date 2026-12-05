@@ -10,6 +10,7 @@ const height = 1040;
 const origin = [90, 420];
 const speed = 12;
 const scale = 7.5;
+const orbitRadius = 8; // metres
 const transitionDuration = 4500;
 const tourSize = 32;
 const streamCount = 32;
@@ -179,25 +180,27 @@ function coefficientsAt(tour, time) {
   return center;
 }
 
-// Each axis gets an independent, deterministic amplitude, frequency and phase.
+// Every endpoint stays within the same spatial radius of the highlight.
 function cloudPath(points, speeds, heading, rate, stream, time) {
   const random = (seed) => {
     const value = Math.sin(stream * 127.1 + seed * 311.7) * 43758.5453;
     return value - Math.floor(value);
   };
   const seconds = time / 1000;
-  const orbit = (axis) => {
-    const amplitude = 12 + 54 * random(1 + axis * 3);
-    const frequency = 0.12 + 0.24 * random(2 + axis * 3);
-    const phase = 2 * Math.PI * random(3 + axis * 3);
-    return amplitude * Math.sin(frequency * seconds + phase);
-  };
+  const radius = orbitRadius * scale * (0.55 + 0.45 * random(1));
+  const aspect = 0.3 + random(2) * (Math.PI / 2 - 0.6);
+  const frequency = 0.12 + 0.24 * random(3);
+  const phase = 2 * Math.PI * random(4);
+  const ratio = stream % 3 === 0 ? 2 : stream % 3 === 1 ? 3 : 1;
+  const orbitX = radius * Math.cos(aspect) * Math.sin(frequency * seconds + phase);
+  const orbitY =
+    radius * Math.sin(aspect) * Math.sin(ratio * frequency * seconds + phase + Math.PI / 2);
   const last = points.at(-1);
   const duration = (points.length - 1) / rate;
   const startVelocity = [speeds[0] * duration * scale, 0];
   const endMagnitude = speeds.at(-1) * duration * scale;
   const endVelocity = [endMagnitude * Math.cos(heading), -endMagnitude * Math.sin(heading)];
-  const end = [origin[0] + last[0] * scale + orbit(0), origin[1] - last[1] * scale + orbit(1)];
+  const end = [origin[0] + last[0] * scale + orbitX, origin[1] - last[1] * scale + orbitY];
   const path = new Path2D();
   path.moveTo(...origin);
   // Hermite boundary conditions expressed as cubic Bezier control points.
@@ -225,6 +228,13 @@ function drawBackdrop(context, colors, hull = []) {
       });
       context.closePath();
       context.fill();
+      // Filling the polygon and stroking its boundary with round joins gives
+      // its Minkowski sum with a disc of the orbit radius.
+      context.strokeStyle = context.fillStyle;
+      context.lineWidth = 2 * orbitRadius * scale;
+      context.lineJoin = 'round';
+      context.lineCap = 'round';
+      context.stroke();
     }
   }
   context.strokeStyle = colors.grid;
@@ -391,7 +401,7 @@ export default function CoverTrajectories() {
         width={width}
         height={height}
         role="img"
-        aria-label="A highlighted trajectory cycles through diverse action dictionary representatives while thin grey trajectories swirl around it. Their starting speed varies smoothly between 0 and 20 metres per second. A fixed grey envelope shows dictionary trajectories sampled across that speed range. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
+        aria-label="A highlighted trajectory cycles through diverse action dictionary representatives while thin grey trajectory endpoints orbit within eight metres of it. Starting speed varies smoothly between 0 and 20 metres per second. A fixed grey envelope shows dictionary trajectories sampled across that speed range, expanded by the orbit radius. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
       />
       <figcaption className="story-cover-coefficients" ref={coefficientTable}>
         <table aria-label="Highlighted trajectory polynomial coefficients">

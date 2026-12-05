@@ -48,7 +48,7 @@ def coefficients_for_size(bank, size):
 def continuous_speed_coefficients(bank, initial_speed, size):
     """Adjust a dictionary's curvature continuously at the supplied speed."""
     return curvature_at_speed(
-        coefficients_for_size(bank, size), bank["speed_model"], initial_speed, bank["decoder"]
+        coefficients_for_size(bank, size), bank["speed_model"], initial_speed, bank.get("decoder")
     )
 
 
