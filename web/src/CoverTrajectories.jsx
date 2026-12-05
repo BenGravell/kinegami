@@ -97,34 +97,27 @@ function makeTour(bank, dictionary) {
     }
     next = candidate;
   }
-  // Keep the diverse representatives, but visit nearby end poses together.
-  // Begin with the zero-action representative selected above.
-  const remaining = tour.map((index) => {
-    const row = dictionary[index];
-    const { points } = rolloutCoefficients(bank, row, speed);
+  // Order by endpoint angle, then step almost halfway around the ring on
+  // each transition. The odd stride visits every representative exactly once.
+  const poses = tour.map((index) => {
+    const { points } = rolloutCoefficients(bank, dictionary[index], speed);
     const [x, y] = points.at(-1);
-    const [previousX, previousY] = points.at(-2);
-    return { index, x, y, heading: Math.atan2(y - previousY, x - previousX) };
+    return { index, x, y };
   });
-  const ordered = [remaining.shift()];
-  while (remaining.length) {
-    const current = ordered.at(-1);
-    let best = 0;
-    let bestDistance = Infinity;
-    remaining.forEach((pose, i) => {
-      const angle = Math.atan2(
-        Math.sin(pose.heading - current.heading),
-        Math.cos(pose.heading - current.heading),
-      );
-      const distance =
-        ((pose.x - current.x) / 20) ** 2 + ((pose.y - current.y) / 20) ** 2 + angle ** 2;
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        best = i;
-      }
-    });
-    ordered.push(remaining.splice(best, 1)[0]);
-  }
+  const centerX = poses.reduce((sum, pose) => sum + pose.x, 0) / poses.length;
+  const centerY = poses.reduce((sum, pose) => sum + pose.y, 0) / poses.length;
+  poses.sort(
+    (a, b) => Math.atan2(a.y - centerY, a.x - centerX) - Math.atan2(b.y - centerY, b.x - centerX),
+  );
+  const start = poses.findIndex((pose) => pose.index === tour[0]);
+  // Find a large coprime stride, including for dictionaries smaller than 32.
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  let stride = Math.max(1, Math.floor(poses.length / 2));
+  while (gcd(stride, poses.length) !== 1) stride--;
+  const ordered = Array.from(
+    { length: poses.length },
+    (_, i) => poses[(start + i * stride) % poses.length],
+  );
   const groups = ordered.map(({ index }) => ({ index, row: dictionary[index], associates: [] }));
   for (let i = 0; i < dictionary.length; i++) {
     if (chosen[i]) continue;
@@ -161,18 +154,29 @@ function makeTour(bank, dictionary) {
   return groups;
 }
 
+// A cyclic Catmull�Rom spline passes through every member with matching
+// velocity on either side of each keyframe, including the loop boundary.
 function coefficientsAt(tour, stream, time) {
   const position = time / transitionDuration;
-  const index = Math.floor(position) % tour.length;
-  const fraction = position - Math.floor(position);
-  const blend = fraction * fraction * (3 - 2 * fraction);
-  const member = (group) =>
-    stream === 0 || !group.associates.length
+  const step = Math.floor(position);
+  const t = position - step;
+  const member = (offset) => {
+    const group = tour[(((step + offset) % tour.length) + tour.length) % tour.length];
+    return stream === 0 || !group.associates.length
       ? group.row
       : group.associates[(stream - 1) % group.associates.length];
-  const from = member(tour[index]);
-  const to = member(tour[(index + 1) % tour.length]);
-  return from.map((value, i) => value + (to[i] - value) * blend);
+  };
+  const [previous, from, to, next] = [-1, 0, 1, 2].map(member);
+  return from.map((value, i) => {
+    const tangentFrom = (to[i] - previous[i]) / 2;
+    const tangentTo = (next[i] - value) / 2;
+    return (
+      (2 * t ** 3 - 3 * t ** 2 + 1) * value +
+      (t ** 3 - 2 * t ** 2 + t) * tangentFrom +
+      (-2 * t ** 3 + 3 * t ** 2) * to[i] +
+      (t ** 3 - t ** 2) * tangentTo
+    );
+  });
 }
 
 // Include the full dictionary and samples from the interpolated tour.
@@ -181,8 +185,7 @@ function rangeHull(bank, dictionary, tour) {
   for (const row of dictionary) points.push(...rolloutCoefficients(bank, row, speed).points);
   for (let i = 0; i < tour.length; i++) {
     for (const blend of [0.25, 0.5, 0.75]) {
-      const next = tour[(i + 1) % tour.length];
-      const row = tour[i].row.map((value, d) => value + (next.row[d] - value) * blend);
+      const row = coefficientsAt(tour, 0, (i + blend) * transitionDuration);
       points.push(...rolloutCoefficients(bank, row, speed).points);
     }
   }
