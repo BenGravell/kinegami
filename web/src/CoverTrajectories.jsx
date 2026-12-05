@@ -3,13 +3,14 @@ import { useLayoutEffect, useRef } from 'react';
 import continuousUrl from '../../data/models/continuous-speed-bank.json?url';
 import { continuousSpeedCoefficients, rescaleSpeedCoefficients } from './continuousSpeed.js';
 import { rolloutCoefficients } from './rollout.js';
+import coverEnvelope from './cover-speed-envelope.json';
 
 const width = 960;
 const height = 1040;
 const origin = [90, 420];
 const speed = 12;
 const scale = 7.5;
-const orbitRadius = 8; // metres
+const orbitRadius = 8; // typical local orbit, in metres
 const transitionDuration = 4500;
 const tourSize = 32;
 const streamCount = 32;
@@ -179,7 +180,7 @@ function coefficientsAt(tour, time) {
   return center;
 }
 
-// Every endpoint stays within the same spatial radius of the highlight.
+// Occasional excursions carry endpoints towards the full trajectory envelope.
 function cloudPath(points, speeds, heading, rate, stream, time, fiber = 0, path = new Path2D()) {
   const random = (seed) => {
     const value = Math.sin(stream * 127.1 + seed * 311.7) * 43758.5453;
@@ -194,22 +195,25 @@ function cloudPath(points, speeds, heading, rate, stream, time, fiber = 0, path 
   const orbitX = radius * Math.cos(aspect) * Math.sin(frequency * seconds + phase);
   const orbitY =
     radius * Math.sin(aspect) * Math.sin(ratio * frequency * seconds + phase + Math.PI / 2);
-  // Fibers share an orbit but breathe and twist apart along its length. Their
-  // endpoints remain inside the original eight-metre disk.
+  // Fibers share an orbit but breathe and twist apart along its length.
   const twist = seconds * 0.22 + phase + fiber * 1.8;
   const spread = (0.25 + 0.15 * Math.sin(seconds * 0.16 + phase)) * fiber;
   const fiberX = Math.cos(twist) * spread * radius;
   const fiberY = Math.sin(twist) * spread * radius;
   const dx = orbitX + fiberX;
   const dy = orbitY + fiberY;
-  const limit = orbitRadius * scale;
-  const fit = Math.min(1, limit / (Math.hypot(dx, dy) || 1));
   const last = points.at(-1);
+  const target = coverEnvelope[Math.floor(random(5) * coverEnvelope.length)];
+  // Long, staggered pulses let individual bundles leave and return smoothly.
+  const excursion = Math.max(0, Math.sin(seconds * (0.055 + random(6) * 0.035) + phase)) ** 4;
   const duration = (points.length - 1) / rate;
   const startVelocity = [speeds[0] * duration * scale, 0];
   const endMagnitude = speeds.at(-1) * duration * scale;
   const endVelocity = [endMagnitude * Math.cos(heading), -endMagnitude * Math.sin(heading)];
-  const end = [origin[0] + last[0] * scale + dx * fit, origin[1] - last[1] * scale + dy * fit];
+  const end = [
+    origin[0] + (last[0] + (target[0] - last[0]) * excursion) * scale + dx,
+    origin[1] - (last[1] + (target[1] - last[1]) * excursion) * scale + dy,
+  ];
   path.moveTo(...origin);
   // Hermite boundary conditions expressed as cubic Bezier control points.
   path.bezierCurveTo(
@@ -332,7 +336,7 @@ export default function CoverTrajectories() {
       }
       const colorContext = colorWake.buffers[colorWake.active].drawing;
       const greyContext = greyWake.buffers[greyWake.active].drawing;
-      const fiberColors = ['#89aaa7', '#8c9da8', '#998fa5', '#ad9196', '#b59a8f'];
+      const fiberColors = ['#70b5ad', '#759eb3', '#9982b0', '#bd858f', '#c69680'];
       for (let band = 0; band < fiberColors.length; band++) {
         const fibers = new Path2D();
         for (let stream = 1; stream < streamCount; stream++) {
@@ -383,9 +387,9 @@ export default function CoverTrajectories() {
         context.strokeStyle = featured ? colors.orange : colors.trace;
         context.globalAlpha = featured ? 0.95 : 0.28;
         context.lineWidth = featured ? 5 : 0.8;
-        const { path, end } = featured
-          ? { end: [origin[0] + points.at(-1)[0] * scale, origin[1] - points.at(-1)[1] * scale] }
-          : cloudPath(points, speeds, heading, bank.sample_rate_hz, stream, time);
+        const path = featured
+          ? null
+          : cloudPath(points, speeds, heading, bank.sample_rate_hz, stream, time).path;
         const terminalColor = speedColor(speeds.at(-1), initialSpeed);
         if (featured) {
           coefficientTable.current.style.color = terminalColor;
@@ -412,10 +416,6 @@ export default function CoverTrajectories() {
           context.stroke(path);
         }
         context.shadowBlur = 0;
-        context.fillStyle = featured ? terminalColor : colors.trace;
-        context.beginPath();
-        context.arc(...end, featured ? context.lineWidth / 2 : 2.5, 0, 2 * Math.PI);
-        context.fill();
       }
       context.globalAlpha = 1;
       context.fillStyle = colors.panel;
@@ -469,7 +469,7 @@ export default function CoverTrajectories() {
         width={width}
         height={height}
         role="img"
-        aria-label="A highlighted trajectory cycles through diverse action dictionary representatives while muted fibers orbit within eight metres of its endpoint, leaving fading grey trails. Starting speed varies smoothly between 0 and 20 metres per second. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
+        aria-label="A highlighted trajectory cycles through diverse action dictionary representatives while muted fibers orbit its endpoint and occasionally travel across the trajectory envelope, leaving fading grey trails. Starting speed varies smoothly between 0 and 20 metres per second. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
       />
       <figcaption className="story-cover-coefficients" ref={coefficientTable}>
         <table aria-label="Highlighted trajectory polynomial coefficients">
