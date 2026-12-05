@@ -9,7 +9,7 @@ const width = 960;
 const height = 1040;
 const origin = [90, 420];
 const speed = 12;
-const scale = 10;
+const scale = 7.5;
 const transitionDuration = 4500;
 const tourSize = 32;
 const streamCount = 32;
@@ -23,9 +23,10 @@ const guppy =
 // approximately -2.3 to +4.4 m/s. Keep a symmetric, fixed scale across frames.
 const speedDeltaRange = 4.5;
 
-function speedColor(value) {
+function speedColor(value, initialSpeed) {
   const position =
-    Math.max(0, Math.min(1, 0.5 + (value - speed) / (2 * speedDeltaRange))) * (guppy.length - 1);
+    Math.max(0, Math.min(1, 0.5 + (value - initialSpeed) / (2 * speedDeltaRange))) *
+    (guppy.length - 1);
   const index = Math.floor(position);
   const fraction = position - index;
   const next = guppy[Math.min(index + 1, guppy.length - 1)];
@@ -150,6 +151,13 @@ function makeTour(bank, dictionary) {
       }
       if (best >= 0) group.associates.push(dictionary[best]);
     }
+    group.spread = group.row.map((value, d) => {
+      const local = Math.sqrt(
+        group.associates.reduce((sum, row) => sum + (row[d] - value) ** 2, 0) /
+          group.associates.length,
+      );
+      return local;
+    });
   }
   return groups;
 }
@@ -162,12 +170,10 @@ function coefficientsAt(tour, stream, time) {
   const t = position - step;
   const member = (offset) => {
     const group = tour[(((step + offset) % tour.length) + tour.length) % tour.length];
-    return stream === 0 || !group.associates.length
-      ? group.row
-      : group.associates[(stream - 1) % group.associates.length];
+    return group.row;
   };
   const [previous, from, to, next] = [-1, 0, 1, 2].map(member);
-  return from.map((value, i) => {
+  const center = from.map((value, i) => {
     const tangentFrom = (to[i] - previous[i]) / 2;
     const tangentTo = (next[i] - value) / 2;
     return (
@@ -177,25 +183,45 @@ function coefficientsAt(tour, stream, time) {
       (t ** 3 - t ** 2) * tangentTo
     );
   });
+  if (stream === 0) return center;
+
+  // Four rotating coordinate planes create continuous orbits in normalized
+  // coefficient space. Each stream has its own phase and radius.
+  const fromSpread = tour[step % tour.length].spread;
+  const toSpread = tour[(step + 1) % tour.length].spread;
+  const blend = t * t * (3 - 2 * t);
+  const radius = 0.35 + 0.55 * Math.sqrt((stream - 0.5) / (streamCount - 1));
+  const seconds = time / 1000;
+  return center.map((value, d) => {
+    const pair = Math.floor(d / 2);
+    const angle = seconds * (0.18 + pair * 0.037) + stream * 2.399 + pair * 1.71;
+    const coordinate = d % 2 ? Math.sin(angle) : Math.cos(angle);
+    const spread = fromSpread[d] + (toSpread[d] - fromSpread[d]) * blend;
+    return value + (radius * spread * coordinate) / 2;
+  });
 }
 
 // Include the full dictionary and samples from the interpolated tour.
 function rangeHull(bank, dictionary, tour) {
   const points = [];
-  for (const row of dictionary) points.push(...rolloutCoefficients(bank, row, speed).points);
-  for (let i = 0; i < tour.length; i++) {
-    for (const blend of [0.25, 0.5, 0.75]) {
-      const row = coefficientsAt(tour, 0, (i + blend) * transitionDuration);
-      points.push(...rolloutCoefficients(bank, row, speed).points);
+  for (const initialSpeed of [0, 10, 20]) {
+    for (const row of dictionary) {
+      points.push(...rolloutCoefficients(bank, row, initialSpeed).points);
+    }
+    for (let i = 0; i < tour.length; i++) {
+      for (const blend of [0.25, 0.5, 0.75]) {
+        const row = coefficientsAt(tour, 0, (i + blend) * transitionDuration);
+        points.push(...rolloutCoefficients(bank, row, initialSpeed).points);
+      }
     }
   }
   return concaveHull(points, 20);
 }
 
-function rollout(bank, coefficients) {
+function rollout(bank, coefficients, initialSpeed) {
   const path = new Path2D();
   path.moveTo(...origin);
-  const { points, speeds } = rolloutCoefficients(bank, coefficients, speed);
+  const { points, speeds } = rolloutCoefficients(bank, coefficients, initialSpeed);
   for (const [x, y] of points.slice(1)) {
     path.lineTo(origin[0] + x * scale, origin[1] - y * scale);
   }
@@ -275,6 +301,7 @@ export default function CoverTrajectories() {
     function draw(time) {
       context.drawImage(backdrop, 0, 0);
       if (!bank) return;
+      const initialSpeed = 10 + 10 * Math.sin((2 * Math.PI * time) / 60000);
       const coefficients = Array.from({ length: streamCount }, (_, i) =>
         coefficientsAt(tour, i, time),
       );
@@ -295,8 +322,8 @@ export default function CoverTrajectories() {
         context.strokeStyle = featured ? colors.orange : colors.trace;
         context.globalAlpha = featured ? 0.95 : 0.6;
         context.lineWidth = featured ? 5 : 1.8;
-        const { path, points, speeds, end } = rollout(bank, streamCoefficients);
-        const terminalColor = speedColor(speeds.at(-1));
+        const { path, points, speeds, end } = rollout(bank, streamCoefficients, initialSpeed);
+        const terminalColor = speedColor(speeds.at(-1), initialSpeed);
         if (featured) {
           coefficientTable.current.style.color = terminalColor;
           context.shadowBlur = 0;
@@ -310,8 +337,8 @@ export default function CoverTrajectories() {
               origin[0] + x1 * scale,
               origin[1] - y1 * scale,
             );
-            gradient.addColorStop(0, speedColor(speeds[i - 1]));
-            gradient.addColorStop(1, speedColor(speeds[i]));
+            gradient.addColorStop(0, speedColor(speeds[i - 1], initialSpeed));
+            gradient.addColorStop(1, speedColor(speeds[i], initialSpeed));
             context.strokeStyle = gradient;
             context.beginPath();
             context.moveTo(origin[0] + x0 * scale, origin[1] - y0 * scale);
@@ -329,7 +356,7 @@ export default function CoverTrajectories() {
       }
       context.globalAlpha = 1;
       context.fillStyle = colors.panel;
-      context.strokeStyle = speedColor(speed);
+      context.strokeStyle = speedColor(initialSpeed, initialSpeed);
       context.lineWidth = 2;
       context.beginPath();
       context.arc(...origin, 6, 0, 2 * Math.PI);
@@ -375,7 +402,7 @@ export default function CoverTrajectories() {
         width={width}
         height={height}
         role="img"
-        aria-label="A highlighted trajectory cycles through diverse action dictionary representatives while grey trajectories follow nearby associated actions. A grey envelope shows the dictionary and sampled transitions. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
+        aria-label="A highlighted trajectory cycles through diverse action dictionary representatives while thin grey trajectories swirl around it. Their starting speed varies smoothly between 0 and 20 metres per second. A grey envelope shows sampled trajectories across that speed range. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
       />
       <figcaption className="story-cover-coefficients" ref={coefficientTable}>
         <table aria-label="Highlighted trajectory polynomial coefficients">
