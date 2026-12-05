@@ -332,8 +332,10 @@ export default function CoverTrajectories() {
       const zoomDuration = 1200;
       const standbyDuration = 2000;
       const cycleDuration = focusDuration + 2 * zoomDuration + standbyDuration;
-      const phase = time % cycleDuration;
-      const baseCycle = Math.floor(time / cycleDuration);
+      // Start at the wide standby phase before the first focus transition.
+      const sequenceTime = time + focusDuration + zoomDuration;
+      const phase = sequenceTime % cycleDuration;
+      const baseCycle = Math.floor(sequenceTime / cycleDuration);
       const zoomInStart = focusDuration + zoomDuration + standbyDuration;
       const cycle = baseCycle + (phase >= zoomInStart ? 1 : 0);
       const ease = (value) => {
