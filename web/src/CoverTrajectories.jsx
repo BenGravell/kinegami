@@ -11,7 +11,7 @@ const origin = [90, 420];
 const speed = 12;
 const scale = 10;
 const transitionDuration = 4500;
-const tourSize = 128;
+const tourSize = 32;
 const streamCount = 32;
 // Reversed CMasher guppy (Ellert van der Velden, BSD-3-Clause), sampled from
 // https://cmap-docs.readthedocs.io/en/stable/catalog/diverging/cmasher:guppy/
@@ -53,10 +53,14 @@ function actionMagnitude(bank, coefficients) {
 function makeTour(bank, dictionary) {
   const features = dictionary.map((row) => {
     const { points, speeds } = rolloutCoefficients(bank, row, speed);
-    return [0.25, 0.5, 0.75, 1].flatMap((fraction) => {
+    const samples = [0.25, 0.5, 0.75, 1].flatMap((fraction) => {
       const index = Math.round((points.length - 1) * fraction);
       return [...points[index], speeds[index]];
     });
+    const [x, y] = points.at(-1);
+    const [previousX, previousY] = points.at(-2);
+    const heading = Math.atan2(y - previousY, x - previousX);
+    return [...samples, Math.cos(heading), Math.sin(heading)];
   });
   const scales = features[0].map((_, d) => {
     const values = features.map((row) => row[d]);
@@ -65,6 +69,14 @@ function makeTour(bank, dictionary) {
       Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length) || 1
     );
   });
+  function distanceBetween(a, b) {
+    let distance = 0;
+    for (let d = 0; d < scales.length; d++) {
+      const weight = d >= 9 ? 2 : 1;
+      distance += weight * ((features[a][d] - features[b][d]) / scales[d]) ** 2;
+    }
+    return distance;
+  }
   const magnitudes = dictionary.map((row) => actionMagnitude(bank, row));
   let next = magnitudes.indexOf(Math.min(...magnitudes));
   const nearest = new Float64Array(dictionary.length).fill(Infinity);
@@ -72,16 +84,12 @@ function makeTour(bank, dictionary) {
   const tour = [];
   while (tour.length < Math.min(tourSize, dictionary.length)) {
     chosen[next] = 1;
-    tour.push(dictionary[next]);
+    tour.push(next);
     let greatest = -1;
     let candidate = -1;
     for (let i = 0; i < dictionary.length; i++) {
       if (chosen[i]) continue;
-      let distance = 0;
-      for (let d = 0; d < scales.length; d++) {
-        distance += ((features[i][d] - features[next][d]) / scales[d]) ** 2;
-      }
-      nearest[i] = Math.min(nearest[i], distance);
+      nearest[i] = Math.min(nearest[i], distanceBetween(i, next));
       if (nearest[i] > greatest) {
         greatest = nearest[i];
         candidate = i;
@@ -91,11 +99,12 @@ function makeTour(bank, dictionary) {
   }
   // Keep the diverse representatives, but visit nearby end poses together.
   // Begin with the zero-action representative selected above.
-  const remaining = tour.map((row) => {
+  const remaining = tour.map((index) => {
+    const row = dictionary[index];
     const { points } = rolloutCoefficients(bank, row, speed);
     const [x, y] = points.at(-1);
     const [previousX, previousY] = points.at(-2);
-    return { row, x, y, heading: Math.atan2(y - previousY, x - previousX) };
+    return { index, x, y, heading: Math.atan2(y - previousY, x - previousX) };
   });
   const ordered = [remaining.shift()];
   while (remaining.length) {
@@ -116,19 +125,53 @@ function makeTour(bank, dictionary) {
     });
     ordered.push(remaining.splice(best, 1)[0]);
   }
-  return ordered.map((pose) => pose.row);
+  const groups = ordered.map(({ index }) => ({ index, row: dictionary[index], associates: [] }));
+  for (let i = 0; i < dictionary.length; i++) {
+    if (chosen[i]) continue;
+    let best = 0;
+    let bestDistance = Infinity;
+    groups.forEach((group, j) => {
+      const distance = distanceBetween(i, group.index);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = j;
+      }
+    });
+    groups[best].associates.push({ row: dictionary[i], distance: bestDistance });
+  }
+  for (const group of groups) {
+    group.associates.sort((a, b) => a.distance - b.distance);
+    group.associates = group.associates.map(({ row }) => row);
+    // Isolated representatives can have no assigned neighbors. Use the nearest
+    // non-selected entry so the grey paths still accompany the highlight.
+    if (!group.associates.length) {
+      let best = -1;
+      let bestDistance = Infinity;
+      for (let i = 0; i < dictionary.length; i++) {
+        if (chosen[i]) continue;
+        const distance = distanceBetween(i, group.index);
+        if (distance < bestDistance) {
+          best = i;
+          bestDistance = distance;
+        }
+      }
+      if (best >= 0) group.associates.push(dictionary[best]);
+    }
+  }
+  return groups;
 }
 
 function coefficientsAt(tour, stream, time) {
-  // Alternate behind and ahead of the highlighted stream in the pose-ordered tour.
-  const offset = stream === 0 ? 0 : (stream % 2 ? 1 : -1) * Math.ceil(stream / 2) * 0.5;
-  const position =
-    (((time / transitionDuration + offset) % tour.length) + tour.length) % tour.length;
+  const position = time / transitionDuration;
   const index = Math.floor(position) % tour.length;
   const fraction = position - Math.floor(position);
   const blend = fraction * fraction * (3 - 2 * fraction);
-  const from = tour[index];
-  const to = tour[(index + 1) % tour.length];
+  const member = (group) =>
+    stream === 0 || !group.associates.length
+      ? group.row
+      : group.associates[(stream - 1) % group.associates.length];
+  const from = member(tour[index]);
+  const to = member(tour[(index + 1) % tour.length]);
   return from.map((value, i) => value + (to[i] - value) * blend);
 }
 
@@ -139,7 +182,7 @@ function rangeHull(bank, dictionary, tour) {
   for (let i = 0; i < tour.length; i++) {
     for (const blend of [0.25, 0.5, 0.75]) {
       const next = tour[(i + 1) % tour.length];
-      const row = tour[i].map((value, d) => value + (next[d] - value) * blend);
+      const row = tour[i].row.map((value, d) => value + (next.row[d] - value) * blend);
       points.push(...rolloutCoefficients(bank, row, speed).points);
     }
   }
@@ -329,7 +372,7 @@ export default function CoverTrajectories() {
         width={width}
         height={height}
         role="img"
-        aria-label="A fan of vehicle trajectories cycles through a diverse selection of action dictionary entries, smoothly interpolating between them. A grey envelope shows the dictionary and sampled transitions. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
+        aria-label="A highlighted trajectory cycles through diverse action dictionary representatives while grey trajectories follow nearby associated actions. A grey envelope shows the dictionary and sampled transitions. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
       />
       <figcaption className="story-cover-coefficients" ref={coefficientTable}>
         <table aria-label="Highlighted trajectory polynomial coefficients">
