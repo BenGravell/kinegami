@@ -539,6 +539,7 @@ footer a {
 
 .story-cover-coefficients {
   justify-self: end;
+  margin: 0 var(--spacing-3) var(--spacing-3) 0;
   color: var(--color-text-accent);
   font-family: var(--font-family-mono, monospace);
   font-size: var(--font-size-sm);
