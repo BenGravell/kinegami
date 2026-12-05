@@ -432,7 +432,7 @@ export default function CoverTrajectories() {
       context.globalAlpha = 0.9 * emphasis;
       context.lineCap = 'round';
       context.lineJoin = 'round';
-      context.lineWidth = carWidth * scale * 1.1;
+      context.lineWidth = carWidth * scale * 1.3;
       for (let i = 1; i < points.length; i++) {
         const [x0, y0] = points[i - 1];
         const [x1, y1] = points[i];
@@ -466,7 +466,7 @@ export default function CoverTrajectories() {
       );
       coefficientTable.current.style.color = focusColor;
       context.save();
-      context.globalAlpha = emphasis;
+      context.globalAlpha = 0.9 * emphasis;
       context.translate(x, y);
       context.rotate(angle);
       context.fillStyle = '#fff';
@@ -479,7 +479,7 @@ export default function CoverTrajectories() {
         4,
       );
       context.fill();
-      context.fillStyle = '#777';
+      context.fillStyle = '#aaa';
       context.fillRect(
         -carLength * scale * 0.62,
         -carWidth * scale * 0.3,
