@@ -13,6 +13,7 @@ const carLength = 4.5; // metres
 const carWidth = 1.8; // metres
 const transitionDuration = 4500;
 const tourSize = 32;
+const trajectoryDuration = 5000;
 // Reversed CMasher guppy (Ellert van der Velden, BSD-3-Clause), sampled from
 // https://cmap-docs.readthedocs.io/en/stable/catalog/diverging/cmasher:guppy/
 const guppy =
@@ -159,7 +160,7 @@ function highlightSpeed(time) {
   const index = Math.floor(position);
   const t = position - index;
   const smooth = t * t * (3 - 2 * t);
-  return 20 * (randomUnit(index + 900) * (1 - smooth) + randomUnit(index + 901) * smooth);
+  return 1 + 19 * (randomUnit(index + 900) * (1 - smooth) + randomUnit(index + 901) * smooth);
 }
 
 function makeCarSprites() {
@@ -183,22 +184,20 @@ function makeCarSprites() {
 function drawParticles(context, bank, highlight, tour, weights, time, particles, sprites) {
   context.save();
   context.lineCap = 'round';
-  const duration = 4200;
   for (let band = 0; band < 3; band++) {
     const blend = [0.1, 0.3, 1][band];
     for (let i = 0; i < tour.length; i++) {
       for (let particle = 0; particle < 3; particle++) {
-        const rate = 0.8 + (i % 7) * 0.07;
         const length = 2 + (2.5 * ((i + particle) % 4)) / 3;
         const last = bank.frames - 1;
         const cycleLength = 1 + length / last;
-        const elapsed = (time * rate) / duration + i * 0.618034 + particle / 3 + band * 0.13;
+        const elapsed = time / trajectoryDuration + i * 0.618034 + particle / 3 + band * 0.13;
         const cycle = Math.floor(elapsed / cycleLength);
         const slot = (band * tour.length + i) * 3 + particle;
         if (!particles[slot] || particles[slot].cycle !== cycle) {
           // Freeze the complete geometry at launch. Later changes to the
           // highlighted path or the dictionary rollouts cannot move this pulse.
-          const launchSpeed = 20 * randomUnit(slot * 37 + cycle * 7919);
+          const launchSpeed = 1 + 19 * randomUnit(slot * 37 + cycle * 7919);
           const sample = randomUnit(slot * 101 + cycle * 3571 + 17) * weights.at(-1);
           const target = tour[weights.findIndex((weight) => sample < weight)];
           const coefficients = highlight.map(
@@ -329,8 +328,27 @@ export default function CoverTrajectories() {
     function draw(time) {
       if (!bank || !tour) return;
       const context = sceneContext;
-      const focusDuration = 10000;
-      const cycle = Math.floor(time / focusDuration);
+      const focusDuration = trajectoryDuration;
+      const zoomDuration = 1200;
+      const standbyDuration = 2000;
+      const cycleDuration = focusDuration + 2 * zoomDuration + standbyDuration;
+      const phase = time % cycleDuration;
+      const baseCycle = Math.floor(time / cycleDuration);
+      const zoomInStart = focusDuration + zoomDuration + standbyDuration;
+      const cycle = baseCycle + (phase >= zoomInStart ? 1 : 0);
+      const ease = (value) => {
+        const t = Math.max(0, Math.min(1, value));
+        return t * t * (3 - 2 * t);
+      };
+      const emphasis = motion.matches
+        ? 0
+        : phase < focusDuration
+          ? 1
+          : phase < focusDuration + zoomDuration
+            ? 1 - ease((phase - focusDuration) / zoomDuration)
+            : phase < zoomInStart
+              ? 0
+              : ease((phase - zoomInStart) / zoomDuration);
       if (!focus || focus.cycle !== cycle) {
         const initialSpeed = highlightSpeed(time);
         const base = coefficientsAt(tour, time);
@@ -408,21 +426,24 @@ export default function CoverTrajectories() {
       }
       context.globalAlpha = 1;
       context.drawImage(marks, 0, 0);
-      const position = ((time % focusDuration) / focusDuration) * (points.length - 1);
+      const progress = phase < focusDuration ? phase / focusDuration : phase < zoomInStart ? 1 : 0;
+      const position = progress * (points.length - 1);
       const index = Math.min(points.length - 2, Math.floor(position));
       const fraction = position - index;
       const from = points[index];
       const to = points[index + 1];
       const x = origin[0] + (from[0] + (to[0] - from[0]) * fraction) * scale;
       const y = origin[1] - (from[1] + (to[1] - from[1]) * fraction) * scale;
+      const angle = Math.atan2(from[1] - to[1], to[0] - from[0]);
       const focusColor = speedColor(
         speeds[index] + (speeds[index + 1] - speeds[index]) * fraction,
         initialSpeed,
       );
       coefficientTable.current.style.color = focusColor;
       context.save();
+      context.globalAlpha = emphasis;
       context.translate(x, y);
-      context.rotate(Math.atan2(from[1] - to[1], to[0] - from[0]));
+      context.rotate(angle);
       context.fillStyle = focusColor;
       context.beginPath();
       context.roundRect(
@@ -441,12 +462,13 @@ export default function CoverTrajectories() {
         carWidth * scale * 0.6,
       );
       context.restore();
-      // Keep the focus car centered while revealing a sharp lens.
-      const zoom = 1.25;
-      const centerX = x;
-      const centerY = y;
-      const lensX = width / 2 + (x - centerX) * zoom;
-      const lensY = height / 2 + (y - centerY) * zoom;
+      const zoom = 1 + 0.25 * emphasis;
+      const focusX = x - (Math.cos(angle) * carLength * scale) / 2;
+      const focusY = y - (Math.sin(angle) * carLength * scale) / 2;
+      const centerX = width / 2 + (focusX - width / 2) * emphasis;
+      const centerY = height / 2 + (focusY - height / 2) * emphasis;
+      const lensX = width / 2 + (focusX - centerX) * zoom;
+      const lensY = height / 2 + (focusY - centerY) * zoom;
       const paintScene = (factor) => {
         display.drawImage(
           scene,
@@ -459,22 +481,30 @@ export default function CoverTrajectories() {
       display.save();
       display.fillStyle = colors.panel;
       display.fillRect(0, 0, width, height);
-      display.filter = 'blur(6px)';
+      display.filter = `blur(${6 * emphasis}px)`;
       paintScene(zoom);
       display.filter = 'none';
-      display.beginPath();
-      display.arc(lensX, lensY, 105, 0, 2 * Math.PI);
-      display.clip();
-      paintScene(zoom * 1.2);
+      if (emphasis > 0) {
+        display.beginPath();
+        display.arc(lensX, lensY, 105 * emphasis, 0, 2 * Math.PI);
+        display.clip();
+        // Magnify around the car, not the current camera center.
+        display.translate(lensX, lensY);
+        display.scale(1 + 0.2 * emphasis, 1 + 0.2 * emphasis);
+        display.translate(-lensX, -lensY);
+        paintScene(zoom);
+      }
       display.restore();
-      display.beginPath();
-      display.arc(lensX, lensY, 105, 0, 2 * Math.PI);
-      display.strokeStyle = 'rgba(100,100,100,0.35)';
-      display.lineWidth = 2;
-      display.stroke();
+      if (emphasis > 0) {
+        display.beginPath();
+        display.arc(lensX, lensY, 105 * emphasis, 0, 2 * Math.PI);
+        display.strokeStyle = `rgba(100,100,100,${0.35 * emphasis})`;
+        display.lineWidth = 2;
+        display.stroke();
+      }
     }
     function tick(now) {
-      if (lastFrame !== undefined) elapsed.current += Math.min(now - lastFrame, 100);
+      if (lastFrame !== undefined) elapsed.current += now - lastFrame;
       lastFrame = now;
       draw(elapsed.current);
       request = requestAnimationFrame(tick);
