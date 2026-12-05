@@ -87,8 +87,8 @@ function dictionaryGroups(dictionary) {
     const bounds = Array.from({ length: 4 }, (_, d) => {
       const sorted = rows.map((row) => row[d]).sort((a, b) => a - b);
       return [
-        sorted[Math.floor((sorted.length - 1) * 0.1)],
-        sorted[Math.floor((sorted.length - 1) * 0.9)],
+        sorted[Math.floor((sorted.length - 1) * 0.02)],
+        sorted[Math.floor((sorted.length - 1) * 0.98)],
       ];
     });
     const normalized = rows.map((row) =>
@@ -104,11 +104,15 @@ function dictionaryGroups(dictionary) {
 function blendGroup(phases, group) {
   const target = phases.map((phase) => (1 + Math.cos(phase)) / 2);
   const result = [0, 0, 0, 0];
+  const distances = group.normalized.map((row) =>
+    row.reduce((sum, value, d) => sum + (value - target[d]) ** 2, 0),
+  );
+  const nearest = Math.min(...distances);
   let total = 0;
   for (let i = 0; i < group.rows.length; i++) {
-    let distance = 0;
-    for (let d = 0; d < 4; d++) distance += (group.normalized[i][d] - target[d]) ** 2;
-    const weight = Math.exp(-distance / 0.12);
+    // Subtracting the nearest distance keeps the weights stable even when the
+    // phase target lies well outside the populated part of coefficient space.
+    const weight = Math.exp(-(distances[i] - nearest) / 0.025);
     total += weight;
     for (let d = 0; d < 4; d++) result[d] += weight * group.rows[i][d];
   }
