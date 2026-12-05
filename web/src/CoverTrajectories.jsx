@@ -163,7 +163,7 @@ function highlightSpeed(time) {
 }
 
 function makeCarSprites() {
-  return ['#347fb4', '#8247bf', '#da6953'].map((color) => {
+  return ['#777777', '#777777', '#777777'].map((color) => {
     const sprite = document.createElement('canvas');
     sprite.width = 24;
     sprite.height = 14;
@@ -291,6 +291,11 @@ export default function CoverTrajectories() {
     const surface = canvas.current;
     const context = surface.getContext('2d');
     if (!context) return;
+    const display = context;
+    const scene = document.createElement('canvas');
+    scene.width = width;
+    scene.height = height;
+    const sceneContext = scene.getContext('2d');
     const style = getComputedStyle(surface);
     const colors = {
       panel: style.getPropertyValue('--color-background-surface'),
@@ -320,18 +325,33 @@ export default function CoverTrajectories() {
     let lastFrame;
     let bank;
     let tour;
+    let focus;
     function draw(time) {
       if (!bank || !tour) return;
-      const initialSpeed = highlightSpeed(time);
-      context.drawImage(backdrop, 0, 0);
-      const baseCoefficients = coefficientsAt(tour, time);
-      const featuredCoefficients = rescaleSpeedCoefficients(
-        bank,
-        baseCoefficients,
-        speed,
+      const context = sceneContext;
+      const focusDuration = 10000;
+      const cycle = Math.floor(time / focusDuration);
+      if (!focus || focus.cycle !== cycle) {
+        const initialSpeed = highlightSpeed(time);
+        const base = coefficientsAt(tour, time);
+        const coefficients = rescaleSpeedCoefficients(bank, base, speed, initialSpeed);
+        focus = {
+          cycle,
+          initialSpeed,
+          base,
+          coefficients,
+          ...rolloutCoefficients(bank, coefficients, initialSpeed),
+        };
+        lastWeightUpdate = -Infinity;
+      }
+      const {
         initialSpeed,
-      );
-      const { points, speeds } = rolloutCoefficients(bank, featuredCoefficients, initialSpeed);
+        base: baseCoefficients,
+        coefficients: featuredCoefficients,
+        points,
+        speeds,
+      } = focus;
+      context.drawImage(backdrop, 0, 0);
       if (time - lastWeightUpdate >= 500 || time < lastWeightUpdate) {
         let total = 0;
         trajectoryWeights = tour.map(({ row }) => {
@@ -388,36 +408,70 @@ export default function CoverTrajectories() {
       }
       context.globalAlpha = 1;
       context.drawImage(marks, 0, 0);
-      context.lineCap = 'round';
-      context.lineJoin = 'round';
-      context.globalAlpha = 0.95;
-      context.lineWidth = 12;
-      coefficientTable.current.style.color = speedColor(speeds.at(-1), initialSpeed);
-      for (let i = 1; i < points.length; i++) {
-        const [x0, y0] = points[i - 1];
-        const [x1, y1] = points[i];
-        const gradient = context.createLinearGradient(
-          origin[0] + x0 * scale,
-          origin[1] - y0 * scale,
-          origin[0] + x1 * scale,
-          origin[1] - y1 * scale,
-        );
-        gradient.addColorStop(0, speedColor(speeds[i - 1], initialSpeed));
-        gradient.addColorStop(1, speedColor(speeds[i], initialSpeed));
-        context.strokeStyle = gradient;
-        context.beginPath();
-        context.moveTo(origin[0] + x0 * scale, origin[1] - y0 * scale);
-        context.lineTo(origin[0] + x1 * scale, origin[1] - y1 * scale);
-        context.stroke();
-      }
-      context.globalAlpha = 1;
-      context.fillStyle = colors.panel;
-      context.strokeStyle = speedColor(initialSpeed, initialSpeed);
-      context.lineWidth = 2;
+      const position = ((time % focusDuration) / focusDuration) * (points.length - 1);
+      const index = Math.min(points.length - 2, Math.floor(position));
+      const fraction = position - index;
+      const from = points[index];
+      const to = points[index + 1];
+      const x = origin[0] + (from[0] + (to[0] - from[0]) * fraction) * scale;
+      const y = origin[1] - (from[1] + (to[1] - from[1]) * fraction) * scale;
+      const focusColor = speedColor(
+        speeds[index] + (speeds[index + 1] - speeds[index]) * fraction,
+        initialSpeed,
+      );
+      coefficientTable.current.style.color = focusColor;
+      context.save();
+      context.translate(x, y);
+      context.rotate(Math.atan2(from[1] - to[1], to[0] - from[0]));
+      context.fillStyle = focusColor;
       context.beginPath();
-      context.arc(...origin, 6, 0, 2 * Math.PI);
+      context.roundRect(
+        -carLength * scale,
+        (-carWidth * scale) / 2,
+        carLength * scale,
+        carWidth * scale,
+        4,
+      );
       context.fill();
-      context.stroke();
+      context.fillStyle = 'rgba(255,255,255,0.7)';
+      context.fillRect(
+        -carLength * scale * 0.62,
+        -carWidth * scale * 0.3,
+        carLength * scale * 0.32,
+        carWidth * scale * 0.6,
+      );
+      context.restore();
+      // Keep the focus car centered while revealing a sharp lens.
+      const zoom = 1.25;
+      const centerX = x;
+      const centerY = y;
+      const lensX = width / 2 + (x - centerX) * zoom;
+      const lensY = height / 2 + (y - centerY) * zoom;
+      const paintScene = (factor) => {
+        display.drawImage(
+          scene,
+          width / 2 - centerX * factor,
+          height / 2 - centerY * factor,
+          width * factor,
+          height * factor,
+        );
+      };
+      display.save();
+      display.fillStyle = colors.panel;
+      display.fillRect(0, 0, width, height);
+      display.filter = 'blur(6px)';
+      paintScene(zoom);
+      display.filter = 'none';
+      display.beginPath();
+      display.arc(lensX, lensY, 105, 0, 2 * Math.PI);
+      display.clip();
+      paintScene(zoom * 1.2);
+      display.restore();
+      display.beginPath();
+      display.arc(lensX, lensY, 105, 0, 2 * Math.PI);
+      display.strokeStyle = 'rgba(100,100,100,0.35)';
+      display.lineWidth = 2;
+      display.stroke();
     }
     function tick(now) {
       if (lastFrame !== undefined) elapsed.current += Math.min(now - lastFrame, 100);
@@ -460,7 +514,7 @@ export default function CoverTrajectories() {
         width={width}
         height={height}
         role="img"
-        aria-label="A highlighted trajectory cycles through diverse action dictionary representatives while colorful top-down car sprites travel outward along a spread of trajectories, concentrated near the highlight. The particles leave fading, desaturating trails. Each particle starts at a randomly selected speed between 0 and 20 metres per second, while the highlighted starting speed varies smoothly within that range. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
+        aria-label="A magnifying glass and camera follow a colored car along its trajectory, surrounded by grey cars and softly blurred scenery. The car changes color with speed relative to its starting speed, from blue for slower to orange for faster. The table shows its trajectory coefficients."
       />
       <figcaption className="story-cover-coefficients" ref={coefficientTable}>
         <table aria-label="Highlighted trajectory polynomial coefficients">
