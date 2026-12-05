@@ -1,7 +1,7 @@
 import { loadStoryJson } from './preloadStory.js';
 import { useLayoutEffect, useRef } from 'react';
 import continuousUrl from '../../data/models/continuous-speed-bank.json?url';
-import { continuousSpeedCoefficients } from './continuousSpeed.js';
+import { continuousSpeedCoefficients, rescaleSpeedCoefficients } from './continuousSpeed.js';
 import { rolloutCoefficients } from './rollout.js';
 import { concaveHull } from './concaveHull.js';
 
@@ -151,20 +151,13 @@ function makeTour(bank, dictionary) {
       }
       if (best >= 0) group.associates.push(dictionary[best]);
     }
-    group.spread = group.row.map((value, d) => {
-      const local = Math.sqrt(
-        group.associates.reduce((sum, row) => sum + (row[d] - value) ** 2, 0) /
-          group.associates.length,
-      );
-      return local;
-    });
   }
   return groups;
 }
 
 // A cyclic Catmull�Rom spline passes through every member with matching
 // velocity on either side of each keyframe, including the loop boundary.
-function coefficientsAt(tour, stream, time) {
+function coefficientsAt(tour, time) {
   const position = time / transitionDuration;
   const step = Math.floor(position);
   const t = position - step;
@@ -183,50 +176,39 @@ function coefficientsAt(tour, stream, time) {
       (t ** 3 - t ** 2) * tangentTo
     );
   });
-  if (stream === 0) return center;
-
-  // Four rotating coordinate planes create continuous orbits in normalized
-  // coefficient space. Each stream has its own phase and radius.
-  const fromSpread = tour[step % tour.length].spread;
-  const toSpread = tour[(step + 1) % tour.length].spread;
-  const blend = t * t * (3 - 2 * t);
-  const radius = 0.35 + 0.55 * Math.sqrt((stream - 0.5) / (streamCount - 1));
-  const seconds = time / 1000;
-  return center.map((value, d) => {
-    const pair = Math.floor(d / 2);
-    const angle = seconds * (0.18 + pair * 0.037) + stream * 2.399 + pair * 1.71;
-    const coordinate = d % 2 ? Math.sin(angle) : Math.cos(angle);
-    const spread = fromSpread[d] + (toSpread[d] - fromSpread[d]) * blend;
-    return value + (radius * spread * coordinate) / 2;
-  });
+  return center;
 }
 
-// Include the full dictionary and samples from the interpolated tour.
-function rangeHull(bank, dictionary, tour) {
+// Match the action-dictionary page: roll out the dictionary conditioned at
+// this speed. The cover updates the sampled hull in one-metre-per-second steps.
+function rangeHull(bank, initialSpeed) {
   const points = [];
-  for (const initialSpeed of [0, 10, 20]) {
-    for (const row of dictionary) {
-      points.push(...rolloutCoefficients(bank, row, initialSpeed).points);
-    }
-    for (let i = 0; i < tour.length; i++) {
-      for (const blend of [0.25, 0.5, 0.75]) {
-        const row = coefficientsAt(tour, 0, (i + blend) * transitionDuration);
-        points.push(...rolloutCoefficients(bank, row, initialSpeed).points);
-      }
-    }
+  for (const row of continuousSpeedCoefficients(bank, initialSpeed, 1024)) {
+    points.push(...rolloutCoefficients(bank, row, initialSpeed).points);
   }
   return concaveHull(points, 20);
 }
 
-function rollout(bank, coefficients, initialSpeed) {
+// Each endpoint follows a circular harmonic orbit about the highlighted end.
+// A phase twist along the path makes the cloud swirl while every path shares
+// the origin; the displacement is exactly the orbit at the endpoint.
+function cloudPath(points, stream, time) {
+  const radius = 12 + 54 * Math.sqrt((stream - 0.5) / (streamCount - 1));
+  const phase = stream * 2.399 + (time / 1000) * (0.25 + 0.012 * (stream % 5));
   const path = new Path2D();
   path.moveTo(...origin);
-  const { points, speeds } = rolloutCoefficients(bank, coefficients, initialSpeed);
-  for (const [x, y] of points.slice(1)) {
-    path.lineTo(origin[0] + x * scale, origin[1] - y * scale);
+  let end = origin;
+  for (let i = 1; i < points.length; i++) {
+    const u = i / (points.length - 1);
+    const fade = u * u * (3 - 2 * u);
+    const angle = phase + 1.4 * (1 - u);
+    end = [
+      origin[0] + points[i][0] * scale + radius * fade * Math.cos(angle),
+      origin[1] - points[i][1] * scale + radius * fade * Math.sin(angle),
+    ];
+    path.lineTo(...end);
   }
-  const [x, y] = points.at(-1);
-  return { path, points, speeds, end: [origin[0] + x * scale, origin[1] - y * scale] };
+  return { path, end };
 }
 
 function drawBackdrop(context, colors, hull = []) {
@@ -298,14 +280,25 @@ export default function CoverTrajectories() {
     let lastFrame;
     let bank;
     let tour;
+    let backdropSpeed;
+    const hulls = new Map();
     function draw(time) {
-      context.drawImage(backdrop, 0, 0);
-      if (!bank) return;
+      if (!bank || !tour) return;
       const initialSpeed = 10 + 10 * Math.sin((2 * Math.PI * time) / 60000);
-      const coefficients = Array.from({ length: streamCount }, (_, i) =>
-        coefficientsAt(tour, i, time),
+      const hullSpeed = Math.round(initialSpeed);
+      if (hullSpeed !== backdropSpeed) {
+        if (!hulls.has(hullSpeed)) hulls.set(hullSpeed, rangeHull(bank, hullSpeed));
+        drawBackdrop(backdrop.getContext('2d'), colors, hulls.get(hullSpeed));
+        backdropSpeed = hullSpeed;
+      }
+      context.drawImage(backdrop, 0, 0);
+      const featuredCoefficients = rescaleSpeedCoefficients(
+        bank,
+        coefficientsAt(tour, time),
+        speed,
+        initialSpeed,
       );
-      const featuredCoefficients = coefficients[0];
+      const { points, speeds } = rolloutCoefficients(bank, featuredCoefficients, initialSpeed);
       featuredCoefficients.forEach((value, i) => {
         if (coefficientCells.current[i]) {
           const rounded = Math.abs(value).toFixed(2);
@@ -317,12 +310,13 @@ export default function CoverTrajectories() {
       context.lineJoin = 'round';
       for (let order = 0; order < streamCount; order++) {
         const stream = (order + 1) % streamCount;
-        const streamCoefficients = coefficients[stream];
         const featured = stream === 0;
         context.strokeStyle = featured ? colors.orange : colors.trace;
         context.globalAlpha = featured ? 0.95 : 0.6;
         context.lineWidth = featured ? 5 : 1.8;
-        const { path, points, speeds, end } = rollout(bank, streamCoefficients, initialSpeed);
+        const { path, end } = featured
+          ? { end: [origin[0] + points.at(-1)[0] * scale, origin[1] - points.at(-1)[1] * scale] }
+          : cloudPath(points, stream, time);
         const terminalColor = speedColor(speeds.at(-1), initialSpeed);
         if (featured) {
           coefficientTable.current.style.color = terminalColor;
@@ -382,7 +376,6 @@ export default function CoverTrajectories() {
         bank = data;
         const dictionary = continuousSpeedCoefficients(bank, speed, 1024);
         tour = makeTour(bank, dictionary);
-        drawBackdrop(backdrop.getContext('2d'), colors, rangeHull(bank, dictionary, tour));
         syncMotion();
       })
       .catch((error) => {
@@ -402,7 +395,7 @@ export default function CoverTrajectories() {
         width={width}
         height={height}
         role="img"
-        aria-label="A highlighted trajectory cycles through diverse action dictionary representatives while thin grey trajectories swirl around it. Their starting speed varies smoothly between 0 and 20 metres per second. A grey envelope shows sampled trajectories across that speed range. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
+        aria-label="A highlighted trajectory cycles through diverse action dictionary representatives while thin grey trajectories swirl around it. Their starting speed varies smoothly between 0 and 20 metres per second. A grey envelope shows dictionary trajectories at approximately the current speed. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
       />
       <figcaption className="story-cover-coefficients" ref={coefficientTable}>
         <table aria-label="Highlighted trajectory polynomial coefficients">
