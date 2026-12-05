@@ -10,6 +10,7 @@ import { ArrowLeft, ArrowRight, Pause, Play } from 'lucide-react';
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import CoverTrajectories from './CoverTrajectories.jsx';
 import useStoryCorpus from './useStoryCorpus.js';
+import { preloadStory } from './preloadStory.js';
 
 const CorpusExplorer = lazy(() => import('./CorpusExplorer.jsx'));
 const PrimitiveExplorer = lazy(() => import('./PrimitiveExplorer.jsx'));
@@ -135,6 +136,9 @@ function readRoute() {
 
 export default function App() {
   const [{ page, beat, autoplay }, setRoute] = useState(readRoute);
+  useEffect(() => {
+    void preloadStory();
+  }, []);
   const heading = useRef(null);
   const prose = useRef(null);
   const phaseProgress = useRef(null);

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { pathsUrl } from 'virtual:story-corpus';
-import { loadPackedStoryPaths } from './packedStoryPaths.js';
+import { loadStoryPaths } from './preloadStory.js';
 
 export default function useStoryCorpus(page) {
   const [paths, setPaths] = useState(null);
@@ -9,19 +8,17 @@ export default function useStoryCorpus(page) {
 
   useEffect(() => {
     if (!needsPaths || paths || error) return;
-    if (!pathsUrl || typeof DecompressionStream === 'undefined') {
-      setError('Recorded paths are unavailable in this browser.');
-      return;
-    }
-    const controller = new AbortController();
-    loadPackedStoryPaths(pathsUrl, controller.signal)
+    let active = true;
+    loadStoryPaths()
       .then((loaded) => {
-        if (!controller.signal.aborted) setPaths(loaded);
+        if (active) setPaths(loaded);
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setError('Could not load the recorded paths.');
+      .catch((cause) => {
+        if (active) setError(cause.message);
       });
-    return () => controller.abort();
+    return () => {
+      active = false;
+    };
   }, [needsPaths, paths, error]);
 
   return {

@@ -1,3 +1,4 @@
+import { loadStoryJson } from './preloadStory.js';
 import { useLayoutEffect, useRef } from 'react';
 import continuousUrl from '../../data/models/continuous-speed-bank.json?url';
 import { continuousSpeedCoefficients } from './continuousSpeed.js';
@@ -302,11 +303,7 @@ export default function CoverTrajectories() {
       if (bank && !motion.matches) request = requestAnimationFrame(tick);
     }
     motion.addEventListener('change', syncMotion);
-    fetch(continuousUrl, { signal: controller.signal })
-      .then((response) => {
-        if (!response.ok) throw new Error('Could not load trajectory dictionary');
-        return response.json();
-      })
+    loadStoryJson(continuousUrl)
       .then((data) => {
         if (controller.signal.aborted) return;
         bank = data;

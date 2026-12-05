@@ -1,3 +1,4 @@
+import { loadStoryJson } from './preloadStory.js';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { Selector } from '@astryxdesign/core/Selector';
@@ -235,11 +236,7 @@ export default function RolloutDictionary() {
   const [error, setError] = useState('');
   useEffect(() => {
     const controller = new AbortController();
-    fetch(continuousUrl, { signal: controller.signal })
-      .then((response) => {
-        if (!response.ok) throw new Error('Could not load the candidate paths.');
-        return response.json();
-      })
+    loadStoryJson(continuousUrl)
       .then((data) => {
         if (!controller.signal.aborted) setBank(data);
       })

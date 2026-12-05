@@ -1,3 +1,4 @@
+import { loadStoryJson } from './preloadStory.js';
 import {
   now as storyNow,
   requestFrame as storyRequestFrame,
@@ -145,11 +146,7 @@ export default function PrimitiveExplorer({
   const [error, setError] = useState('');
   useEffect(() => {
     const controller = new AbortController();
-    fetch(reportUrl, { signal: controller.signal })
-      .then((response) => {
-        if (!response.ok) throw new Error('Could not load the cubic fits.');
-        return response.json();
-      })
+    loadStoryJson(reportUrl)
       .then((data) => {
         if (!data.examples.some((example) => example.id === 52175)) {
           throw new Error('Could not load drive 52175.');
