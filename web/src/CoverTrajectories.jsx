@@ -185,7 +185,7 @@ function drawParticles(context, bank, highlight, tour, weights, time, particles,
   context.lineCap = 'round';
   const duration = 4200;
   for (let band = 0; band < 3; band++) {
-    const blend = [0.18, 0.45, 1][band];
+    const blend = [0.1, 0.3, 1][band];
     for (let i = 0; i < tour.length; i++) {
       for (let particle = 0; particle < 3; particle++) {
         const rate = 0.8 + (i % 7) * 0.07;
@@ -344,7 +344,7 @@ export default function CoverTrajectories() {
             distance += (candidate[index][1] - points[index][1]) ** 2;
           }
           // A small baseline keeps distant trajectories eligible for sampling.
-          total += 0.1 + 1 / (1 + distance / (8 * 25 ** 2));
+          total += 0.025 + 1 / (1 + distance / (8 * 10 ** 2)) ** 2;
           return total;
         });
         lastWeightUpdate = time;
