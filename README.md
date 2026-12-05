@@ -1,6 +1,6 @@
 # Kinegami: Folding vehicle motion into a compact space
 
-Kinegami (Kinetic Origami) follows recorded trajectories to see how cars drive, then fits five seconds of motion to a compact trajectory generation model. The drives come from [Argoverse 2 Motion Forecasting](https://www.argoverse.org/av2.html) (AV2).
+Kinegami (Kinematic Origami) follows recorded trajectories to see how cars drive, then fits five seconds of motion to a compact trajectory generation model. The drives come from [Argoverse 2 Motion Forecasting](https://www.argoverse.org/av2.html) (AV2).
 
 Read the interactive data story at [https://bengravell.github.io/kinegami/](https://bengravell.github.io/kinegami/)
 
