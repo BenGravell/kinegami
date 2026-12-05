@@ -1,5 +1,5 @@
 import { loadStoryJson } from './preloadStory.js';
-import { Fragment, useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import continuousUrl from '../../data/models/continuous-speed-bank.json?url';
 import { continuousSpeedCoefficients, rescaleSpeedCoefficients } from './continuousSpeed.js';
 import { rolloutCoefficients } from './rollout.js';
@@ -595,10 +595,10 @@ export default function CoverTrajectories() {
           <thead>
             <tr>
               <td />
+              <th scope="col">Profile</th>
               <th scope="col">
                 c<sub>0</sub>
               </th>
-              <th scope="col">Profile</th>
               {[1, 2, 3].map((column) => (
                 <th scope="col" key={column}>
                   c<sub>{column}</sub>
@@ -610,35 +610,32 @@ export default function CoverTrajectories() {
             {[0, 1].map((row) => (
               <tr key={row}>
                 <th scope="row">{row === 0 ? 'Acceleration' : 'Curvature'}</th>
+                <td className="story-cover-profile">
+                  <svg
+                    viewBox="0 0 100 20"
+                    role="img"
+                    aria-label={`${row === 0 ? 'Acceleration' : 'Curvature'} profile over time`}
+                    preserveAspectRatio="none"
+                  >
+                    <path d="M 0 10 H 100" className="story-cover-profile-zero" />
+                    <polyline
+                      ref={(line) => {
+                        profileLines.current[row] = line;
+                      }}
+                    />
+                  </svg>
+                </td>
                 {[0, 1, 2, 3].map((column) => {
                   const index = row * 4 + column;
                   return (
-                    <Fragment key={index}>
-                      <td
-                        ref={(cell) => {
-                          coefficientCells.current[index] = cell;
-                        }}
-                      >
-                        {'+0.00'}
-                      </td>
-                      {column === 0 && (
-                        <td className="story-cover-profile">
-                          <svg
-                            viewBox="0 0 100 20"
-                            role="img"
-                            aria-label={`${row === 0 ? 'Acceleration' : 'Curvature'} profile over time`}
-                            preserveAspectRatio="none"
-                          >
-                            <path d="M 0 10 H 100" className="story-cover-profile-zero" />
-                            <polyline
-                              ref={(line) => {
-                                profileLines.current[row] = line;
-                              }}
-                            />
-                          </svg>
-                        </td>
-                      )}
-                    </Fragment>
+                    <td
+                      key={index}
+                      ref={(cell) => {
+                        coefficientCells.current[index] = cell;
+                      }}
+                    >
+                      {'+0.00'}
+                    </td>
                   );
                 })}
               </tr>
