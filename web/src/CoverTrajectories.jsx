@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef } from 'react';
 import continuousUrl from '../../data/models/continuous-speed-bank.json?url';
 import { continuousSpeedCoefficients, rescaleSpeedCoefficients } from './continuousSpeed.js';
 import { rolloutCoefficients } from './rollout.js';
-import { concaveHull } from './concaveHull.js';
+import coverEnvelope from './cover-speed-envelope.json';
 
 const width = 960;
 const height = 1040;
@@ -179,35 +179,35 @@ function coefficientsAt(tour, time) {
   return center;
 }
 
-// Match the action-dictionary page: roll out the dictionary conditioned at
-// this speed. The cover updates the sampled hull in one-metre-per-second steps.
-function rangeHull(bank, initialSpeed) {
-  const points = [];
-  for (const row of continuousSpeedCoefficients(bank, initialSpeed, 1024)) {
-    points.push(...rolloutCoefficients(bank, row, initialSpeed).points);
-  }
-  return concaveHull(points, 20);
-}
-
-// Each endpoint follows a circular harmonic orbit about the highlighted end.
-// A phase twist along the path makes the cloud swirl while every path shares
-// the origin; the displacement is exactly the orbit at the endpoint.
-function cloudPath(points, stream, time) {
-  const radius = 12 + 54 * Math.sqrt((stream - 0.5) / (streamCount - 1));
-  const phase = stream * 2.399 + (time / 1000) * (0.25 + 0.012 * (stream % 5));
+// Each axis gets an independent, deterministic amplitude, frequency and phase.
+function cloudPath(points, speeds, heading, rate, stream, time) {
+  const random = (seed) => {
+    const value = Math.sin(stream * 127.1 + seed * 311.7) * 43758.5453;
+    return value - Math.floor(value);
+  };
+  const seconds = time / 1000;
+  const orbit = (axis) => {
+    const amplitude = 12 + 54 * random(1 + axis * 3);
+    const frequency = 0.12 + 0.24 * random(2 + axis * 3);
+    const phase = 2 * Math.PI * random(3 + axis * 3);
+    return amplitude * Math.sin(frequency * seconds + phase);
+  };
+  const last = points.at(-1);
+  const duration = (points.length - 1) / rate;
+  const startVelocity = [speeds[0] * duration * scale, 0];
+  const endMagnitude = speeds.at(-1) * duration * scale;
+  const endVelocity = [endMagnitude * Math.cos(heading), -endMagnitude * Math.sin(heading)];
+  const end = [origin[0] + last[0] * scale + orbit(0), origin[1] - last[1] * scale + orbit(1)];
   const path = new Path2D();
   path.moveTo(...origin);
-  let end = origin;
-  for (let i = 1; i < points.length; i++) {
-    const u = i / (points.length - 1);
-    const fade = u * u * (3 - 2 * u);
-    const angle = phase + 1.4 * (1 - u);
-    end = [
-      origin[0] + points[i][0] * scale + radius * fade * Math.cos(angle),
-      origin[1] - points[i][1] * scale + radius * fade * Math.sin(angle),
-    ];
-    path.lineTo(...end);
-  }
+  // Hermite boundary conditions expressed as cubic Bezier control points.
+  path.bezierCurveTo(
+    origin[0] + startVelocity[0] / 3,
+    origin[1] + startVelocity[1] / 3,
+    end[0] - endVelocity[0] / 3,
+    end[1] - endVelocity[1] / 3,
+    ...end,
+  );
   return { path, end };
 }
 
@@ -271,7 +271,7 @@ export default function CoverTrajectories() {
     const backdrop = document.createElement('canvas');
     backdrop.width = width;
     backdrop.height = height;
-    drawBackdrop(backdrop.getContext('2d'), colors);
+    drawBackdrop(backdrop.getContext('2d'), colors, coverEnvelope);
     context.drawImage(backdrop, 0, 0);
 
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -280,17 +280,9 @@ export default function CoverTrajectories() {
     let lastFrame;
     let bank;
     let tour;
-    let backdropSpeed;
-    const hulls = new Map();
     function draw(time) {
       if (!bank || !tour) return;
       const initialSpeed = 10 + 10 * Math.sin((2 * Math.PI * time) / 60000);
-      const hullSpeed = Math.round(initialSpeed);
-      if (hullSpeed !== backdropSpeed) {
-        if (!hulls.has(hullSpeed)) hulls.set(hullSpeed, rangeHull(bank, hullSpeed));
-        drawBackdrop(backdrop.getContext('2d'), colors, hulls.get(hullSpeed));
-        backdropSpeed = hullSpeed;
-      }
       context.drawImage(backdrop, 0, 0);
       const featuredCoefficients = rescaleSpeedCoefficients(
         bank,
@@ -298,7 +290,11 @@ export default function CoverTrajectories() {
         speed,
         initialSpeed,
       );
-      const { points, speeds } = rolloutCoefficients(bank, featuredCoefficients, initialSpeed);
+      const { points, speeds, heading } = rolloutCoefficients(
+        bank,
+        featuredCoefficients,
+        initialSpeed,
+      );
       featuredCoefficients.forEach((value, i) => {
         if (coefficientCells.current[i]) {
           const rounded = Math.abs(value).toFixed(2);
@@ -316,7 +312,7 @@ export default function CoverTrajectories() {
         context.lineWidth = featured ? 5 : 1.8;
         const { path, end } = featured
           ? { end: [origin[0] + points.at(-1)[0] * scale, origin[1] - points.at(-1)[1] * scale] }
-          : cloudPath(points, stream, time);
+          : cloudPath(points, speeds, heading, bank.sample_rate_hz, stream, time);
         const terminalColor = speedColor(speeds.at(-1), initialSpeed);
         if (featured) {
           coefficientTable.current.style.color = terminalColor;
@@ -395,7 +391,7 @@ export default function CoverTrajectories() {
         width={width}
         height={height}
         role="img"
-        aria-label="A highlighted trajectory cycles through diverse action dictionary representatives while thin grey trajectories swirl around it. Their starting speed varies smoothly between 0 and 20 metres per second. A grey envelope shows dictionary trajectories at approximately the current speed. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
+        aria-label="A highlighted trajectory cycles through diverse action dictionary representatives while thin grey trajectories swirl around it. Their starting speed varies smoothly between 0 and 20 metres per second. A fixed grey envelope shows dictionary trajectories sampled across that speed range. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
       />
       <figcaption className="story-cover-coefficients" ref={coefficientTable}>
         <table aria-label="Highlighted trajectory polynomial coefficients">

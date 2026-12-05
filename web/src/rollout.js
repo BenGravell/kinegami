@@ -22,7 +22,7 @@ export function rollout(frames, actionAt, initialSpeed, rate) {
     distances.push(totalDistance);
     speeds.push(speed);
   }
-  return { points, distances, speeds, totalDistance };
+  return { points, distances, speeds, totalDistance, heading };
 }
 
 export function rolloutActions(actions, initialSpeed, rate) {
