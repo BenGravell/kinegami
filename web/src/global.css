@@ -391,7 +391,7 @@ footer a {
 }
 
 .story-header {
-  --story-actions-width: calc(3 * var(--story-action-size) + 2 * var(--spacing-1));
+  --story-actions-width: calc(5 * var(--story-action-size) + 4 * var(--spacing-1));
   position: relative;
   flex: none;
   z-index: 5;
@@ -1153,7 +1153,7 @@ footer a {
 
 .story-actions {
   display: grid;
-  grid-template-columns: repeat(3, var(--story-action-size));
+  grid-template-columns: repeat(5, var(--story-action-size));
   gap: var(--spacing-1);
 }
 

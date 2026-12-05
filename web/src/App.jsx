@@ -6,7 +6,7 @@ import {
 } from './storyClock.js';
 import { Button } from '@astryxdesign/core/Button';
 import { Icon } from '@astryxdesign/core/Icon';
-import { ArrowLeft, ArrowRight, Pause, Play } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import CoverTrajectories from './CoverTrajectories.jsx';
 import useStoryCorpus from './useStoryCorpus.js';
@@ -302,6 +302,15 @@ export default function App() {
         </nav>
         <nav className="story-actions" aria-label="Story navigation">
           <Button
+            label="Skip to beginning"
+            isIconOnly
+            variant="primary"
+            size="lg"
+            href={!cover ? '#cover' : undefined}
+            isDisabled={cover}
+            icon={<Icon icon={SkipBack} color="inherit" />}
+          />
+          <Button
             className="story-previous"
             label="Previous"
             isIconOnly
@@ -332,6 +341,15 @@ export default function App() {
             isDisabled={!nextRoute}
             onClick={navigateNext}
             icon={<Icon icon={ArrowRight} color="inherit" />}
+          />
+          <Button
+            label="Skip to end"
+            isIconOnly
+            variant="primary"
+            size="lg"
+            href={nextRoute ? `#${chapters.at(-1).id}` : undefined}
+            isDisabled={!nextRoute}
+            icon={<Icon icon={SkipForward} color="inherit" />}
           />
         </nav>
         <section className="story-phase-meter">
