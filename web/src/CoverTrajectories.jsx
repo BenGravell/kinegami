@@ -88,11 +88,41 @@ function makeTour(bank, dictionary) {
     }
     next = candidate;
   }
-  return tour;
+  // Keep the diverse representatives, but visit nearby end poses together.
+  // Begin with the zero-action representative selected above.
+  const remaining = tour.map((row) => {
+    const { points } = rolloutCoefficients(bank, row, speed);
+    const [x, y] = points.at(-1);
+    const [previousX, previousY] = points.at(-2);
+    return { row, x, y, heading: Math.atan2(y - previousY, x - previousX) };
+  });
+  const ordered = [remaining.shift()];
+  while (remaining.length) {
+    const current = ordered.at(-1);
+    let best = 0;
+    let bestDistance = Infinity;
+    remaining.forEach((pose, i) => {
+      const angle = Math.atan2(
+        Math.sin(pose.heading - current.heading),
+        Math.cos(pose.heading - current.heading),
+      );
+      const distance =
+        ((pose.x - current.x) / 20) ** 2 + ((pose.y - current.y) / 20) ** 2 + angle ** 2;
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = i;
+      }
+    });
+    ordered.push(remaining.splice(best, 1)[0]);
+  }
+  return ordered.map((pose) => pose.row);
 }
 
 function coefficientsAt(tour, stream, time) {
-  const position = time / transitionDuration + (stream * tour.length) / streamCount;
+  // Alternate behind and ahead of the highlighted stream in the pose-ordered tour.
+  const offset = stream === 0 ? 0 : (stream % 2 ? 1 : -1) * Math.ceil(stream / 2) * 0.5;
+  const position =
+    (((time / transitionDuration + offset) % tour.length) + tour.length) % tour.length;
   const index = Math.floor(position) % tour.length;
   const fraction = position - Math.floor(position);
   const blend = fraction * fraction * (3 - 2 * fraction);
@@ -280,11 +310,7 @@ export default function CoverTrajectories() {
       .then((data) => {
         if (controller.signal.aborted) return;
         bank = data;
-        const base = continuousSpeedCoefficients(bank, speed, 1024);
-        const dictionary = [
-          ...base,
-          ...base.map((row) => [...row.slice(0, 4), ...row.slice(4).map((value) => -value)]),
-        ];
+        const dictionary = continuousSpeedCoefficients(bank, speed, 1024);
         tour = makeTour(bank, dictionary);
         drawBackdrop(backdrop.getContext('2d'), colors, rangeHull(bank, dictionary, tour));
         syncMotion();
