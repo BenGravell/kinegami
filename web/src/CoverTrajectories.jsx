@@ -1,5 +1,5 @@
 import { loadStoryJson } from './preloadStory.js';
-import { useLayoutEffect, useRef } from 'react';
+import { Fragment, useLayoutEffect, useRef } from 'react';
 import continuousUrl from '../../data/models/continuous-speed-bank.json?url';
 import { continuousSpeedCoefficients, rescaleSpeedCoefficients } from './continuousSpeed.js';
 import { rolloutCoefficients } from './rollout.js';
@@ -285,6 +285,7 @@ export default function CoverTrajectories() {
   const elapsed = useRef(0);
   const coefficientCells = useRef([]);
   const coefficientTable = useRef(null);
+  const profileLines = useRef([]);
 
   useLayoutEffect(() => {
     const surface = canvas.current;
@@ -362,6 +363,24 @@ export default function CoverTrajectories() {
           coefficients,
           ...rolloutCoefficients(bank, coefficients, initialSpeed),
         };
+        const profiles = [[], []];
+        for (let t = 0; t < bank.frames; t++) {
+          const action = [...bank.decoder.offset[t]];
+          coefficients.forEach((value, i) => {
+            action[0] += value * bank.decoder.modes[i][2 * t];
+            action[1] += value * bank.decoder.modes[i][2 * t + 1];
+          });
+          action.forEach((value, i) => profiles[i].push(value));
+        }
+        profiles.forEach((values, i) => {
+          const extent = Math.max(...values.map(Math.abs), 1e-9);
+          profileLines.current[i]?.setAttribute(
+            'points',
+            values
+              .map((value, t) => `${(t / (values.length - 1)) * 100},${10 - (value / extent) * 9}`)
+              .join(' '),
+          );
+        });
         lastWeightUpdate = -Infinity;
       }
       const {
@@ -432,7 +451,7 @@ export default function CoverTrajectories() {
       context.globalAlpha = 0.9 * emphasis;
       context.lineCap = 'round';
       context.lineJoin = 'round';
-      context.lineWidth = carWidth * scale * 1.3;
+      context.lineWidth = carWidth * scale * 1.4;
       for (let i = 1; i < points.length; i++) {
         const [x0, y0] = points[i - 1];
         const [x1, y1] = points[i];
@@ -487,7 +506,7 @@ export default function CoverTrajectories() {
         carWidth * scale * 0.6,
       );
       context.restore();
-      const zoom = 1 + 0.25 * emphasis;
+      const zoom = 1 + 0.35 * emphasis;
       const focusX = x - (Math.cos(angle) * carLength * scale) / 2;
       const focusY = y - (Math.sin(angle) * carLength * scale) / 2;
       const centerX = width / 2 + (focusX - width / 2) * emphasis;
@@ -576,7 +595,11 @@ export default function CoverTrajectories() {
           <thead>
             <tr>
               <td />
-              {[0, 1, 2, 3].map((column) => (
+              <th scope="col">
+                c<sub>0</sub>
+              </th>
+              <th scope="col">Profile</th>
+              {[1, 2, 3].map((column) => (
                 <th scope="col" key={column}>
                   c<sub>{column}</sub>
                 </th>
@@ -590,14 +613,32 @@ export default function CoverTrajectories() {
                 {[0, 1, 2, 3].map((column) => {
                   const index = row * 4 + column;
                   return (
-                    <td
-                      key={index}
-                      ref={(cell) => {
-                        coefficientCells.current[index] = cell;
-                      }}
-                    >
-                      {'+0.00'}
-                    </td>
+                    <Fragment key={index}>
+                      <td
+                        ref={(cell) => {
+                          coefficientCells.current[index] = cell;
+                        }}
+                      >
+                        {'+0.00'}
+                      </td>
+                      {column === 0 && (
+                        <td className="story-cover-profile">
+                          <svg
+                            viewBox="0 0 100 20"
+                            role="img"
+                            aria-label={`${row === 0 ? 'Acceleration' : 'Curvature'} profile over time`}
+                            preserveAspectRatio="none"
+                          >
+                            <path d="M 0 10 H 100" className="story-cover-profile-zero" />
+                            <polyline
+                              ref={(line) => {
+                                profileLines.current[row] = line;
+                              }}
+                            />
+                          </svg>
+                        </td>
+                      )}
+                    </Fragment>
                   );
                 })}
               </tr>

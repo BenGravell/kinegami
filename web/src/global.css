@@ -566,6 +566,21 @@ footer a {
   text-align: right;
 }
 
+.story-cover-profile svg {
+  display: block;
+  width: 6em;
+  height: 1.4em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.story-cover-profile-zero {
+  opacity: 0.3;
+  stroke-width: 0.6;
+}
+
 .story-cover-playback {
   display: none;
   position: absolute;
