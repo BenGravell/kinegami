@@ -181,7 +181,7 @@ function coefficientsAt(tour, time) {
 }
 
 // Every endpoint stays within the same spatial radius of the highlight.
-function cloudPath(points, speeds, heading, rate, stream, time) {
+function cloudPath(points, speeds, heading, rate, stream, time, fiber = 0, path = new Path2D()) {
   const random = (seed) => {
     const value = Math.sin(stream * 127.1 + seed * 311.7) * 43758.5453;
     return value - Math.floor(value);
@@ -195,20 +195,29 @@ function cloudPath(points, speeds, heading, rate, stream, time) {
   const orbitX = radius * Math.cos(aspect) * Math.sin(frequency * seconds + phase);
   const orbitY =
     radius * Math.sin(aspect) * Math.sin(ratio * frequency * seconds + phase + Math.PI / 2);
+  // Fibers share an orbit but breathe and twist apart along its length. Their
+  // endpoints remain inside the original eight-metre disk.
+  const twist = seconds * 0.22 + phase + fiber * 1.8;
+  const spread = (0.25 + 0.15 * Math.sin(seconds * 0.16 + phase)) * fiber;
+  const fiberX = Math.cos(twist) * spread * radius;
+  const fiberY = Math.sin(twist) * spread * radius;
+  const dx = orbitX + fiberX;
+  const dy = orbitY + fiberY;
+  const limit = orbitRadius * scale;
+  const fit = Math.min(1, limit / (Math.hypot(dx, dy) || 1));
   const last = points.at(-1);
   const duration = (points.length - 1) / rate;
   const startVelocity = [speeds[0] * duration * scale, 0];
   const endMagnitude = speeds.at(-1) * duration * scale;
   const endVelocity = [endMagnitude * Math.cos(heading), -endMagnitude * Math.sin(heading)];
-  const end = [origin[0] + last[0] * scale + orbitX, origin[1] - last[1] * scale + orbitY];
-  const path = new Path2D();
+  const end = [origin[0] + last[0] * scale + dx * fit, origin[1] - last[1] * scale + dy * fit];
   path.moveTo(...origin);
   // Hermite boundary conditions expressed as cubic Bezier control points.
   path.bezierCurveTo(
     origin[0] + startVelocity[0] / 3,
     origin[1] + startVelocity[1] / 3,
-    end[0] - endVelocity[0] / 3,
-    end[1] - endVelocity[1] / 3,
+    end[0] - endVelocity[0] / 3 + fiberY * 0.7,
+    end[1] - endVelocity[1] / 3 - fiberX * 0.7,
     ...end,
   );
   return { path, end };
@@ -282,6 +291,13 @@ export default function CoverTrajectories() {
     backdrop.width = width;
     backdrop.height = height;
     drawBackdrop(backdrop.getContext('2d'), colors, coverEnvelope);
+    // A half-resolution history keeps the soft wake inexpensive on mobile.
+    const wake = document.createElement('canvas');
+    wake.width = width / 2;
+    wake.height = height / 2;
+    const wakeContext = wake.getContext('2d');
+    wakeContext.scale(0.5, 0.5);
+    let wakeTime;
     context.drawImage(backdrop, 0, 0);
 
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -305,6 +321,33 @@ export default function CoverTrajectories() {
         featuredCoefficients,
         initialSpeed,
       );
+      const endPoint = [origin[0] + points.at(-1)[0] * scale, origin[1] - points.at(-1)[1] * scale];
+      const delta = wakeTime === undefined ? 16.7 : Math.min(time - wakeTime, 100);
+      wakeTime = time;
+      // Fade by elapsed time, not frame count, so the wake looks consistent
+      // at different refresh rates. Reduced motion gets a single still image.
+      wakeContext.globalCompositeOperation = 'destination-out';
+      wakeContext.fillStyle = `rgba(0, 0, 0, ${motion.matches ? 1 : 1 - Math.exp(-delta / 420)})`;
+      wakeContext.fillRect(0, 0, width, height);
+      wakeContext.globalCompositeOperation = 'source-over';
+      wakeContext.lineCap = 'round';
+      wakeContext.lineWidth = 1.6;
+      const fiberColors = ['#1eccbf', '#6422c9', '#fd3613'];
+      for (let band = 0; band < fiberColors.length; band++) {
+        const fibers = new Path2D();
+        for (let stream = 1; stream < streamCount; stream++) {
+          cloudPath(points, speeds, heading, bank.sample_rate_hz, stream, time, band - 1, fibers);
+        }
+        const gradient = wakeContext.createLinearGradient(...origin, ...endPoint);
+        gradient.addColorStop(0, 'rgba(100, 34, 201, 0)');
+        gradient.addColorStop(0.35, fiberColors[band]);
+        gradient.addColorStop(1, speedColor(speeds.at(-1), initialSpeed));
+        wakeContext.strokeStyle = gradient;
+        wakeContext.globalAlpha = motion.matches ? 0.22 : 1 - Math.exp(-delta / 177);
+        wakeContext.stroke(fibers);
+      }
+      wakeContext.globalAlpha = 1;
+      context.drawImage(wake, 0, 0, width, height);
       featuredCoefficients.forEach((value, i) => {
         if (coefficientCells.current[i]) {
           const rounded = Math.abs(value).toFixed(2);
@@ -318,8 +361,8 @@ export default function CoverTrajectories() {
         const stream = (order + 1) % streamCount;
         const featured = stream === 0;
         context.strokeStyle = featured ? colors.orange : colors.trace;
-        context.globalAlpha = featured ? 0.95 : 0.6;
-        context.lineWidth = featured ? 5 : 1.8;
+        context.globalAlpha = featured ? 0.95 : 0.28;
+        context.lineWidth = featured ? 5 : 0.8;
         const { path, end } = featured
           ? { end: [origin[0] + points.at(-1)[0] * scale, origin[1] - points.at(-1)[1] * scale] }
           : cloudPath(points, speeds, heading, bank.sample_rate_hz, stream, time);
@@ -372,6 +415,7 @@ export default function CoverTrajectories() {
     function syncMotion() {
       cancelAnimationFrame(request);
       lastFrame = undefined;
+      wakeTime = undefined;
       draw(elapsed.current);
       if (bank && !motion.matches) request = requestAnimationFrame(tick);
     }
