@@ -237,6 +237,19 @@ export default function App() {
     setRoute({ ...readRoute(), autoplay: true });
   }
 
+  function navigatePrevious(event) {
+    if (previousRoute !== 'dataset') return;
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+      return;
+    event.preventDefault();
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setPlaybackComplete(reducedMotion);
+    setStoryPaused(false);
+    setPlaying(!reducedMotion);
+    window.history.pushState(null, '', '#dataset');
+    setRoute({ ...readRoute(), autoplay: true });
+  }
+
   useEffect(() => {
     if (playbackComplete) setPlaying(false);
   }, [playbackComplete]);
@@ -296,6 +309,7 @@ export default function App() {
             size="lg"
             href={previousRoute ? `#${previousRoute}` : undefined}
             isDisabled={!previousRoute}
+            onClick={navigatePrevious}
             icon={<Icon icon={ArrowLeft} color="inherit" />}
           />
           <Button

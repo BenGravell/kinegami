@@ -4,9 +4,9 @@ import { storyPathGeometry } from './storyPathGeometry.js';
 // without shipping the entire corpus to every visitor.
 const membersPerGroup = 32;
 
-export function packStoryPaths(catalog, groups) {
+export function packStoryPaths(catalog, groups, { full = false } = {}) {
   groups = groups.map(({ members, representative }) => {
-    if (members.length <= membersPerGroup) return { members, representative };
+    if (full || members.length <= membersPerGroup) return { members, representative };
     const sampled = Array.from(
       { length: membersPerGroup - 1 },
       (_, i) => members[Math.floor(((i + 0.5) * members.length) / (membersPerGroup - 1))],

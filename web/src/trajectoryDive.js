@@ -1,6 +1,11 @@
 import { cameraFor } from './trajectoryCamera.js';
 import { ease, mix, trajectoryHeadings, trajectoryPose } from './trajectoryPose.js';
-import { hullColor, hullFillOpacity, hullOutlineOpacity } from './cartesianPlot.js';
+import {
+  hullColor,
+  hullFillOpacity,
+  hullOutlineOpacity,
+  trajectoryWidth,
+} from './cartesianPlot.js';
 import earcut from 'earcut';
 
 const vertexSource = `#version 300 es
@@ -300,17 +305,7 @@ export function createTrajectoryDive(canvas, tracks, bounds, hull) {
   const cars = tracks.map(({ path, color }) => {
     const tint = color.map((value) => value / 255);
     const headings = trajectoryHeadings(path);
-    route(paths, path, headings, 0.86, tint, 0.09, -0.02);
-    route(paths, path, headings, 0.3, tint, 0.24, 0);
-    route(
-      paths,
-      path,
-      headings,
-      0.085,
-      tint.map((value) => mix(value, 1, 0.22)),
-      0.78,
-      0,
-    );
+    route(paths, path, headings, trajectoryWidth(bounds, 1) / 2, tint, 0.78, 0);
     return { path, headings, body: mesh(ghostCar(tint)) };
   });
   const pathMesh = mesh(paths);

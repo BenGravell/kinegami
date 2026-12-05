@@ -1,5 +1,5 @@
 import { memo, useLayoutEffect, useRef, useState } from 'react';
-import { cartesianViewport, drawCartesianGrid } from './cartesianPlot.js';
+import { cartesianViewport, drawCartesianGrid, trajectoryWidth } from './cartesianPlot.js';
 import { mix } from './trajectoryPose.js';
 
 export default memo(function ClusterTile({ track, hull, positionFrame, align, target }) {
@@ -62,7 +62,7 @@ export default memo(function ClusterTile({ track, hull, positionFrame, align, ta
       }
       drawCartesianGrid(base, positionFrame, viewport);
       context.strokeStyle = `rgb(${color.join(' ')} / 13%)`;
-      context.lineWidth = 0.8;
+      context.lineWidth = trajectoryWidth(positionFrame, scale);
       const count = Math.min(members.length, 128);
       for (let i = 0; i < count; i++) {
         const row = members[Math.floor(((i + 0.5) * members.length) / count)];
@@ -71,7 +71,7 @@ export default memo(function ClusterTile({ track, hull, positionFrame, align, ta
       }
       trace(context, path);
       context.strokeStyle = ink;
-      context.lineWidth = 2;
+      context.lineWidth = trajectoryWidth(positionFrame, scale);
       context.stroke();
       setDimensions(viewport);
     }

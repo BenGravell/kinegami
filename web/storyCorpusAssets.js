@@ -73,7 +73,9 @@ export function storyCorpusAssets(directory) {
         pathsAsset = this.emitFile({
           type: 'asset',
           name: 'story-paths.bin.gz',
-          source: gzipSync(packStoryPaths(catalog, groups)),
+          source: gzipSync(
+            packStoryPaths(catalog, groups, { full: process.env.STORY_RASTER === '1' }),
+          ),
         });
       }
     },

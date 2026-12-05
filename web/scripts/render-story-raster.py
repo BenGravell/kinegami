@@ -1,6 +1,6 @@
 """Render the packaged story windows as a transparent, plot-aligned PNG.
 
-Run after a local production build: python scripts/render-story-raster.py
+Run after a production build with STORY_RASTER=1: python scripts/render-story-raster.py
 """
 
 import glob
@@ -37,6 +37,10 @@ density = np.zeros((height, width), dtype=np.uint16)
 offset = 4 + metadata_size
 path_length = catalog["frames"] * 2
 count = sum(group[0] for group in metadata["layout"])
+if count != 160990:
+    raise ValueError(
+        f"Expected the full 160,990 windows, found {count:,}; rebuild with STORY_RASTER=1"
+    )
 batch_size = 20
 for start in range(0, count, batch_size):
     batch = Image.new("L", (width, height))

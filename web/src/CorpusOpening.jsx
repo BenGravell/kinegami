@@ -2,10 +2,9 @@ import {
   now as storyNow,
   requestFrame as storyRequestFrame,
   cancelFrame as storyCancelFrame,
-  isPaused as isStoryPaused,
 } from './storyClock.js';
-import { useLayoutEffect, useRef } from 'react';
-import { cartesianFrame, drawPathBackdrop } from './cartesianPlot.js';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { cartesianFrame, drawPathBackdrop, trajectoryWidth } from './cartesianPlot.js';
 import { diveViewport } from './trajectoryCamera.js';
 import { exemplarColors } from './exemplarPalette.js';
 import { ease } from './trajectoryPose.js';
@@ -16,18 +15,20 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
     backdrop = useRef(null),
     raster = useRef(null),
     vectors = useRef(null),
+    gash = useRef(null),
     knife = useRef(null);
   const visibleCount = clusters.reduce((total, group) => total + group.members.length, 0);
+  const matchesRaster =
+    catalog.positionScale === 0.05 && JSON.stringify(catalog.bounds) === '[[-140,-83],[2379,719]]';
+  const [rasterAvailable, setRasterAvailable] = useState(matchesRaster);
   useLayoutEffect(() => {
     let request,
       stopProgress,
-      cutAnimation,
       generation = 0;
     function setup() {
       const current = ++generation;
       storyCancelFrame(request);
       stopProgress?.();
-      cutAnimation?.cancel();
       const { width, height } = figure.current.getBoundingClientRect();
       if (!width || !height) return;
       const ratio = Math.min(window.devicePixelRatio || 1, 2);
@@ -46,11 +47,13 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
       const context = prepared.getContext('2d');
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
       context.strokeStyle = 'rgb(83 83 83 / 3%)';
-      context.lineWidth = 0.8;
+      const lineWidth = trajectoryWidth(frame, scale);
+      context.lineWidth = lineWidth;
       raster.current.style.opacity = '1';
       const svg = vectors.current;
       svg.replaceChildren();
       svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+      gash.current.setAttribute('viewBox', `0 0 ${width} ${height}`);
       svg.style.opacity = '0';
       const colors = exemplarColors(clusters.map((_, index) => index));
       const sampled = [],
@@ -70,10 +73,10 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
           sampled.push({
             member: members[Math.floor(((i + 0.5) * members.length) / count)],
             target: path,
-            element: createPath(color, '0.8'),
+            element: createPath(color, lineWidth),
           });
         }
-        const element = createPath(color, '2.5');
+        const element = createPath(color, lineWidth);
         element.setAttribute(
           'd',
           path.map(([x, y], i) => `${i ? 'L' : 'M'}${x0 + x * scale},${y0 - y * scale}`).join(''),
@@ -102,32 +105,35 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
         const right = x0 + frame.max[0] * scale;
         const left = x0 + frame.min[0] * scale;
         const cutStart = y0 - (frame.max[1] - frame.min[1]) * scale * 0.44;
-        cutAnimation = knife.current.animate(
-          [
-            { left: '76%', top: '33%', rotate: '-37deg', opacity: 0 },
-            { offset: 0.1, left: '76%', top: '33%', rotate: '-37deg', opacity: 1 },
-            {
-              offset: 0.24,
-              left: `${right}px`,
-              top: `${cutStart}px`,
-              rotate: '-73deg',
-              opacity: 1,
-            },
-            { offset: 0.82, left: `${left}px`, top: `${y0}px`, rotate: '-47deg', opacity: 1 },
-            {
-              left: `${left * 0.7}px`,
-              top: `${y0 - height * 0.05}px`,
-              rotate: '-30deg',
-              opacity: 0,
-            },
-          ],
-          { delay: 1200, duration: 1100, fill: 'both', easing: 'linear' },
-        );
-        if (isStoryPaused()) cutAnimation.pause();
         stopProgress = startPhaseProgress('Organizing paths', duration, start);
         function animate(now) {
           const time = now - start;
-          const fade = ease(1200, 2300, time),
+          const turn = ease(1200, 1500, time),
+            cut = ease(1500, 2250, time),
+            lift = ease(2250, 2500, time),
+            x = right + (left - right) * cut,
+            y = cutStart + (y0 - cutStart) * cut,
+            dx = x - right,
+            dy = y - cutStart,
+            length = Math.hypot(dx, dy) || 1,
+            gap = Math.min(7, length * 0.025),
+            nx = (-dy / length) * gap,
+            ny = (dx / length) * gap;
+          knife.current.style.left = `${x}px`;
+          knife.current.style.top = `${y - lift * 25}px`;
+          knife.current.style.rotate = `${-37 - 73 * turn + 30 * lift}deg`;
+          knife.current.style.opacity = String(ease(1200, 1300, time) * (1 - lift));
+          const wound = gash.current;
+          wound.style.opacity = String(1 - ease(2300, 3100, time));
+          wound.firstChild.setAttribute(
+            'd',
+            `M${right},${cutStart} L${x + nx},${y + ny} L${x},${y} L${x - nx},${y - ny} Z`,
+          );
+          wound.lastChild.setAttribute(
+            'd',
+            `M${right},${cutStart} L${x + nx},${y + ny} L${x},${y}`,
+          );
+          const fade = ease(2300, 3200, time),
             amount = ease(2300, 4300, time);
           raster.current.style.opacity = String(1 - fade);
           svg.style.opacity = String(fade);
@@ -165,10 +171,6 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
           startAnimation();
         }
       }
-      const matchesRaster =
-        visibleCount === 160990 &&
-        catalog.positionScale === 0.05 &&
-        JSON.stringify(catalog.bounds) === '[[-140,-83],[2379,719]]';
       if (matchesRaster) {
         const image = new Image();
         image.onload = () => {
@@ -185,7 +187,10 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
           startAnimation();
         };
         image.onerror = () => {
-          if (current === generation) request = storyRequestFrame(paintBatch);
+          if (current === generation) {
+            setRasterAvailable(false);
+            request = storyRequestFrame(paintBatch);
+          }
         };
         image.src = storyRasterUrl;
       } else request = storyRequestFrame(paintBatch);
@@ -198,20 +203,24 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
       observer.disconnect();
       storyCancelFrame(request);
       stopProgress?.();
-      cutAnimation?.cancel();
     };
-  }, [catalog, clusters, onFinish, startPhaseProgress, visibleCount]);
+  }, [catalog, clusters, matchesRaster, onFinish, startPhaseProgress]);
   return (
     <figure className="corpus-opening" ref={figure}>
       <canvas className="data-cloud" ref={backdrop} aria-hidden="true" />
       <canvas className="data-cloud" ref={raster} aria-hidden="true" />
       <svg className="data-cloud" ref={vectors} aria-hidden="true" />
+      <svg className="data-cloud data-gash" ref={gash} aria-hidden="true">
+        <path />
+        <path />
+      </svg>
       <bdi className="data-knife" ref={knife} aria-hidden="true">
         <i className="data-knife-blade" />
         <i className="data-knife-handle" />
       </bdi>
       <figcaption className="data-figure-caption">
-        <strong>{visibleCount.toLocaleString()}</strong>Five-second windows
+        <strong>{(rasterAvailable ? 160990 : visibleCount).toLocaleString()}</strong>Five-second
+        windows
       </figcaption>
     </figure>
   );

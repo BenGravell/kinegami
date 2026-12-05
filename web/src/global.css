@@ -909,6 +909,23 @@ footer a {
   pointer-events: none;
 }
 
+.data-gash {
+  overflow: visible;
+  pointer-events: none;
+}
+
+.data-gash path:first-child {
+  fill: color-mix(in srgb, var(--color-text-primary) 75%, transparent);
+  filter: drop-shadow(0 0.2rem 0.15rem rgb(0 0 0 / 35%));
+}
+
+.data-gash path:last-child {
+  fill: none;
+  stroke: var(--color-background-surface);
+  stroke-width: 1.5;
+  opacity: 0.8;
+}
+
 .data-knife-blade {
   position: absolute;
   inset: 0 33% 0 0;

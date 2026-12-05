@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
-import { cartesianFrame, drawPathBackdrop } from './cartesianPlot.js';
+import { cartesianFrame, drawPathBackdrop, trajectoryWidth } from './cartesianPlot.js';
 import { storyPathLegend } from './storyPathGeometry.js';
 import { diveViewport } from './trajectoryCamera.js';
 import { ease } from './trajectoryPose.js';
@@ -44,7 +44,7 @@ export default function ClusterPlots({
         for (const [x, y] of track.path)
           context.lineTo(view.x0 + x * view.scale, view.y0 - y * view.scale);
         context.strokeStyle = `rgb(${track.color.join(' ')})`;
-        context.lineWidth = 2.5;
+        context.lineWidth = trajectoryWidth(bounds, view.scale);
         context.stroke();
       }
     }

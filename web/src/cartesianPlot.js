@@ -2,6 +2,9 @@ export const hullColor = [37, 34, 32];
 export const hullFillOpacity = 0.05;
 export const hullOutlineOpacity = 0.3;
 
+// The raster is 1600 pixels wide with a three-pixel trajectory stroke.
+export const trajectoryWidth = (frame, scale) => ((frame.max[0] - frame.min[0]) * scale * 3) / 1600;
+
 export function cartesianFrame(bounds, scale) {
   const spans = bounds[0].map((low, axis) => (bounds[1][axis] - low) * scale);
   const longest = Math.max(...spans, 1);
