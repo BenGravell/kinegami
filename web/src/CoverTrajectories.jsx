@@ -3,17 +3,14 @@ import { useLayoutEffect, useRef } from 'react';
 import continuousUrl from '../../data/models/continuous-speed-bank.json?url';
 import { continuousSpeedCoefficients, rescaleSpeedCoefficients } from './continuousSpeed.js';
 import { rolloutCoefficients } from './rollout.js';
-import coverEnvelope from './cover-speed-envelope.json';
 
 const width = 960;
 const height = 1040;
 const origin = [90, 420];
 const speed = 12;
 const scale = 7.5;
-const orbitRadius = 8; // typical local orbit, in metres
 const transitionDuration = 4500;
 const tourSize = 32;
-const streamCount = 32;
 // Reversed CMasher guppy (Ellert van der Velden, BSD-3-Clause), sampled from
 // https://cmap-docs.readthedocs.io/en/stable/catalog/diverging/cmasher:guppy/
 const guppy =
@@ -120,40 +117,7 @@ function makeTour(bank, dictionary) {
     { length: poses.length },
     (_, i) => poses[(start + i * stride) % poses.length],
   );
-  const groups = ordered.map(({ index }) => ({ index, row: dictionary[index], associates: [] }));
-  for (let i = 0; i < dictionary.length; i++) {
-    if (chosen[i]) continue;
-    let best = 0;
-    let bestDistance = Infinity;
-    groups.forEach((group, j) => {
-      const distance = distanceBetween(i, group.index);
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        best = j;
-      }
-    });
-    groups[best].associates.push({ row: dictionary[i], distance: bestDistance });
-  }
-  for (const group of groups) {
-    group.associates.sort((a, b) => a.distance - b.distance);
-    group.associates = group.associates.map(({ row }) => row);
-    // Isolated representatives can have no assigned neighbors. Use the nearest
-    // non-selected entry so the grey paths still accompany the highlight.
-    if (!group.associates.length) {
-      let best = -1;
-      let bestDistance = Infinity;
-      for (let i = 0; i < dictionary.length; i++) {
-        if (chosen[i]) continue;
-        const distance = distanceBetween(i, group.index);
-        if (distance < bestDistance) {
-          best = i;
-          bestDistance = distance;
-        }
-      }
-      if (best >= 0) group.associates.push(dictionary[best]);
-    }
-  }
-  return groups;
+  return ordered.map(({ index }) => ({ row: dictionary[index] }));
 }
 
 // A cyclic Catmull�Rom spline passes through every member with matching
@@ -180,50 +144,59 @@ function coefficientsAt(tour, time) {
   return center;
 }
 
-// Occasional excursions carry endpoints towards the full trajectory envelope.
-function cloudPath(points, speeds, heading, rate, stream, time, fiber = 0, path = new Path2D()) {
-  const random = (seed) => {
-    const value = Math.sin(stream * 127.1 + seed * 311.7) * 43758.5453;
-    return value - Math.floor(value);
-  };
-  const seconds = time / 1000;
-  const radius = orbitRadius * scale * (0.55 + 0.45 * random(1));
-  const aspect = 0.3 + random(2) * (Math.PI / 2 - 0.6);
-  const frequency = 0.12 + 0.24 * random(3);
-  const phase = 2 * Math.PI * random(4);
-  const ratio = stream % 3 === 0 ? 2 : stream % 3 === 1 ? 3 : 1;
-  const orbitX = radius * Math.cos(aspect) * Math.sin(frequency * seconds + phase);
-  const orbitY =
-    radius * Math.sin(aspect) * Math.sin(ratio * frequency * seconds + phase + Math.PI / 2);
-  // Fibers share an orbit but breathe and twist apart along its length.
-  const twist = seconds * 0.22 + phase + fiber * 1.8;
-  const spread = (0.25 + 0.15 * Math.sin(seconds * 0.16 + phase)) * fiber;
-  const fiberX = Math.cos(twist) * spread * radius;
-  const fiberY = Math.sin(twist) * spread * radius;
-  const dx = orbitX + fiberX;
-  const dy = orbitY + fiberY;
-  const last = points.at(-1);
-  const target = coverEnvelope[Math.floor(random(5) * coverEnvelope.length)];
-  // Long, staggered pulses let individual bundles leave and return smoothly.
-  const excursion = Math.max(0, Math.sin(seconds * (0.055 + random(6) * 0.035) + phase)) ** 4;
-  const duration = (points.length - 1) / rate;
-  const startVelocity = [speeds[0] * duration * scale, 0];
-  const endMagnitude = speeds.at(-1) * duration * scale;
-  const endVelocity = [endMagnitude * Math.cos(heading), -endMagnitude * Math.sin(heading)];
-  const end = [
-    origin[0] + (last[0] + (target[0] - last[0]) * excursion) * scale + dx,
-    origin[1] - (last[1] + (target[1] - last[1]) * excursion) * scale + dy,
+// Fragments travel outward along a spread of valid dictionary rollouts. Two
+// interpolated copies cluster around the highlight and one reaches each
+// representative, so the ensemble also spans the wider trajectory space.
+function drawParticles(context, highlight, paths, time) {
+  context.save();
+  context.lineCap = 'round';
+  const duration = 4200;
+  const palettes = [
+    ['#238fba', '#923bc4', '#e65774'],
+    ['#28a99e', '#6650c9', '#ec7850'],
+    ['#4e8fb9', '#a04db1', '#dc8957'],
   ];
-  path.moveTo(...origin);
-  // Hermite boundary conditions expressed as cubic Bezier control points.
-  path.bezierCurveTo(
-    origin[0] + startVelocity[0] / 3,
-    origin[1] + startVelocity[1] / 3,
-    end[0] - endVelocity[0] / 3 + fiberY * 0.7,
-    end[1] - endVelocity[1] / 3 - fiberX * 0.7,
-    ...end,
-  );
-  return { path, end };
+  for (let band = 0; band < 3; band++) {
+    const blend = [0.18, 0.45, 1][band];
+    const fragments = new Path2D();
+    for (let i = 0; i < paths.length; i++) {
+      const points = paths[i];
+      for (let particle = 0; particle < 3; particle++) {
+        const rate = 0.8 + (i % 7) * 0.07;
+        const phase =
+          ((((time * rate) / duration + i * 0.618034 + particle / 3 + band * 0.13) % 1) + 1) % 1;
+        const end = phase * (points.length - 1);
+        const start = Math.max(0, end - (2 + (2.5 * ((i + particle) % 4)) / 3));
+        const pointAt = (position) => {
+          const index = Math.floor(position);
+          const fraction = position - index;
+          const next = Math.min(index + 1, points.length - 1);
+          const interpolate = (path, axis) =>
+            path[index][axis] + (path[next][axis] - path[index][axis]) * fraction;
+          return [0, 1].map((axis) => {
+            const base = interpolate(highlight, axis);
+            return base + (interpolate(points, axis) - base) * blend;
+          });
+        };
+        const from = pointAt(start);
+        const to = pointAt(end);
+        fragments.moveTo(origin[0] + from[0] * scale, origin[1] - from[1] * scale);
+        fragments.lineTo(origin[0] + to[0] * scale, origin[1] - to[1] * scale);
+      }
+    }
+    const gradient = context.createLinearGradient(origin[0], origin[1], width, origin[1]);
+    palettes[band].forEach((color, index) => gradient.addColorStop(index / 2, color));
+    context.strokeStyle = gradient;
+    // A broad translucent stroke gives the fragments a soft luminous wake
+    // without the cost of per-particle shadows or extra offscreen canvases.
+    context.lineWidth = 5;
+    context.globalAlpha = [0.1, 0.08, 0.06][band];
+    context.stroke(fragments);
+    context.lineWidth = 1.8;
+    context.globalAlpha = [0.48, 0.4, 0.3][band];
+    context.stroke(fragments);
+  }
+  context.restore();
 }
 
 function drawBackdrop(context, colors) {
@@ -266,33 +239,13 @@ export default function CoverTrajectories() {
     const colors = {
       panel: style.getPropertyValue('--color-background-surface'),
       grid: style.getPropertyValue('--color-text-secondary'),
-      trace: '#666666',
-      orange: style.getPropertyValue('--color-text-accent'),
-      core: style.getPropertyValue('--color-background-surface'),
     };
     const backdrop = document.createElement('canvas');
     backdrop.width = width;
     backdrop.height = height;
     drawBackdrop(backdrop.getContext('2d'), colors);
-    // Two half-resolution histories separate the brief color from the long
-    // grey afterimage. Rotating each pair prevents low-alpha pixel buildup.
-    const makeWake = (duration, fade) => ({
-      duration,
-      fade,
-      active: 0,
-      started: undefined,
-      buffers: Array.from({ length: 2 }, () => {
-        const surface = document.createElement('canvas');
-        surface.width = width / 2;
-        surface.height = height / 2;
-        const drawing = surface.getContext('2d');
-        drawing.scale(0.5, 0.5);
-        return { surface, drawing };
-      }),
-    });
-    const colorWake = makeWake(1600, 400);
-    const greyWake = makeWake(8000, 2000);
-    let wakeTime;
+    let particlePaths = [];
+    let lastParticleUpdate = -Infinity;
     context.drawImage(backdrop, 0, 0);
 
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -311,67 +264,15 @@ export default function CoverTrajectories() {
         speed,
         initialSpeed,
       );
-      const { points, speeds, heading } = rolloutCoefficients(
-        bank,
-        featuredCoefficients,
-        initialSpeed,
-      );
-      const endPoint = [origin[0] + points.at(-1)[0] * scale, origin[1] - points.at(-1)[1] * scale];
-      const delta = wakeTime === undefined ? 16.7 : Math.min(time - wakeTime, 100);
-      wakeTime = time;
-      for (const layer of [colorWake, greyWake]) {
-        if (layer.started === undefined) layer.started = time;
-        if (time - layer.started >= layer.duration) {
-          layer.active = 1 - layer.active;
-          layer.buffers[layer.active].drawing.clearRect(0, 0, width, height);
-          layer.started = time;
-        }
-        const drawing = layer.buffers[layer.active].drawing;
-        drawing.globalCompositeOperation = 'destination-out';
-        drawing.fillStyle = `rgba(0, 0, 0, ${motion.matches ? 1 : 1 - Math.exp(-delta / layer.fade)})`;
-        drawing.fillRect(0, 0, width, height);
-        drawing.globalCompositeOperation = 'source-over';
-        drawing.lineCap = 'round';
-        drawing.lineWidth = 1.6;
+      const { points, speeds } = rolloutCoefficients(bank, featuredCoefficients, initialSpeed);
+      if (time - lastParticleUpdate >= 400 || time < lastParticleUpdate) {
+        particlePaths = tour.map(({ row }) => {
+          const coefficients = rescaleSpeedCoefficients(bank, row, speed, initialSpeed);
+          return rolloutCoefficients(bank, coefficients, initialSpeed).points;
+        });
+        lastParticleUpdate = time;
       }
-      const colorContext = colorWake.buffers[colorWake.active].drawing;
-      const greyContext = greyWake.buffers[greyWake.active].drawing;
-      const fiberColors = ['#70b5ad', '#759eb3', '#9982b0', '#bd858f', '#c69680'];
-      for (let band = 0; band < fiberColors.length; band++) {
-        const fibers = new Path2D();
-        for (let stream = 1; stream < streamCount; stream++) {
-          cloudPath(
-            points,
-            speeds,
-            heading,
-            bank.sample_rate_hz,
-            stream,
-            time,
-            (band - 2) / 2,
-            fibers,
-          );
-        }
-        const gradient = colorContext.createLinearGradient(...origin, ...endPoint);
-        gradient.addColorStop(0, 'rgba(150, 150, 150, 0)');
-        gradient.addColorStop(0.35, fiberColors[band]);
-        gradient.addColorStop(1, fiberColors[band]);
-        colorContext.strokeStyle = gradient;
-        colorContext.globalAlpha = motion.matches ? 0.12 : 1 - Math.exp(-delta / 350);
-        colorContext.stroke(fibers);
-        greyContext.strokeStyle = '#888888';
-        greyContext.globalAlpha = motion.matches ? 0.06 : 1 - Math.exp(-delta / 2200);
-        greyContext.stroke(fibers);
-      }
-      for (const layer of [greyWake, colorWake]) {
-        layer.buffers[layer.active].drawing.globalAlpha = 1;
-        const previousOpacity = Math.max(0, 1 - (time - layer.started) / layer.fade);
-        if (previousOpacity > 0) {
-          context.globalAlpha = previousOpacity;
-          context.drawImage(layer.buffers[1 - layer.active].surface, 0, 0, width, height);
-        }
-        context.globalAlpha = 1;
-        context.drawImage(layer.buffers[layer.active].surface, 0, 0, width, height);
-      }
+      drawParticles(context, points, particlePaths, time);
       featuredCoefficients.forEach((value, i) => {
         if (coefficientCells.current[i]) {
           const rounded = Math.abs(value).toFixed(2);
@@ -381,41 +282,25 @@ export default function CoverTrajectories() {
       });
       context.lineCap = 'round';
       context.lineJoin = 'round';
-      for (let order = 0; order < streamCount; order++) {
-        const stream = (order + 1) % streamCount;
-        const featured = stream === 0;
-        context.strokeStyle = featured ? colors.orange : colors.trace;
-        context.globalAlpha = featured ? 0.95 : 0.28;
-        context.lineWidth = featured ? 5 : 0.8;
-        const path = featured
-          ? null
-          : cloudPath(points, speeds, heading, bank.sample_rate_hz, stream, time).path;
-        const terminalColor = speedColor(speeds.at(-1), initialSpeed);
-        if (featured) {
-          coefficientTable.current.style.color = terminalColor;
-          context.shadowBlur = 0;
-          context.lineWidth = 12;
-          for (let i = 1; i < points.length; i++) {
-            const [x0, y0] = points[i - 1];
-            const [x1, y1] = points[i];
-            const gradient = context.createLinearGradient(
-              origin[0] + x0 * scale,
-              origin[1] - y0 * scale,
-              origin[0] + x1 * scale,
-              origin[1] - y1 * scale,
-            );
-            gradient.addColorStop(0, speedColor(speeds[i - 1], initialSpeed));
-            gradient.addColorStop(1, speedColor(speeds[i], initialSpeed));
-            context.strokeStyle = gradient;
-            context.beginPath();
-            context.moveTo(origin[0] + x0 * scale, origin[1] - y0 * scale);
-            context.lineTo(origin[0] + x1 * scale, origin[1] - y1 * scale);
-            context.stroke();
-          }
-        } else {
-          context.stroke(path);
-        }
-        context.shadowBlur = 0;
+      context.globalAlpha = 0.95;
+      context.lineWidth = 12;
+      coefficientTable.current.style.color = speedColor(speeds.at(-1), initialSpeed);
+      for (let i = 1; i < points.length; i++) {
+        const [x0, y0] = points[i - 1];
+        const [x1, y1] = points[i];
+        const gradient = context.createLinearGradient(
+          origin[0] + x0 * scale,
+          origin[1] - y0 * scale,
+          origin[0] + x1 * scale,
+          origin[1] - y1 * scale,
+        );
+        gradient.addColorStop(0, speedColor(speeds[i - 1], initialSpeed));
+        gradient.addColorStop(1, speedColor(speeds[i], initialSpeed));
+        context.strokeStyle = gradient;
+        context.beginPath();
+        context.moveTo(origin[0] + x0 * scale, origin[1] - y0 * scale);
+        context.lineTo(origin[0] + x1 * scale, origin[1] - y1 * scale);
+        context.stroke();
       }
       context.globalAlpha = 1;
       context.fillStyle = colors.panel;
@@ -435,11 +320,7 @@ export default function CoverTrajectories() {
     function syncMotion() {
       cancelAnimationFrame(request);
       lastFrame = undefined;
-      wakeTime = undefined;
-      for (const layer of [colorWake, greyWake]) {
-        layer.started = undefined;
-        for (const { drawing } of layer.buffers) drawing.clearRect(0, 0, width, height);
-      }
+      lastParticleUpdate = -Infinity;
       draw(elapsed.current);
       if (bank && !motion.matches) request = requestAnimationFrame(tick);
     }
@@ -469,7 +350,7 @@ export default function CoverTrajectories() {
         width={width}
         height={height}
         role="img"
-        aria-label="A highlighted trajectory cycles through diverse action dictionary representatives while muted fibers orbit its endpoint and occasionally travel across the trajectory envelope, leaving fading grey trails. Starting speed varies smoothly between 0 and 20 metres per second. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
+        aria-label="A highlighted trajectory cycles through diverse action dictionary representatives while colorful particles travel outward along a spread of trajectories, concentrated near the highlight. Starting speed varies smoothly between 0 and 20 metres per second. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
       />
       <figcaption className="story-cover-coefficients" ref={coefficientTable}>
         <table aria-label="Highlighted trajectory polynomial coefficients">
