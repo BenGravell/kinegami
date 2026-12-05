@@ -277,15 +277,10 @@ export default function CoverTrajectories() {
     marks.width = width;
     marks.height = height;
     const marksContext = marks.getContext('2d');
-    const trails = Array.from({ length: 2 }, () => {
-      const layer = document.createElement('canvas');
-      layer.width = width / 2;
-      layer.height = height / 2;
-      return layer;
-    });
-    let activeTrail = 0;
-    let trailTime;
-    let trailStarted;
+    // Each low-resolution snapshot has its own age and is recycled only after
+    // it has faded away, avoiding a synchronized clear of the whole trail.
+    const trails = [];
+    let lastTrailCapture = -Infinity;
     const particles = [];
     context.drawImage(backdrop, 0, 0);
 
@@ -316,15 +311,36 @@ export default function CoverTrajectories() {
             `${value < 0 && rounded !== '0.00' ? '−' : '+'}${rounded}`;
         }
       });
-      marksContext.lineCap = 'round';
-      marksContext.lineJoin = 'round';
-      marksContext.globalAlpha = 0.95;
-      marksContext.lineWidth = 12;
+      if (!motion.matches) {
+        const lifetime = 3200;
+        while (trails.length && time - trails[0].time >= lifetime) trails.shift();
+        for (const trail of trails) {
+          const age = time - trail.time;
+          context.globalAlpha = 0.17 * Math.exp(-age / 900) * Math.max(0, 1 - age / lifetime);
+          context.filter = `saturate(${Math.exp(-age / 700)})`;
+          context.drawImage(trail.surface, 0, 0, width, height);
+        }
+        context.filter = 'none';
+        if (time - lastTrailCapture >= 200 || time < lastTrailCapture) {
+          const snapshot = document.createElement('canvas');
+          snapshot.width = width / 4;
+          snapshot.height = height / 4;
+          snapshot.getContext('2d').drawImage(marks, 0, 0, snapshot.width, snapshot.height);
+          trails.push({ surface: snapshot, time });
+          lastTrailCapture = time;
+        }
+      }
+      context.globalAlpha = 1;
+      context.drawImage(marks, 0, 0);
+      context.lineCap = 'round';
+      context.lineJoin = 'round';
+      context.globalAlpha = 0.95;
+      context.lineWidth = 12;
       coefficientTable.current.style.color = speedColor(speeds.at(-1), initialSpeed);
       for (let i = 1; i < points.length; i++) {
         const [x0, y0] = points[i - 1];
         const [x1, y1] = points[i];
-        const gradient = marksContext.createLinearGradient(
+        const gradient = context.createLinearGradient(
           origin[0] + x0 * scale,
           origin[1] - y0 * scale,
           origin[0] + x1 * scale,
@@ -332,42 +348,13 @@ export default function CoverTrajectories() {
         );
         gradient.addColorStop(0, speedColor(speeds[i - 1], initialSpeed));
         gradient.addColorStop(1, speedColor(speeds[i], initialSpeed));
-        marksContext.strokeStyle = gradient;
-        marksContext.beginPath();
-        marksContext.moveTo(origin[0] + x0 * scale, origin[1] - y0 * scale);
-        marksContext.lineTo(origin[0] + x1 * scale, origin[1] - y1 * scale);
-        marksContext.stroke();
-      }
-      marksContext.globalAlpha = 1;
-      if (!motion.matches) {
-        const delta = trailTime === undefined ? 0 : Math.min(Math.max(time - trailTime, 0), 100);
-        trailTime = time;
-        if (trailStarted === undefined) trailStarted = time;
-        const next = 1 - activeTrail;
-        const trailContext = trails[next].getContext('2d');
-        trailContext.clearRect(0, 0, width / 2, height / 2);
-        // Repeated low-alpha fading can leave quantized pixels behind. Clear
-        // periodically, easing the old layer out before each reset.
-        const age = time - trailStarted;
-        if (age < 6000) {
-          trailContext.globalAlpha = Math.exp(-delta / 1200);
-          trailContext.filter = `saturate(${Math.exp(-delta / 700)})`;
-          trailContext.drawImage(trails[activeTrail], 0, 0);
-          trailContext.filter = 'none';
-        } else {
-          trailStarted = time;
-        }
-        trailContext.globalAlpha = 1 - Math.exp(-delta / 240);
-        trailContext.drawImage(marks, 0, 0, width / 2, height / 2);
-        trailContext.globalAlpha = 1;
-        activeTrail = next;
-        context.globalAlpha = Math.min(1, Math.max(0, (6000 - age) / 500));
-        context.drawImage(trails[activeTrail], 0, 0, width, height);
-      } else {
-        trailTime = undefined;
+        context.strokeStyle = gradient;
+        context.beginPath();
+        context.moveTo(origin[0] + x0 * scale, origin[1] - y0 * scale);
+        context.lineTo(origin[0] + x1 * scale, origin[1] - y1 * scale);
+        context.stroke();
       }
       context.globalAlpha = 1;
-      context.drawImage(marks, 0, 0);
       context.fillStyle = colors.panel;
       context.strokeStyle = speedColor(initialSpeed, initialSpeed);
       context.lineWidth = 2;
@@ -385,9 +372,8 @@ export default function CoverTrajectories() {
     function syncMotion() {
       cancelAnimationFrame(request);
       lastFrame = undefined;
-      trailTime = undefined;
-      trailStarted = undefined;
-      for (const trail of trails) trail.getContext('2d').clearRect(0, 0, width / 2, height / 2);
+      trails.length = 0;
+      lastTrailCapture = -Infinity;
       draw(elapsed.current);
       if (bank && !motion.matches) request = requestAnimationFrame(tick);
     }
@@ -417,7 +403,7 @@ export default function CoverTrajectories() {
         width={width}
         height={height}
         role="img"
-        aria-label="A highlighted trajectory cycles through diverse action dictionary representatives while colorful particles travel outward along a spread of trajectories, concentrated near the highlight. Both leave fading, desaturating trails. Each particle starts at a randomly selected speed between 0 and 20 metres per second, while the highlighted starting speed varies smoothly within that range. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
+        aria-label="A highlighted trajectory cycles through diverse action dictionary representatives while colorful particles travel outward along a spread of trajectories, concentrated near the highlight. The particles leave fading, desaturating trails. Each particle starts at a randomly selected speed between 0 and 20 metres per second, while the highlighted starting speed varies smoothly within that range. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
       />
       <figcaption className="story-cover-coefficients" ref={coefficientTable}>
         <table aria-label="Highlighted trajectory polynomial coefficients">
