@@ -147,7 +147,20 @@ function coefficientsAt(tour, time) {
 // Fragments travel outward along a spread of valid dictionary rollouts. Two
 // interpolated copies cluster around the highlight and one reaches each
 // representative, so the ensemble also spans the wider trajectory space.
-function drawParticles(context, highlight, paths, time) {
+function randomUnit(seed) {
+  const value = Math.sin(seed * 127.1 + 31.7) * 43758.5453;
+  return value - Math.floor(value);
+}
+
+function highlightSpeed(time) {
+  const position = time / 12000;
+  const index = Math.floor(position);
+  const t = position - index;
+  const smooth = t * t * (3 - 2 * t);
+  return 20 * (randomUnit(index + 900) * (1 - smooth) + randomUnit(index + 901) * smooth);
+}
+
+function drawParticles(context, bank, highlight, tour, time, particles) {
   context.save();
   context.lineCap = 'round';
   const duration = 4200;
@@ -159,24 +172,40 @@ function drawParticles(context, highlight, paths, time) {
   for (let band = 0; band < 3; band++) {
     const blend = [0.18, 0.45, 1][band];
     const fragments = new Path2D();
-    for (let i = 0; i < paths.length; i++) {
-      const points = paths[i];
+    for (let i = 0; i < tour.length; i++) {
       for (let particle = 0; particle < 3; particle++) {
         const rate = 0.8 + (i % 7) * 0.07;
-        const phase =
-          ((((time * rate) / duration + i * 0.618034 + particle / 3 + band * 0.13) % 1) + 1) % 1;
-        const end = phase * (points.length - 1);
-        const start = Math.max(0, end - (2 + (2.5 * ((i + particle) % 4)) / 3));
+        const length = 2 + (2.5 * ((i + particle) % 4)) / 3;
+        const last = bank.frames - 1;
+        const cycleLength = 1 + length / last;
+        const elapsed = (time * rate) / duration + i * 0.618034 + particle / 3 + band * 0.13;
+        const cycle = Math.floor(elapsed / cycleLength);
+        const slot = (band * tour.length + i) * 3 + particle;
+        if (!particles[slot] || particles[slot].cycle !== cycle) {
+          // Freeze the complete geometry at launch. Later changes to the
+          // highlighted path or the dictionary rollouts cannot move this pulse.
+          const launchSpeed = 20 * randomUnit(slot * 37 + cycle * 7919);
+          const coefficients = highlight.map(
+            (value, index) => value + (tour[i].row[index] - value) * blend,
+          );
+          const conditioned = rescaleSpeedCoefficients(bank, coefficients, speed, launchSpeed);
+          particles[slot] = {
+            cycle,
+            points: rolloutCoefficients(bank, conditioned, launchSpeed).points,
+          };
+        }
+        const path = particles[slot].points;
+        const head = (elapsed - cycle * cycleLength) * last;
+        const end = Math.min(last, head);
+        const start = Math.max(0, head - length);
+        if (start >= end) continue;
         const pointAt = (position) => {
           const index = Math.floor(position);
           const fraction = position - index;
-          const next = Math.min(index + 1, points.length - 1);
-          const interpolate = (path, axis) =>
-            path[index][axis] + (path[next][axis] - path[index][axis]) * fraction;
-          return [0, 1].map((axis) => {
-            const base = interpolate(highlight, axis);
-            return base + (interpolate(points, axis) - base) * blend;
-          });
+          const next = Math.min(index + 1, last);
+          return [0, 1].map(
+            (axis) => path[index][axis] + (path[next][axis] - path[index][axis]) * fraction,
+          );
         };
         const from = pointAt(start);
         const to = pointAt(end);
@@ -244,8 +273,20 @@ export default function CoverTrajectories() {
     backdrop.width = width;
     backdrop.height = height;
     drawBackdrop(backdrop.getContext('2d'), colors);
-    let particlePaths = [];
-    let lastParticleUpdate = -Infinity;
+    const marks = document.createElement('canvas');
+    marks.width = width;
+    marks.height = height;
+    const marksContext = marks.getContext('2d');
+    const trails = Array.from({ length: 2 }, () => {
+      const layer = document.createElement('canvas');
+      layer.width = width / 2;
+      layer.height = height / 2;
+      return layer;
+    });
+    let activeTrail = 0;
+    let trailTime;
+    let trailStarted;
+    const particles = [];
     context.drawImage(backdrop, 0, 0);
 
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -256,23 +297,18 @@ export default function CoverTrajectories() {
     let tour;
     function draw(time) {
       if (!bank || !tour) return;
-      const initialSpeed = 10 + 10 * Math.sin((2 * Math.PI * time) / 60000);
+      const initialSpeed = highlightSpeed(time);
       context.drawImage(backdrop, 0, 0);
+      const baseCoefficients = coefficientsAt(tour, time);
       const featuredCoefficients = rescaleSpeedCoefficients(
         bank,
-        coefficientsAt(tour, time),
+        baseCoefficients,
         speed,
         initialSpeed,
       );
       const { points, speeds } = rolloutCoefficients(bank, featuredCoefficients, initialSpeed);
-      if (time - lastParticleUpdate >= 400 || time < lastParticleUpdate) {
-        particlePaths = tour.map(({ row }) => {
-          const coefficients = rescaleSpeedCoefficients(bank, row, speed, initialSpeed);
-          return rolloutCoefficients(bank, coefficients, initialSpeed).points;
-        });
-        lastParticleUpdate = time;
-      }
-      drawParticles(context, points, particlePaths, time);
+      marksContext.clearRect(0, 0, width, height);
+      drawParticles(marksContext, bank, baseCoefficients, tour, time, particles);
       featuredCoefficients.forEach((value, i) => {
         if (coefficientCells.current[i]) {
           const rounded = Math.abs(value).toFixed(2);
@@ -280,15 +316,15 @@ export default function CoverTrajectories() {
             `${value < 0 && rounded !== '0.00' ? '−' : '+'}${rounded}`;
         }
       });
-      context.lineCap = 'round';
-      context.lineJoin = 'round';
-      context.globalAlpha = 0.95;
-      context.lineWidth = 12;
+      marksContext.lineCap = 'round';
+      marksContext.lineJoin = 'round';
+      marksContext.globalAlpha = 0.95;
+      marksContext.lineWidth = 12;
       coefficientTable.current.style.color = speedColor(speeds.at(-1), initialSpeed);
       for (let i = 1; i < points.length; i++) {
         const [x0, y0] = points[i - 1];
         const [x1, y1] = points[i];
-        const gradient = context.createLinearGradient(
+        const gradient = marksContext.createLinearGradient(
           origin[0] + x0 * scale,
           origin[1] - y0 * scale,
           origin[0] + x1 * scale,
@@ -296,13 +332,42 @@ export default function CoverTrajectories() {
         );
         gradient.addColorStop(0, speedColor(speeds[i - 1], initialSpeed));
         gradient.addColorStop(1, speedColor(speeds[i], initialSpeed));
-        context.strokeStyle = gradient;
-        context.beginPath();
-        context.moveTo(origin[0] + x0 * scale, origin[1] - y0 * scale);
-        context.lineTo(origin[0] + x1 * scale, origin[1] - y1 * scale);
-        context.stroke();
+        marksContext.strokeStyle = gradient;
+        marksContext.beginPath();
+        marksContext.moveTo(origin[0] + x0 * scale, origin[1] - y0 * scale);
+        marksContext.lineTo(origin[0] + x1 * scale, origin[1] - y1 * scale);
+        marksContext.stroke();
+      }
+      marksContext.globalAlpha = 1;
+      if (!motion.matches) {
+        const delta = trailTime === undefined ? 0 : Math.min(Math.max(time - trailTime, 0), 100);
+        trailTime = time;
+        if (trailStarted === undefined) trailStarted = time;
+        const next = 1 - activeTrail;
+        const trailContext = trails[next].getContext('2d');
+        trailContext.clearRect(0, 0, width / 2, height / 2);
+        // Repeated low-alpha fading can leave quantized pixels behind. Clear
+        // periodically, easing the old layer out before each reset.
+        const age = time - trailStarted;
+        if (age < 6000) {
+          trailContext.globalAlpha = Math.exp(-delta / 1200);
+          trailContext.filter = `saturate(${Math.exp(-delta / 700)})`;
+          trailContext.drawImage(trails[activeTrail], 0, 0);
+          trailContext.filter = 'none';
+        } else {
+          trailStarted = time;
+        }
+        trailContext.globalAlpha = 1 - Math.exp(-delta / 240);
+        trailContext.drawImage(marks, 0, 0, width / 2, height / 2);
+        trailContext.globalAlpha = 1;
+        activeTrail = next;
+        context.globalAlpha = Math.min(1, Math.max(0, (6000 - age) / 500));
+        context.drawImage(trails[activeTrail], 0, 0, width, height);
+      } else {
+        trailTime = undefined;
       }
       context.globalAlpha = 1;
+      context.drawImage(marks, 0, 0);
       context.fillStyle = colors.panel;
       context.strokeStyle = speedColor(initialSpeed, initialSpeed);
       context.lineWidth = 2;
@@ -320,7 +385,9 @@ export default function CoverTrajectories() {
     function syncMotion() {
       cancelAnimationFrame(request);
       lastFrame = undefined;
-      lastParticleUpdate = -Infinity;
+      trailTime = undefined;
+      trailStarted = undefined;
+      for (const trail of trails) trail.getContext('2d').clearRect(0, 0, width / 2, height / 2);
       draw(elapsed.current);
       if (bank && !motion.matches) request = requestAnimationFrame(tick);
     }
@@ -350,7 +417,7 @@ export default function CoverTrajectories() {
         width={width}
         height={height}
         role="img"
-        aria-label="A highlighted trajectory cycles through diverse action dictionary representatives while colorful particles travel outward along a spread of trajectories, concentrated near the highlight. Starting speed varies smoothly between 0 and 20 metres per second. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
+        aria-label="A highlighted trajectory cycles through diverse action dictionary representatives while colorful particles travel outward along a spread of trajectories, concentrated near the highlight. Both leave fading, desaturating trails. Each particle starts at a randomly selected speed between 0 and 20 metres per second, while the highlighted starting speed varies smoothly within that range. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
       />
       <figcaption className="story-cover-coefficients" ref={coefficientTable}>
         <table aria-label="Highlighted trajectory polynomial coefficients">
