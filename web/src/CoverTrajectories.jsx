@@ -428,6 +428,29 @@ export default function CoverTrajectories() {
       }
       context.globalAlpha = 1;
       context.drawImage(marks, 0, 0);
+      context.save();
+      context.globalAlpha = 0.9 * emphasis;
+      context.lineCap = 'round';
+      context.lineJoin = 'round';
+      context.lineWidth = carWidth * scale * 1.1;
+      for (let i = 1; i < points.length; i++) {
+        const [x0, y0] = points[i - 1];
+        const [x1, y1] = points[i];
+        const gradient = context.createLinearGradient(
+          origin[0] + x0 * scale,
+          origin[1] - y0 * scale,
+          origin[0] + x1 * scale,
+          origin[1] - y1 * scale,
+        );
+        gradient.addColorStop(0, speedColor(speeds[i - 1], initialSpeed));
+        gradient.addColorStop(1, speedColor(speeds[i], initialSpeed));
+        context.strokeStyle = gradient;
+        context.beginPath();
+        context.moveTo(origin[0] + x0 * scale, origin[1] - y0 * scale);
+        context.lineTo(origin[0] + x1 * scale, origin[1] - y1 * scale);
+        context.stroke();
+      }
+      context.restore();
       const progress = phase < focusDuration ? phase / focusDuration : phase < zoomInStart ? 1 : 0;
       const position = progress * (points.length - 1);
       const index = Math.min(points.length - 2, Math.floor(position));
@@ -446,7 +469,7 @@ export default function CoverTrajectories() {
       context.globalAlpha = emphasis;
       context.translate(x, y);
       context.rotate(angle);
-      context.fillStyle = focusColor;
+      context.fillStyle = '#fff';
       context.beginPath();
       context.roundRect(
         -carLength * scale,
@@ -456,7 +479,7 @@ export default function CoverTrajectories() {
         4,
       );
       context.fill();
-      context.fillStyle = 'rgba(255,255,255,0.7)';
+      context.fillStyle = '#777';
       context.fillRect(
         -carLength * scale * 0.62,
         -carWidth * scale * 0.3,
