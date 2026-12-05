@@ -9,9 +9,9 @@ const height = 1040;
 const origin = [90, 420];
 const speed = 12;
 const scale = 10;
-const simulationStep = 40;
-const streamCount = 16;
-const trailCount = 7;
+const transitionDuration = 4500;
+const tourSize = 128;
+const streamCount = 32;
 // Reversed CMasher guppy (Ellert van der Velden, BSD-3-Clause), sampled from
 // https://cmap-docs.readthedocs.io/en/stable/catalog/diverging/cmasher:guppy/
 const guppy =
@@ -31,119 +31,86 @@ function speedColor(value) {
   return `rgb(${guppy[index].map((channel, i) => Math.round(channel + (next[i] - channel) * fraction)).join(', ')})`;
 }
 
-// Each coordinate is a phase on a circle. Shortest wrapped differences keep
-// flock interactions continuous across the seam; cosine maps phases to ranges.
-const tau = 2 * Math.PI;
-const wrap = (value) => ((value % tau) + tau) % tau;
-const difference = (a, b) => ((a - b + 3 * Math.PI) % tau) - Math.PI;
-
-function makeFlock(seed) {
-  return Array.from({ length: streamCount }, (_, i) => ({
-    phase: Array.from({ length: 4 }, (_, d) => wrap((i + 1) * (d + 2) * 2.399 + seed)),
-    velocity: Array.from({ length: 4 }, (_, d) => 0.12 * Math.sin(i * 3.1 + d * 1.7 + seed)),
-  }));
+// Use the decoded action, not coefficient magnitude: the decoder has an offset.
+function actionMagnitude(bank, coefficients) {
+  const { offset, modes } = bank.decoder;
+  let sum = 0;
+  for (let t = 0; t < bank.frames; t++) {
+    let [acceleration, curvature] = offset[t];
+    for (let i = 0; i < coefficients.length; i++) {
+      acceleration += coefficients[i] * modes[i][2 * t];
+      curvature += coefficients[i] * modes[i][2 * t + 1];
+    }
+    sum += (acceleration / 2) ** 2 + (curvature / 0.03) ** 2;
+  }
+  return sum;
 }
 
-function advanceFlock(flock, dt, pace) {
-  const next = flock.map((boid, i) => {
-    const force = [0, 0, 0, 0];
-    for (let j = 0; j < flock.length; j++) {
-      if (i === j) continue;
-      const other = flock[j];
-      const delta = boid.phase.map((value, d) => difference(other.phase[d], value));
-      const distance = Math.hypot(...delta);
-      for (let d = 0; d < 4; d++) {
-        // Cohesion and alignment are local; separation prevents overlapping streams.
-        if (distance < 3.5) {
-          force[d] += 0.07 * delta[d] + 0.12 * (other.velocity[d] - boid.velocity[d]);
-        }
-        if (distance < 1.8 && distance > 0.001) {
-          force[d] -= (0.32 * delta[d]) / (distance * distance);
-        }
+// Farthest-first selection maximizes the distance from the closest already
+// selected member. Sample positions and speed throughout each rollout, and
+// normalize each feature so the metric represents the full motion.
+function makeTour(bank, dictionary) {
+  const features = dictionary.map((row) => {
+    const { points, speeds } = rolloutCoefficients(bank, row, speed);
+    return [0.25, 0.5, 0.75, 1].flatMap((fraction) => {
+      const index = Math.round((points.length - 1) * fraction);
+      return [...points[index], speeds[index]];
+    });
+  });
+  const scales = features[0].map((_, d) => {
+    const values = features.map((row) => row[d]);
+    const mean = values.reduce((a, b) => a + b, 0) / values.length;
+    return (
+      Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length) || 1
+    );
+  });
+  const magnitudes = dictionary.map((row) => actionMagnitude(bank, row));
+  let next = magnitudes.indexOf(Math.min(...magnitudes));
+  const nearest = new Float64Array(dictionary.length).fill(Infinity);
+  const chosen = new Uint8Array(dictionary.length);
+  const tour = [];
+  while (tour.length < Math.min(tourSize, dictionary.length)) {
+    chosen[next] = 1;
+    tour.push(dictionary[next]);
+    let greatest = -1;
+    let candidate = -1;
+    for (let i = 0; i < dictionary.length; i++) {
+      if (chosen[i]) continue;
+      let distance = 0;
+      for (let d = 0; d < scales.length; d++) {
+        distance += ((features[i][d] - features[next][d]) / scales[d]) ** 2;
+      }
+      nearest[i] = Math.min(nearest[i], distance);
+      if (nearest[i] > greatest) {
+        greatest = nearest[i];
+        candidate = i;
       }
     }
-    const velocity = boid.velocity.map((value, d) => value + force[d] * dt);
-    const magnitude = Math.hypot(...velocity);
-    const target = Math.max(0.1 * pace, Math.min(0.34 * pace, magnitude));
-    return {
-      velocity: velocity.map((value) => (magnitude ? (value * target) / magnitude : 0)),
-      phase: boid.phase,
-    };
-  });
-  next.forEach((boid, i) => {
-    flock[i] = {
-      ...boid,
-      phase: boid.phase.map((value, d) => wrap(value + boid.velocity[d] * dt)),
-    };
-  });
-}
-
-// Map each flock's phase to a smooth, distance-weighted blend of actual
-// four-coefficient dictionary vectors. This preserves within-group correlations.
-function dictionaryGroups(dictionary) {
-  const mirrored = dictionary.map((row) => [...row.slice(0, 4), ...row.slice(4).map((v) => -v)]);
-  return [0, 1].map((group) => {
-    const rows = [...dictionary, ...mirrored].map((row) => row.slice(group * 4, group * 4 + 4));
-    const bounds = Array.from({ length: 4 }, (_, d) => {
-      const sorted = rows.map((row) => row[d]).sort((a, b) => a - b);
-      return [
-        sorted[Math.floor((sorted.length - 1) * 0.02)],
-        sorted[Math.floor((sorted.length - 1) * 0.98)],
-      ];
-    });
-    const normalized = rows.map((row) =>
-      row.map((value, d) => {
-        const [min, max] = bounds[d];
-        return (value - min) / (max - min || 1);
-      }),
-    );
-    return { rows, normalized };
-  });
-}
-
-function blendGroup(phases, group) {
-  const target = phases.map((phase) => (1 + Math.cos(phase)) / 2);
-  const result = [0, 0, 0, 0];
-  const distances = group.normalized.map((row) =>
-    row.reduce((sum, value, d) => sum + (value - target[d]) ** 2, 0),
-  );
-  const nearest = Math.min(...distances);
-  let total = 0;
-  for (let i = 0; i < group.rows.length; i++) {
-    // Subtracting the nearest distance keeps the weights stable even when the
-    // phase target lies well outside the populated part of coefficient space.
-    const weight = Math.exp(-(distances[i] - nearest) / 0.025);
-    total += weight;
-    for (let d = 0; d < 4; d++) result[d] += weight * group.rows[i][d];
+    next = candidate;
   }
-  return result.map((value) => value / total);
+  return tour;
 }
 
-function flockCoefficients(flocks, groups) {
-  return Array.from({ length: streamCount }, (_, i) =>
-    flocks.flatMap((flock, group) => blendGroup(flock[i].phase, groups[group])),
-  );
+function coefficientsAt(tour, stream, time) {
+  const position = time / transitionDuration + (stream * tour.length) / streamCount;
+  const index = Math.floor(position) % tour.length;
+  const fraction = position - Math.floor(position);
+  const blend = fraction * fraction * (3 - 2 * fraction);
+  const from = tour[index];
+  const to = tour[(index + 1) % tour.length];
+  return from.map((value, i) => value + (to[i] - value) * blend);
 }
 
-// Sample the same phase-to-dictionary mapping used by the flocks. This is a
-// sampled envelope, not an exact boundary of every possible rollout.
-function rangeHull(bank, groups) {
-  const primes = [2, 3, 5, 7, 11, 13, 17, 19];
-  function radicalInverse(index, base) {
-    let value = 0;
-    for (let factor = 1 / base; index; factor /= base) {
-      value += (index % base) * factor;
-      index = Math.floor(index / base);
-    }
-    return value;
-  }
+// Include the full dictionary and samples from the interpolated tour.
+function rangeHull(bank, dictionary, tour) {
   const points = [];
-  for (let sample = 1; sample <= 1024; sample++) {
-    const phases = primes.map((base) => tau * radicalInverse(sample, base));
-    const coefficients = groups.flatMap((group, i) =>
-      blendGroup(phases.slice(i * 4, i * 4 + 4), group),
-    );
-    points.push(...rolloutCoefficients(bank, coefficients, speed).points);
+  for (const row of dictionary) points.push(...rolloutCoefficients(bank, row, speed).points);
+  for (let i = 0; i < tour.length; i++) {
+    for (const blend of [0.25, 0.5, 0.75]) {
+      const next = tour[(i + 1) % tour.length];
+      const row = tour[i].map((value, d) => value + (next[d] - value) * blend);
+      points.push(...rolloutCoefficients(bank, row, speed).points);
+    }
   }
   return concaveHull(points, 20);
 }
@@ -227,21 +194,14 @@ export default function CoverTrajectories() {
     let request;
     let lastFrame;
     let bank;
-    let groups;
-    let flocks;
-    let history = [];
-    let simulatedTime = 0;
+    let tour;
     function draw(time) {
       context.drawImage(backdrop, 0, 0);
       if (!bank) return;
-      while (simulatedTime + simulationStep <= time) {
-        advanceFlock(flocks[0], simulationStep / 1000, 0.7);
-        advanceFlock(flocks[1], simulationStep / 1000, 1);
-        simulatedTime += simulationStep;
-        history.push(flockCoefficients(flocks, groups));
-        if (history.length > 50) history.shift();
-      }
-      const featuredCoefficients = history.at(-1)[0];
+      const coefficients = Array.from({ length: streamCount }, (_, i) =>
+        coefficientsAt(tour, i, time),
+      );
+      const featuredCoefficients = coefficients[0];
       featuredCoefficients.forEach((value, i) => {
         if (coefficientCells.current[i]) {
           const rounded = Math.abs(value).toFixed(2);
@@ -251,61 +211,44 @@ export default function CoverTrajectories() {
       });
       context.lineCap = 'round';
       context.lineJoin = 'round';
-      // Each ghost is a previous coefficient blend, not a shortened path.
-      for (let trail = trailCount; trail >= 0; trail--) {
-        for (let order = 0; order < streamCount; order++) {
-          const stream = (order + 1) % streamCount;
-          const coefficients =
-            history[Math.max(0, history.length - 1 - Math.round((trail * 260) / simulationStep))][
-              stream
-            ];
-          const featured = stream === 0;
-          context.strokeStyle = featured && trail === 0 ? colors.orange : colors.trace;
-          context.globalAlpha =
-            trail === 0
-              ? featured
-                ? 0.95
-                : 0.6
-              : (1 - trail / (trailCount + 1)) * (featured ? 0.19 : 0.1);
-          context.lineWidth = trail === 0 ? (featured ? 5 : 1.8) : 1.5;
-          if (trail === 0 && featured) {
-            context.shadowColor = colors.orange;
-            context.shadowBlur = 14;
-          }
-          const { path, points, speeds, end } = rollout(bank, coefficients);
-          const terminalColor = speedColor(speeds.at(-1));
-          if (featured && trail === 0) {
-            coefficientTable.current.style.color = terminalColor;
-            context.shadowBlur = 0;
-            context.lineWidth = 12;
-            for (let i = 1; i < points.length; i++) {
-              const [x0, y0] = points[i - 1];
-              const [x1, y1] = points[i];
-              const gradient = context.createLinearGradient(
-                origin[0] + x0 * scale,
-                origin[1] - y0 * scale,
-                origin[0] + x1 * scale,
-                origin[1] - y1 * scale,
-              );
-              gradient.addColorStop(0, speedColor(speeds[i - 1]));
-              gradient.addColorStop(1, speedColor(speeds[i]));
-              context.strokeStyle = gradient;
-              context.beginPath();
-              context.moveTo(origin[0] + x0 * scale, origin[1] - y0 * scale);
-              context.lineTo(origin[0] + x1 * scale, origin[1] - y1 * scale);
-              context.stroke();
-            }
-          } else {
-            context.stroke(path);
-          }
+      for (let order = 0; order < streamCount; order++) {
+        const stream = (order + 1) % streamCount;
+        const streamCoefficients = coefficients[stream];
+        const featured = stream === 0;
+        context.strokeStyle = featured ? colors.orange : colors.trace;
+        context.globalAlpha = featured ? 0.95 : 0.6;
+        context.lineWidth = featured ? 5 : 1.8;
+        const { path, points, speeds, end } = rollout(bank, streamCoefficients);
+        const terminalColor = speedColor(speeds.at(-1));
+        if (featured) {
+          coefficientTable.current.style.color = terminalColor;
           context.shadowBlur = 0;
-          if (trail === 0) {
-            context.fillStyle = featured ? terminalColor : colors.trace;
+          context.lineWidth = 12;
+          for (let i = 1; i < points.length; i++) {
+            const [x0, y0] = points[i - 1];
+            const [x1, y1] = points[i];
+            const gradient = context.createLinearGradient(
+              origin[0] + x0 * scale,
+              origin[1] - y0 * scale,
+              origin[0] + x1 * scale,
+              origin[1] - y1 * scale,
+            );
+            gradient.addColorStop(0, speedColor(speeds[i - 1]));
+            gradient.addColorStop(1, speedColor(speeds[i]));
+            context.strokeStyle = gradient;
             context.beginPath();
-            context.arc(...end, featured ? context.lineWidth / 2 : 2.5, 0, 2 * Math.PI);
-            context.fill();
+            context.moveTo(origin[0] + x0 * scale, origin[1] - y0 * scale);
+            context.lineTo(origin[0] + x1 * scale, origin[1] - y1 * scale);
+            context.stroke();
           }
+        } else {
+          context.stroke(path);
         }
+        context.shadowBlur = 0;
+        context.fillStyle = featured ? terminalColor : colors.trace;
+        context.beginPath();
+        context.arc(...end, featured ? context.lineWidth / 2 : 2.5, 0, 2 * Math.PI);
+        context.fill();
       }
       context.globalAlpha = 1;
       context.fillStyle = colors.panel;
@@ -337,11 +280,13 @@ export default function CoverTrajectories() {
       .then((data) => {
         if (controller.signal.aborted) return;
         bank = data;
-        const dictionary = continuousSpeedCoefficients(bank, speed, 1024);
-        groups = dictionaryGroups(dictionary);
-        drawBackdrop(backdrop.getContext('2d'), colors, rangeHull(bank, groups));
-        flocks = [makeFlock(0.8), makeFlock(3.2)];
-        history = [flockCoefficients(flocks, groups)];
+        const base = continuousSpeedCoefficients(bank, speed, 1024);
+        const dictionary = [
+          ...base,
+          ...base.map((row) => [...row.slice(0, 4), ...row.slice(4).map((value) => -value)]),
+        ];
+        tour = makeTour(bank, dictionary);
+        drawBackdrop(backdrop.getContext('2d'), colors, rangeHull(bank, dictionary, tour));
         syncMotion();
       })
       .catch((error) => {
@@ -361,7 +306,7 @@ export default function CoverTrajectories() {
         width={width}
         height={height}
         role="img"
-        aria-label="A fan of vehicle trajectories changes shape as two flocks steer acceleration and curvature coefficients. A grey sampled envelope shows positions generated from blends of dictionary coefficients. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
+        aria-label="A fan of vehicle trajectories cycles through a diverse selection of action dictionary entries, smoothly interpolating between them. A grey envelope shows the dictionary and sampled transitions. The highlighted trajectory changes color with speed relative to its starting speed, from blue for slower to orange for faster."
       />
       <figcaption className="story-cover-coefficients" ref={coefficientTable}>
         <table aria-label="Highlighted trajectory polynomial coefficients">
