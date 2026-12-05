@@ -521,7 +521,8 @@ footer a {
 }
 
 .story-cover-art {
-  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
   min-block-size: 0;
   max-block-size: 100%;
   aspect-ratio: 12 / 13;
@@ -531,15 +532,13 @@ footer a {
 .story-cover-art canvas {
   display: block;
   width: 100%;
-  position: absolute;
-  inset: 0;
+  min-height: 0;
   height: 100%;
   object-fit: contain;
 }
 
 .story-cover-coefficients {
-  position: absolute;
-  inset: auto var(--spacing-3) var(--spacing-3) auto;
+  justify-self: end;
   color: var(--color-text-accent);
   font-family: var(--font-family-mono, monospace);
   font-size: var(--font-size-sm);

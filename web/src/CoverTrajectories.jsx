@@ -235,11 +235,11 @@ function drawBackdrop(context, colors) {
   context.lineWidth = 1;
   context.globalAlpha = 0.2;
   context.beginPath();
-  for (let x = 0; x < width; x += 40) {
+  for (let x = origin[0] % 40; x < width; x += 40) {
     context.moveTo(x + 0.5, 0);
     context.lineTo(x + 0.5, height);
   }
-  for (let y = 0; y < height; y += 40) {
+  for (let y = origin[1] % 40; y < height; y += 40) {
     context.moveTo(0, y + 0.5);
     context.lineTo(width, y + 0.5);
   }
