@@ -8,6 +8,8 @@ import readmeUrl from '../../data/models/continuous-speed-bank-README.md?url';
 import coverageWindows from '../../data/models/continuous-speed-coverage.json';
 import { continuousSpeedCoefficients } from './continuousSpeed.js';
 import { rolloutCoefficients } from './rollout.js';
+import { trajectoryHeadings, trajectoryPose } from './trajectoryPose.js';
+import { carLength, carSprite, carWidth } from './carSprite.js';
 import RolloutCoverage from './RolloutCoverage.jsx';
 
 // Cover all available candidate counts and starting speeds on the same scale.
@@ -33,6 +35,7 @@ function project(bank, coefficients, initialSpeed) {
     const points = result.points.map(([x, y]) => [x, -y]);
     return {
       points,
+      headings: trajectoryHeadings(points),
       d: `M ${points.map(([px, py]) => `${px.toFixed(3)},${py.toFixed(3)}`).join(' L ')}`,
     };
   });
@@ -49,15 +52,13 @@ function MovingCandidates({ paths, duration }) {
     function tick(now) {
       if (start === undefined) start = now;
       const progress = ((now - start) / (duration * 1000)) % 1;
-      const segments = paths.map(({ points }) => {
-        const position = progress * (points.length - 1);
-        const index = Math.floor(position);
-        const fraction = position - index;
-        const [x, y] = points[index];
-        const [nextX, nextY] = points[index + 1];
-        return `M${(x + (nextX - x) * fraction).toFixed(3)},${(y + (nextY - y) * fraction).toFixed(3)}h.001`;
+      paths.forEach(({ points, headings }, index) => {
+        const [x, y, angle] = trajectoryPose(points, headings, progress * (points.length - 1));
+        element.children[index].setAttribute(
+          'transform',
+          `translate(${x} ${y}) rotate(${(angle * 180) / Math.PI})`,
+        );
       });
-      element.setAttribute('d', segments.join(''));
       frame = requestAnimationFrame(tick);
     }
     function update() {
@@ -77,14 +78,34 @@ function MovingCandidates({ paths, duration }) {
     };
   }, [paths, duration]);
   return (
-    <path
-      ref={motionRef}
-      fill="none"
-      stroke="var(--color-text-accent)"
-      strokeWidth="3"
-      strokeLinecap="round"
-      vectorEffect="non-scaling-stroke"
-    />
+    <g ref={motionRef}>
+      {paths.map(({ points, headings }, index) => (
+        <g
+          key={index}
+          transform={`translate(${points[0][0]} ${points[0][1]}) rotate(${(headings[0] * 180) / Math.PI})`}
+        >
+          <g
+            transform={`scale(${carLength / carSprite.width} ${carWidth / carSprite.height}) translate(${-carSprite.width} ${-carSprite.height / 2})`}
+          >
+            <rect
+              width={carSprite.width}
+              height={carSprite.height}
+              rx={carSprite.bodyRadius}
+              fill="var(--color-text-accent)"
+            />
+            <rect
+              x={carSprite.windowX}
+              y={carSprite.windowY}
+              width={carSprite.windowWidth}
+              height={carSprite.windowHeight}
+              rx={carSprite.windowRadius}
+              fill="white"
+              fillOpacity="0.65"
+            />
+          </g>
+        </g>
+      ))}
+    </g>
   );
 }
 

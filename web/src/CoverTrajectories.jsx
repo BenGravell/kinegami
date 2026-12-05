@@ -3,14 +3,13 @@ import { useLayoutEffect, useRef } from 'react';
 import continuousUrl from '../../data/models/continuous-speed-bank.json?url';
 import { continuousSpeedCoefficients, rescaleSpeedCoefficients } from './continuousSpeed.js';
 import { rolloutCoefficients } from './rollout.js';
+import { carLength, carSprite, carWidth } from './carSprite.js';
 
 const width = 960;
 const height = 1040;
 const origin = [90, 420];
 const speed = 12;
 const scale = 7.5;
-const carLength = 4.5; // metres
-const carWidth = 1.8; // metres
 const transitionDuration = 4500;
 const tourSize = 32;
 const trajectoryDuration = 5000;
@@ -171,11 +170,17 @@ function makeCarSprites() {
     const drawing = sprite.getContext('2d');
     drawing.fillStyle = color;
     drawing.beginPath();
-    drawing.roundRect(1, 2, 22, 10, 4);
+    drawing.roundRect(1, 2, carSprite.width, carSprite.height, carSprite.bodyRadius);
     drawing.fill();
     drawing.fillStyle = 'rgba(255,255,255,0.65)';
     drawing.beginPath();
-    drawing.roundRect(8, 3.5, 8, 7, 2);
+    drawing.roundRect(
+      1 + carSprite.windowX,
+      2 + carSprite.windowY,
+      carSprite.windowWidth,
+      carSprite.windowHeight,
+      carSprite.windowRadius,
+    );
     drawing.fill();
     return sprite;
   });
@@ -240,8 +245,8 @@ function drawParticles(context, bank, highlight, tour, weights, time, particles,
           sprites[band],
           1,
           2,
-          22,
-          10,
+          carSprite.width,
+          carSprite.height,
           -lengthPixels,
           -widthPixels / 2,
           lengthPixels,
