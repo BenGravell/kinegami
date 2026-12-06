@@ -778,6 +778,12 @@ footer a {
   color: var(--fit-ink);
   background: transparent;
 }
+
+.fit-plot,
+.fit-axis,
+.fit-histogram-axis {
+  font: 400 var(--font-size-xs) var(--font-family-body);
+}
 .fit-axis {
   display: flex;
   justify-content: space-between;
@@ -1346,8 +1352,6 @@ footer a {
     max-width: none;
     max-block-size: 32dvh;
     padding-block: max(var(--spacing-1), env(safe-area-inset-top)) var(--spacing-1);
-    padding-inline: max(var(--spacing-3), env(safe-area-inset-left))
-      max(var(--spacing-3), env(safe-area-inset-right));
     background: var(--color-background-surface);
     border-block-end: var(--border-width) solid var(--color-border);
   }
@@ -1367,6 +1371,13 @@ footer a {
       );
     gap: var(--spacing-1);
     padding: var(--spacing-2);
+  }
+
+  .story-spread .story-intro,
+  .story-cover-art,
+  .story-cubics .fit-scene {
+    padding-inline: max(var(--spacing-3), env(safe-area-inset-left))
+      max(var(--spacing-3), env(safe-area-inset-right));
   }
 
   .story-cubics .fit-scene-heading {

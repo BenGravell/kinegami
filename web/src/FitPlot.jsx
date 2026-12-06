@@ -17,6 +17,7 @@ export default function FitPlot({ reference, fitted, bounds, map = false, label 
     const context = element.getContext('2d');
     const { color } = getComputedStyle(element);
     const styles = getComputedStyle(element);
+    const tickFont = `${styles.fontSize} ${styles.fontFamily}`;
     const [minX, minY, maxX, maxY] = bounds;
     const previous = visible.current;
     const from =
@@ -50,7 +51,7 @@ export default function FitPlot({ reference, fitted, bounds, map = false, label 
         };
         const xStep = tickStep(maxX - minX);
         const yStep = tickStep(maxY - minY);
-        context.font = `${styles.getPropertyValue('--font-size-sm').trim() || '12px'} ${styles.fontFamily}`;
+        context.font = tickFont;
         context.fillStyle = styles.getPropertyValue('--color-text-secondary').trim() || color;
         context.textBaseline = 'middle';
         for (let x = Math.ceil(minX / xStep) * xStep; x <= maxX; x += xStep) {
@@ -75,7 +76,7 @@ export default function FitPlot({ reference, fitted, bounds, map = false, label 
             1,
           );
           context.textAlign = 'right';
-          context.fillText(String(Number(y.toPrecision(6))), 35, y0 - y * sy);
+          context.fillText(String(Number(y.toPrecision(6))), x0 + minX * sx - 5, y0 - y * sy);
         }
         context.textAlign = 'center';
         context.fillText('Forward (m)', (40 + width - 7) / 2, height - 6);
@@ -87,7 +88,6 @@ export default function FitPlot({ reference, fitted, bounds, map = false, label 
       } else {
         for (let i = 0; i <= 5; i++) {
           const x = minX + ((maxX - minX) * i) / 5;
-          const y = minY + ((maxY - minY) * i) / 5;
           line(
             [
               [x, minY],
@@ -96,6 +96,13 @@ export default function FitPlot({ reference, fitted, bounds, map = false, label 
             'rgb(65 47 36 / 13%)',
             1,
           );
+        }
+        context.font = tickFont;
+        context.fillStyle = styles.getPropertyValue('--color-text-secondary').trim() || color;
+        context.textAlign = 'right';
+        context.textBaseline = 'middle';
+        for (let i = 0; i <= 4; i++) {
+          const y = minY + ((maxY - minY) * i) / 4;
           line(
             [
               [minX, y],
@@ -104,16 +111,6 @@ export default function FitPlot({ reference, fitted, bounds, map = false, label 
             'rgb(65 47 36 / 13%)',
             1,
           );
-        }
-        const range = maxY - minY;
-        const magnitude = 10 ** Math.floor(Math.log10(range / 4));
-        const step = [1, 2, 5, 10].find((n) => n * magnitude >= range / 4) * magnitude;
-        context.font = `12px ${styles.fontFamily}`;
-        context.fillStyle = styles.getPropertyValue('--color-text-secondary').trim() || color;
-        context.textAlign = 'right';
-        context.textBaseline = 'middle';
-        for (let i = Math.ceil(minY / step); i * step <= maxY; i++) {
-          const y = i * step;
           context.fillText(String(Number(y.toPrecision(4))), 38, y0 - y * sy);
         }
         if (minY <= 0 && maxY >= 0) {
