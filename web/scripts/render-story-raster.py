@@ -33,7 +33,7 @@ high = [max(0, bounds[1][i] * scale) + padding for i in range(2)]
 width = 1600
 height = round(width * (high[1] - low[1]) / (high[0] - low[0]))
 pixel_scale = width / (high[0] - low[0])
-density = np.zeros((height, width), dtype=np.uint16)
+density = np.zeros((height, width), dtype=np.uint32)
 offset = 4 + metadata_size
 path_length = catalog["frames"] * 2
 count = sum(group[0] for group in metadata["layout"])
@@ -41,25 +41,24 @@ if count != 160990:
     raise ValueError(
         f"Expected the full 160,990 windows, found {count:,}; rebuild with STORY_RASTER=1"
     )
-batch_size = 20
-for start in range(0, count, batch_size):
-    batch = Image.new("L", (width, height))
-    draw = ImageDraw.Draw(batch)
-    for _ in range(min(batch_size, count - start)):
-        delta = struct.unpack_from(f"<{path_length}h", data, offset)
-        offset += path_length * 2
-        x = y = 0
-        points = []
-        for i in range(0, path_length, 2):
-            x += delta[i]
-            y += delta[i + 1]
-            points.append(((x * scale - low[0]) * pixel_scale, (high[1] - y * scale) * pixel_scale))
-        draw.line(points, fill=1, width=3)
-    density += np.asarray(batch, dtype=np.uint16)
-# Match the opacity of the 1,200 sampled SVG paths while retaining all windows.
-sampled_paths = sum(min(100, group[0]) for group in metadata["layout"])
-opacity_per_path = 0.35 * sampled_paths / count
-alpha = Image.fromarray(np.uint8(255 * (1 - np.exp(-density.astype(float) * opacity_per_path))))
+for _ in range(count):
+    delta = struct.unpack_from(f"<{path_length}h", data, offset)
+    offset += path_length * 2
+    x = y = 0
+    points = []
+    for i in range(0, path_length, 2):
+        x += delta[i]
+        y += delta[i + 1]
+        points.append(((x * scale - low[0]) * pixel_scale, (high[1] - y * scale) * pixel_scale))
+    left = max(0, int(min(p[0] for p in points)) - 2)
+    top = max(0, int(min(p[1] for p in points)) - 2)
+    right = min(width, int(max(p[0] for p in points)) + 3)
+    bottom = min(height, int(max(p[1] for p in points)) + 3)
+    mask = Image.new("L", (right - left, bottom - top))
+    ImageDraw.Draw(mask).line([(px - left, py - top) for px, py in points], fill=1, width=3)
+    density[top:bottom, left:right] += np.asarray(mask, dtype=np.uint16)
+# Composite each window with the same 35% opacity as the colored SVG paths.
+alpha = Image.fromarray(np.uint8(255 * (1 - np.power(0.65, density))))
 image = Image.new("RGBA", (width, height), (83, 83, 83, 0))
 image.putalpha(alpha)
 image.save(root / "src/assets/story-raster.png", optimize=True)

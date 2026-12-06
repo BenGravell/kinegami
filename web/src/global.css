@@ -902,7 +902,8 @@ footer a {
   inline-size: clamp(4.4rem, 24%, 10rem);
   aspect-ratio: 4.1;
   translate: 0 -100%;
-  rotate: -37deg;
+  rotate: 37deg;
+  transform: scaleX(-1);
   opacity: 0;
   transform-origin: left bottom;
   filter: drop-shadow(0.13rem 0.26rem 0.19rem rgb(37 34 32 / 22%));

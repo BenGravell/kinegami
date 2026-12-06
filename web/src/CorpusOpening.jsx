@@ -46,7 +46,7 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
       prepared.height = raster.current.height;
       const context = prepared.getContext('2d');
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      context.strokeStyle = 'rgb(83 83 83 / 3%)';
+      context.strokeStyle = 'rgb(83 83 83 / 35%)';
       const lineWidth = trajectoryWidth(frame, scale);
       context.lineWidth = lineWidth;
       raster.current.style.opacity = '1';
@@ -109,7 +109,8 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
         function animate(now) {
           const time = now - start;
           const turn = ease(1200, 1500, time),
-            cut = ease(1500, 2250, time),
+            plunge = ease(1500, 1680, time),
+            cut = ease(1680, 2250, time),
             lift = ease(2250, 2500, time),
             x = right + (left - right) * cut,
             y = cutStart + (y0 - cutStart) * cut,
@@ -119,9 +120,12 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
             gap = Math.min(7, length * 0.025),
             nx = (-dy / length) * gap,
             ny = (dx / length) * gap;
-          knife.current.style.left = `${x}px`;
-          knife.current.style.top = `${y - lift * 25}px`;
-          knife.current.style.rotate = `${-37 - 73 * turn + 30 * lift}deg`;
+          const depth = plunge * (1 - lift) * 0.12;
+          const penetration = knife.current.offsetWidth * depth;
+          knife.current.style.left = `${x - penetration * Math.sin(Math.PI / 9)}px`;
+          knife.current.style.top = `${y + penetration * Math.cos(Math.PI / 9) - lift * 25}px`;
+          knife.current.style.rotate = `${37 + 73 * turn - 30 * lift}deg`;
+          knife.current.style.clipPath = `inset(0 0 0 ${depth * 100}%)`;
           knife.current.style.opacity = String(ease(1200, 1300, time) * (1 - lift));
           const wound = gash.current;
           wound.style.opacity = String(1 - ease(2300, 3100, time));
@@ -134,7 +138,7 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
             `M${right},${cutStart} L${x + nx},${y + ny} L${x},${y}`,
           );
           const fade = ease(2300, 3200, time),
-            amount = ease(2300, 4300, time);
+            amount = ease(3200, 4300, time);
           raster.current.style.opacity = String(1 - fade);
           svg.style.opacity = String(fade);
           if (amount > 0) updateVectors(amount);
