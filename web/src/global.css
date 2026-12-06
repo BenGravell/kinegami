@@ -146,22 +146,33 @@ footer a {
 }
 .candidate-links {
   grid-area: links;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-1) var(--spacing-3);
-  padding: 0;
+  display: grid;
+  justify-items: start;
+  gap: var(--spacing-1);
   color: var(--color-text-primary);
-  background: none;
   font-size: var(--font-size-sm);
 }
-.candidate-links a {
-  min-block-size: 44px;
-  padding: var(--spacing-2) var(--spacing-3);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-md, 0.5rem);
-  color: var(--color-text-primary);
-  background: var(--color-background-surface);
-  text-decoration: none;
+.candidate-links h3 {
+  margin: 0;
+  font-size: inherit;
+}
+.bundle-files {
+  display: grid;
+  gap: var(--spacing-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bundle-files li {
+  display: flex;
+  align-items: start;
+  gap: var(--spacing-1);
+}
+.bundle-files svg {
+  flex: none;
+}
+.bundle-files span {
+  overflow-wrap: anywhere;
 }
 .coverage-notes button {
   padding: 0;
@@ -541,6 +552,7 @@ footer a {
 
 .story-cover-art {
   display: grid;
+  container-type: inline-size;
   grid-template-rows: minmax(0, 1fr) auto;
   min-block-size: 0;
   max-block-size: 100%;
@@ -558,29 +570,30 @@ footer a {
 
 .story-cover-coefficients {
   justify-self: end;
-  margin: 0 var(--spacing-3) var(--spacing-3) 0;
+  width: min(100%, 42ch + 7em);
+  margin: 0 0 var(--spacing-3);
   color: var(--color-text-accent);
   font-family: var(--font-family-mono, monospace);
-  font-size: var(--font-size-sm);
+  font-size: min(var(--font-size-sm), 2.5cqw);
   font-variant-numeric: tabular-nums;
 }
 
 .story-cover-coefficients table {
   border-collapse: collapse;
   table-layout: fixed;
-  width: calc(42ch + 7em);
+  width: 100%;
 }
 
 .story-cover-label-column {
-  width: 14ch;
+  width: 28%;
 }
 
 .story-cover-profile-column {
-  width: 7em;
+  width: 22%;
 }
 
 .story-cover-value-column {
-  width: 7ch;
+  width: 12.5%;
 }
 
 .story-cover-coefficients th {
@@ -594,14 +607,14 @@ footer a {
 
 .story-cover-coefficients tbody td {
   border: 1px solid currentColor;
-  padding: 0.15em 0.4em;
+  padding: 0.15em 0.2em;
   white-space: nowrap;
   text-align: right;
 }
 
 .story-cover-profile svg {
   display: block;
-  width: 6em;
+  width: 100%;
   height: 1.4em;
   fill: none;
   stroke: currentColor;
@@ -684,13 +697,12 @@ footer a {
 
 .fit-scene {
   --fit-ink: var(--color-fit-linear);
-  --fit-paper: var(--color-background-muted);
   display: grid;
   block-size: 100%;
   grid-template-rows: minmax(0, 22%) 2.5rem minmax(0, 1fr) minmax(0, 1fr) 4.5rem;
   gap: var(--spacing-2);
   padding: var(--spacing-3);
-  font-family: var(--font-family-heading);
+  font-family: var(--font-family-body);
 }
 
 .fit-scene[data-scene='complex'] {
@@ -708,7 +720,7 @@ footer a {
   overflow: auto;
   padding: var(--spacing-3);
   color: var(--fit-ink);
-  background: var(--fit-paper);
+  background: transparent;
   border-block-end: 0.14rem solid var(--fit-ink);
 }
 
@@ -760,7 +772,7 @@ footer a {
 
 .fit-scene figcaption {
   margin-block-end: var(--spacing-1);
-  font: 700 var(--font-size-sm) var(--font-family-heading);
+  font: 700 var(--font-size-sm) var(--font-family-body);
 }
 
 .fit-plot {
@@ -769,7 +781,7 @@ footer a {
   block-size: 100%;
   min-block-size: 0;
   color: var(--fit-ink);
-  background: var(--fit-paper);
+  background: transparent;
 }
 .fit-axis {
   display: flex;
@@ -788,7 +800,7 @@ footer a {
 
 .fit-metrics {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--spacing-2);
   padding-block: var(--spacing-2);
   border-block: var(--border-width) solid var(--color-border);

@@ -3,6 +3,7 @@
 **/__pycache__/
 web/node_modules/
 web/dist/
+web/test-results/
 web/viewer-assets/
 web/columnar-assets/
 .venv/

@@ -31,6 +31,8 @@ export default function FitPlot({ reference, fitted, bounds, map = false, label 
     function paint(points) {
       if (!width || !height) return;
       context.clearRect(0, 0, width, height);
+      context.fillStyle = styles.getPropertyValue('--color-background-muted').trim();
+      context.fillRect(x0 + minX * sx, y0 - maxY * sy, (maxX - minX) * sx, (maxY - minY) * sy);
       function line(data, stroke, weight, dash = []) {
         context.beginPath();
         for (const [x, y] of data) context.lineTo(x0 + x * sx, y0 - y * sy);
@@ -172,8 +174,8 @@ export default function FitPlot({ reference, fitted, bounds, map = false, label 
       sx = (width - left - 7) / (maxX - minX);
       sy = (height - bottom - 7) / (maxY - minY);
       if (map) {
-        sx = Math.min(sx, sy / 4);
-        sy = 4 * sx;
+        sx = Math.min(sx, sy / 8);
+        sy = 8 * sx;
       }
       x0 = (left + width - 7 - (maxX + minX) * sx) / 2;
       y0 = (7 + height - bottom + (maxY + minY) * sy) / 2;

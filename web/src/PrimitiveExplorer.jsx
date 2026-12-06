@@ -111,7 +111,7 @@ function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgre
           reference={referencePath}
           fitted={model.path}
           bounds={pathBounds}
-          label={`Top-down view with the left axis stretched fourfold. Dashed is the rollout of recorded actions, solid is the rollout from the ${scene.model.toLowerCase()} fit. Orange lines connect corresponding poses. Mean position error ${model.meanGap.toFixed(2)} metres.`}
+          label={`Top-down view with the left axis stretched eightfold. Dashed is the rollout of recorded actions, solid is the rollout from the ${scene.model.toLowerCase()} fit. Orange lines connect corresponding poses. Time-averaged position error ${model.meanGap.toFixed(2)} metres.`}
           map
         />
       </figure>
@@ -121,12 +121,8 @@ function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgre
           <dd>{model.terms}</dd>
         </section>
         <section className="fit-error">
-          <dt>Mean position error</dt>
+          <dt>Time-averaged position error</dt>
           <dd>{model.meanGap.toFixed(2)} m</dd>
-        </section>
-        <section className="fit-error">
-          <dt>End position error</dt>
-          <dd>{model.endpointGap.toFixed(2)} m</dd>
         </section>
       </dl>
     </section>

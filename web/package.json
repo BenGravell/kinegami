@@ -11,7 +11,8 @@
     "format": "prettier --end-of-line auto --write src vite.config.js index.html eslint.config.js package.json",
     "format:check": "prettier --end-of-line auto --check src vite.config.js index.html eslint.config.js package.json",
     "test": "node --test",
-    "check": "npm run lint && npm run format:check && npm test"
+    "check": "npm run lint && npm run format:check && npm test",
+    "test:browser": "playwright test"
   },
   "dependencies": {
     "@astryxdesign/core": "0.7.17",
@@ -20,6 +21,7 @@
     "earcut": "^3.2.4",
     "fzstd": "0.1.1",
     "hyparquet": "1.33.2",
+    "jszip": "^3.10.2",
     "lucide-react": "^1.82.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
@@ -27,6 +29,7 @@
   "devDependencies": {
     "@astryxdesign/cli": "^0.7.17",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
     "@vitejs/plugin-react": "^5.0.0",
     "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",

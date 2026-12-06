@@ -31,6 +31,8 @@ The corpus is downloaded from a versioned GitHub Release into `data/corpus`. The
 
 Activate the Python environment with `source .venv/bin/activate` or, in Git Bash on Windows, `source .venv/Scripts/activate`. `./scripts/check.sh` runs Ruff, Black, Python tests, ESLint, Prettier, and the Vite build. The pre-push hook and Pages workflow both run `python scripts/pre_push.py`, which also downloads and validates the pinned AV2 corpus. Run `scripts/setup.sh` to install the hooks and dependencies.
 
+For the cover's browser viewport checks, install Chromium once with `cd web && npx playwright install chromium`, then run `npm run test:browser` from `web`. The roster covers small phones through desktop displays, including landscape layouts.
+
 The Python package lives in `src/`. Corpus ingestion and export are grouped in `src/corpus/`, and model fitting and search are in `src/experiments/`. The commands in `scripts/` parse CLI arguments and coordinate calls to those modules.
 
 ## Corpus layout
@@ -122,6 +124,6 @@ python -m scripts.build_continuous_speed_bank
 python -m scripts.export_rollout_coverage
 ```
 
-The coverage export replays the entire fitted corpus and verifies the match counts for every batch size and starting-speed band. It saves up to 2,000 endpoints for the interactive plot.
+The coverage export replays the entire fitted corpus and verifies the match counts for every batch size and starting-speed band. It renders all endpoints to images for the interactive plot.
 
 The Python-to-viewer file formats and shared numerical behavior are described in [the data contract](docs/data_contract.md).

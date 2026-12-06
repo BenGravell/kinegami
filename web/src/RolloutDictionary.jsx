@@ -1,11 +1,12 @@
 import { loadStoryJson } from './preloadStory.js';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { FileJson, FileText } from 'lucide-react';
 import { Button } from '@astryxdesign/core/Button';
+import { Card } from '@astryxdesign/core/Card';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Slider } from '@astryxdesign/core/Slider';
 import continuousUrl from '../../data/models/continuous-speed-bank.json?url';
 import readmeUrl from '../../data/models/continuous-speed-bank-README.md?url';
-import coverageWindows from '../../data/models/continuous-speed-coverage.json';
 import { continuousSpeedCoefficients } from './continuousSpeed.js';
 import { rolloutCoefficients } from './rollout.js';
 import { trajectoryHeadings, trajectoryPose } from './trajectoryPose.js';
@@ -26,6 +27,71 @@ function DownloadIcon() {
         strokeLinejoin="round"
       />
     </svg>
+  );
+}
+
+function ActionBundle() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function downloadBundle() {
+    setBusy(true);
+    setError('');
+    try {
+      const [{ default: JSZip }, ...responses] = await Promise.all([
+        import('jszip'),
+        fetch(continuousUrl),
+        fetch(readmeUrl),
+      ]);
+      if (responses.some((response) => !response.ok))
+        throw new Error('Could not load bundle files.');
+      const [json, readme] = await Promise.all(responses.map((response) => response.arrayBuffer()));
+      const zip = new JSZip();
+      zip.file('continuous-speed-bank.json', json);
+      zip.file('README.md', readme);
+      const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/zip' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'continuous-speed-action-bundle.zip';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch {
+      setError('Unable to generate the ZIP. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Card
+      className="candidate-links"
+      role="region"
+      aria-labelledby="action-bundle-title"
+      padding={2}
+    >
+      <h3 id="action-bundle-title">Download Action Bundle</h3>
+      <ul className="bundle-files">
+        <li>
+          <FileJson aria-hidden="true" size={18} />
+          <span>
+            <strong>continuous-speed-bank.json</strong> — candidate action data
+          </span>
+        </li>
+        <li>
+          <FileText aria-hidden="true" size={18} />
+          <span>
+            <strong>README.md</strong> — format and usage guide
+          </span>
+        </li>
+      </ul>
+      <Button
+        label={busy ? 'Generating ZIP…' : 'Download ZIP'}
+        icon={<DownloadIcon />}
+        onClick={downloadBundle}
+        isLoading={busy}
+      />
+      <p>Generated locally in your browser. No executable files.</p>
+      {error && <p role="alert">{error}</p>}
+    </Card>
   );
 }
 
@@ -146,12 +212,7 @@ function Dictionary({ bank }) {
           onChange={(v) => setCount(Number(v))}
         />
       </section>
-      <RolloutCoverage
-        windows={coverageWindows}
-        sizeIndex={bank.levels.indexOf(count)}
-        score={score}
-        notesId={coverageNotesId}
-      />
+      <RolloutCoverage size={count} score={score} notesId={coverageNotesId} />
       <section className="candidate-speed">
         <section className="playback-slider">
           <Slider
@@ -217,22 +278,7 @@ function Dictionary({ bank }) {
           </g>
         </svg>
       </figure>
-      <footer className="candidate-links">
-        <Button
-          label="Download JSON"
-          size="md"
-          href={continuousUrl}
-          download="continuous-speed-bank.json"
-          icon={<DownloadIcon />}
-        />
-        <Button
-          label="Download README"
-          size="sm"
-          href={readmeUrl}
-          download="README.md"
-          icon={<DownloadIcon />}
-        />
-      </footer>
+      <ActionBundle />
       <section
         className="coverage-notes"
         id={coverageNotesId}
@@ -240,8 +286,8 @@ function Dictionary({ bank }) {
         aria-label="How coverage is measured"
       >
         <p>
-          Each dot marks a five-second endpoint from a sample of the corpus. Coverage uses every
-          fitted window at its recorded initial speed.
+          Each dot marks a five-second endpoint from the full corpus. Coverage uses every fitted
+          window at its recorded initial speed.
         </p>
         <p>
           To count as a close match, a candidate’s position error must be below{' '}

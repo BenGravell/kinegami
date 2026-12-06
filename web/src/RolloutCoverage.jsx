@@ -1,22 +1,20 @@
-import { useId, useMemo } from 'react';
+import { useId } from 'react';
 import { Button } from '@astryxdesign/core/Button';
+
+const images = import.meta.glob('./assets/coverage/*.png', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+});
 
 const forwardTicks = [0, 20, 40, 60, 80];
 const lateralTicks = [-10, 0, 10, 20, 30];
 const plotX = (metres) => 38 + metres * 4.5;
 const plotY = (metres) => 169 - metres * 4.5;
 const percent = (fraction) => (fraction * 100).toFixed(1) + '%';
-export default function RolloutCoverage({ windows, sizeIndex, score, notesId }) {
+export default function RolloutCoverage({ size, score, notesId }) {
   const titleId = useId();
-  const [unmatched, matched] = useMemo(() => {
-    const groups = [[], []];
-    windows.forEach(([x, y, matches], index) => {
-      groups[Number(matches[sizeIndex])].push(
-        <circle key={index} cx={plotX(x)} cy={plotY(y)} r="1.75" />,
-      );
-    });
-    return groups;
-  }, [windows, sizeIndex]);
+  const image = images[`./assets/coverage/${size}.png`];
 
   return (
     <figure className="rollout-coverage" aria-labelledby={titleId}>
@@ -67,8 +65,7 @@ export default function RolloutCoverage({ windows, sizeIndex, score, notesId }) 
             />
           ))}
         </g>
-        <g className="rollout-coverage-unmatched">{unmatched}</g>
-        <g className="rollout-coverage-matched">{matched}</g>
+        <image href={image} x="0" y="0" width="453" height="249" />
         <g className="rollout-coverage-axis">
           {forwardTicks.map((tick) => (
             <text key={tick} x={plotX(tick)} y="229" textAnchor="middle">

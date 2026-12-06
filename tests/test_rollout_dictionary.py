@@ -199,8 +199,9 @@ class RolloutDictionaryTests(TestCase):
         self.assertEqual(bank["windows_per_trajectory"], 2)
         self.assertEqual(bank["corpus_windows"], 2 * bank["corpus_trajectories"])
         self.assertEqual(bank["levels"], [16 * 2**i for i in range(len(bank["levels"]))])
-        coverage = json.loads((ROOT / "data/models/continuous-speed-coverage.json").read_text())
-        self.assertTrue(all(len(matches) == len(bank["levels"]) for _, _, matches in coverage))
+        for size in bank["levels"]:
+            image = ROOT / f"web/src/assets/coverage/{size}.png"
+            self.assertEqual(image.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
         fitted = bank["coefficients_by_size"]
         self.assertEqual(set(map(int, fitted)), set(bank["levels"]))
         self.assertFalse(set(map(tuple, fitted["32"])).issubset(map(tuple, fitted["128"])))

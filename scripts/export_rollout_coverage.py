@@ -1,7 +1,9 @@
-"""Verify corpus coverage and export a display sample of reference endpoints."""
+"""Verify corpus coverage and render all reference endpoints as raster images."""
 
 import argparse
 import json
+import struct
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -11,7 +13,8 @@ from src.experiments.search_primitives import sample_windows
 from src.primitives import ActionBasis, coefficients_for_size, curvature_at_speed, rollout
 
 ROOT = Path(__file__).resolve().parents[1]
-DISPLAY_LIMIT = 2000
+SCALE = 3
+WIDTH, HEIGHT = 453 * SCALE, 249 * SCALE
 
 
 def export(corpus, bank):
@@ -55,13 +58,43 @@ def export(corpus, bank):
             ):
                 raise ValueError(f"Replayed coverage disagrees in speed band {band} at {level}")
 
-    # Window order is already randomized by the build seed.
-    display = slice(DISPLAY_LIMIT)
-    endpoints = rollout(actions[display], speeds[display], rate)[:, -1]
-    return [
-        [round(float(x), 2), round(float(y), 2), matched]
-        for (x, y), matched in zip(endpoints, matches[:, display].T.tolist(), strict=True)
-    ]
+    endpoints = rollout(actions, speeds, rate)[:, -1]
+    return endpoints, matches
+
+
+def write_png(path, pixels):
+    """Write a transparent RGBA PNG without an additional imaging dependency."""
+
+    def chunk(kind, data):
+        return (
+            struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+        )
+
+    raw = b"".join(b"\0" + row.tobytes() for row in pixels)
+    path.write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", WIDTH, HEIGHT, 8, 6, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(raw, 9))
+        + chunk(b"IEND", b"")
+    )
+
+
+def render(endpoints, matches, path):
+    pixels = np.zeros((HEIGHT, WIDTH, 4), dtype=np.uint8)
+    cx = np.rint((38 + endpoints[:, 0] * 4.5) * SCALE).astype(int)
+    cy = np.rint((169 - endpoints[:, 1] * 4.5) * SCALE).astype(int)
+    radius = 1.75 * SCALE
+    # Draw misses first so that matches retain the same visual priority as the SVG chart.
+    for mask, color in ((~matches, (82, 82, 82, 102)), (matches, (236, 66, 1, 255))):
+        x, y = cx[mask], cy[mask]
+        for dy in range(-int(radius), int(radius) + 1):
+            for dx in range(-int(radius), int(radius) + 1):
+                if dx * dx + dy * dy > radius * radius:
+                    continue
+                xx, yy = x + dx, y + dy
+                visible = (xx >= 0) & (xx < WIDTH) & (yy >= 0) & (yy < HEIGHT)
+                pixels[yy[visible], xx[visible]] = color
+    write_png(path, pixels)
 
 
 def main():
@@ -70,12 +103,12 @@ def main():
     parser.add_argument("--models", type=Path, default=ROOT / "data/models")
     args = parser.parse_args()
     bank = json.loads((args.models / "continuous-speed-bank.json").read_text())
-    windows = export(args.corpus, bank)
-    output = args.models / "continuous-speed-coverage.json"
-    output.write_text(json.dumps(windows, separators=(",", ":"), allow_nan=False) + "\n")
-    print(
-        f"Verified {bank['corpus_windows']:,} corpus windows and wrote {len(windows):,} to {output}"
-    )
+    endpoints, matches = export(args.corpus, bank)
+    output = ROOT / "web/src/assets/coverage"
+    output.mkdir(parents=True, exist_ok=True)
+    for level, covered in zip(bank["levels"], matches, strict=True):
+        render(endpoints, covered, output / f"{level}.png")
+    print(f"Verified and rendered {len(endpoints):,} corpus windows to {output}")
 
 
 if __name__ == "__main__":
