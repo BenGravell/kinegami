@@ -61,7 +61,7 @@ function ActionBundle() {
   return (
     <div className="candidate-links">
       <Button
-        label={busy ? 'Generating ZIP…' : 'Download ZIP'}
+        label={busy ? 'Generating ZIP…' : 'Download Action Model (.zip)'}
         icon={<DownloadIcon />}
         onClick={downloadBundle}
         isLoading={busy}
@@ -198,6 +198,7 @@ function Dictionary({ bank }) {
             min={0}
             max={20}
             step={2}
+            marks={Array.from({ length: 11 }, (_, index) => ({ value: index * 2 }))}
             value={speed}
             onChange={setSpeed}
             valueDisplay="none"

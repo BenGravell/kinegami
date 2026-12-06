@@ -694,7 +694,7 @@ footer a {
   --fit-ink: var(--color-fit-linear);
   display: grid;
   block-size: 100%;
-  grid-template-rows: minmax(0, 22%) 2.5rem minmax(0, 1fr) minmax(0, 1fr) 4.5rem;
+  grid-template-rows: minmax(0, 15%) 2.5rem minmax(0, 1fr) minmax(0, 1fr) 4.5rem minmax(7rem, 0.8fr);
   gap: var(--spacing-2);
   padding: var(--spacing-3);
   font-family: var(--font-family-body);
@@ -810,6 +810,30 @@ footer a {
 }
 .fit-metrics .fit-error dd {
   color: var(--color-text-accent);
+}
+
+.fit-histogram {
+  display: grid;
+  min-block-size: 0;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  color: var(--fit-ink);
+}
+
+.fit-histogram svg {
+  inline-size: 100%;
+  block-size: 100%;
+  fill: currentColor;
+  border-block-end: var(--border-width) solid var(--color-border);
+}
+
+.fit-histogram-axis {
+  display: flex;
+  justify-content: space-between;
+}
+
+.fit-histogram :is(.fit-histogram-axis, .fit-histogram-note) {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
 }
 
 @keyframes fit-title-enter {
@@ -1337,7 +1361,10 @@ footer a {
   }
 
   .story-cubics .fit-scene {
-    grid-template-rows: minmax(0, 22%) 1.5rem minmax(0, 1fr) minmax(0, 1fr) 3.75rem;
+    grid-template-rows: minmax(0, 12%) 1.5rem minmax(0, 1fr) minmax(0, 1fr) 3.75rem minmax(
+        6rem,
+        0.8fr
+      );
     gap: var(--spacing-1);
     padding: var(--spacing-2);
   }

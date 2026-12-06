@@ -6,8 +6,43 @@ import {
 } from './storyClock.js';
 import { useEffect, useMemo, useState } from 'react';
 import reportUrl from '../../data/models/action-primitives.json?url';
+import histogram from '../../data/models/action-error-histogram.json';
 import { compareActionModels } from './actionComparison.js';
 import FitPlot from './FitPlot.jsx';
+
+function ErrorHistogram({ beat }) {
+  const counts = histogram.counts[beat];
+  const max = Math.max(...histogram.counts.flat());
+  return (
+    <figure className="fit-histogram">
+      <figcaption>Position error across {histogram.windows.toLocaleString()} windows</figcaption>
+      <svg
+        viewBox="0 0 420 100"
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={`Distribution of time-averaged position error. ${counts.map((count, i) => `${histogram.edges_m[i]}${i === counts.length - 1 ? ' metres or more' : ` to ${histogram.edges_m[i + 1]} metres`}: ${count} windows`).join('; ')}.`}
+      >
+        {counts.map((count, i) => (
+          <rect
+            key={histogram.edges_m[i]}
+            x={i * 20}
+            y={100 - (count / max) * 100}
+            width="18"
+            height={(count / max) * 100}
+          />
+        ))}
+      </svg>
+      <p className="fit-histogram-axis">
+        <bdi>0 m</bdi>
+        <bdi>0.5 m</bdi>
+        <bdi>1 m+</bdi>
+      </p>
+      <p className="fit-histogram-note">
+        0.05 m bins; last bar is 1 m and above. Shared scale: 0–100% of windows.
+      </p>
+    </figure>
+  );
+}
 
 function plotBounds(layers) {
   const points = layers.flat();
@@ -125,6 +160,7 @@ function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgre
           <dd>{model.meanGap.toFixed(2)} m</dd>
         </section>
       </dl>
+      <ErrorHistogram beat={beat} />
     </section>
   );
 }
