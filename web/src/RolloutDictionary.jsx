@@ -1,5 +1,5 @@
 import { loadStoryJson } from './preloadStory.js';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Slider } from '@astryxdesign/core/Slider';
@@ -43,15 +43,15 @@ function project(bank, coefficients, initialSpeed) {
 
 function MovingCandidates({ paths, duration }) {
   const motionRef = useRef(null);
-  useEffect(() => {
+  const startRef = useRef();
+  useLayoutEffect(() => {
     const element = motionRef.current;
     const motion = window.matchMedia('(prefers-reduced-motion: no-preference)');
     let frame;
     let visible = false;
-    let start;
-    function tick(now) {
-      if (start === undefined) start = now;
-      const progress = ((now - start) / (duration * 1000)) % 1;
+    function render(now) {
+      if (startRef.current === undefined) startRef.current = now;
+      const progress = ((now - startRef.current) / (duration * 1000)) % 1;
       paths.forEach(({ points, headings }, index) => {
         const [x, y, angle] = trajectoryPose(points, headings, progress * (points.length - 1));
         element.children[index].setAttribute(
@@ -59,12 +59,16 @@ function MovingCandidates({ paths, duration }) {
           `translate(${x} ${y}) rotate(${(angle * 180) / Math.PI})`,
         );
       });
+    }
+    function tick(now) {
+      render(now);
       frame = requestAnimationFrame(tick);
     }
     function update() {
       cancelAnimationFrame(frame);
       if (visible && motion.matches) frame = requestAnimationFrame(tick);
     }
+    if (startRef.current !== undefined && motion.matches) render(performance.now());
     const observer = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
       update();
