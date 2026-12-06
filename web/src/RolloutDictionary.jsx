@@ -1,7 +1,6 @@
 import { loadStoryJson } from './preloadStory.js';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
-import { Selector } from '@astryxdesign/core/Selector';
 import { Slider } from '@astryxdesign/core/Slider';
 import continuousUrl from '../../data/models/continuous-speed-bank.json?url';
 import readmeUrl from '../../data/models/continuous-speed-bank-README.md?url';
@@ -158,8 +157,8 @@ function MovingCandidates({ paths, duration }) {
 
 function Dictionary({ bank }) {
   const levels = [...bank.levels].sort((a, b) => a - b);
-  const [count, setCount] = useState(levels.includes(128) ? 128 : levels[levels.length - 1]);
-  const [speed, setSpeed] = useState(8);
+  const [count, setCount] = useState(levels.includes(256) ? 256 : levels[levels.length - 1]);
+  const [speed, setSpeed] = useState(10);
   const clipId = useId();
   const coverageNotesId = useId();
   const coefficients = useMemo(
@@ -176,18 +175,20 @@ function Dictionary({ bank }) {
   return (
     <section className="primitive-panel" aria-label="Candidate paths and corpus coverage">
       <section className="candidate-count">
-        <Selector
-          label="Number of candidates"
-          isLabelHidden
-          size="md"
-          presentation="adaptive"
-          value={String(count)}
-          options={levels.map((n) => ({
-            value: String(n),
-            label: `${n} ${n === 1 ? 'candidate' : 'candidates'}`,
-          }))}
-          onChange={(v) => setCount(Number(v))}
-        />
+        <section className="playback-slider">
+          <Slider
+            label="Number of candidates"
+            min={0}
+            max={levels.length - 1}
+            step={1}
+            marks={levels.map((_, index) => ({ value: index }))}
+            value={levels.indexOf(count)}
+            onChange={(index) => setCount(levels[index])}
+            valueDisplay="none"
+            formatValue={(index) => `${levels[index]} candidates`}
+          />
+        </section>
+        <output className="playback-time candidate-count-value">{count}</output>
       </section>
       <RolloutCoverage size={count} score={score} notesId={coverageNotesId} />
       <section className="candidate-speed">

@@ -90,12 +90,16 @@ body {
   text-align: right;
   white-space: nowrap;
 }
-.candidate-speed {
+.candidate-speed,
+.candidate-count {
   display: flex;
   align-items: end;
   gap: var(--spacing-4);
 }
 .candidate-speed-value {
+  width: 7ch;
+}
+.candidate-count-value {
   width: 7ch;
 }
 .playback-view-control {
@@ -151,6 +155,19 @@ footer a {
   gap: var(--spacing-1);
   color: var(--color-text-primary);
   font-size: var(--font-size-sm);
+}
+.candidate-links button {
+  min-block-size: 44px;
+  padding: var(--spacing-2) var(--spacing-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-element);
+  color: var(--color-text-primary);
+  background: var(--color-background-surface);
+}
+@media (max-width: 45rem) {
+  .candidate-links button {
+    width: 100%;
+  }
 }
 .coverage-notes button {
   padding: 0;
