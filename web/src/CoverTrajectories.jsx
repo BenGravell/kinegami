@@ -331,19 +331,25 @@ export default function CoverTrajectories() {
     let bank;
     let tour;
     let focus;
+    let displayedFocus;
+    let tableValues;
+    let tableProfiles;
+    let tableTransition;
     function draw(time) {
       if (!bank || !tour) return;
       const context = sceneContext;
       const focusDuration = trajectoryDuration;
       const zoomDuration = 1200;
       const standbyDuration = 2000;
-      const cycleDuration = focusDuration + 2 * zoomDuration + standbyDuration;
+      const previewDuration = 1000;
+      const cycleDuration = focusDuration + 2 * zoomDuration + standbyDuration + previewDuration;
       // Start at the wide standby phase before the first focus transition.
       const sequenceTime = time + focusDuration + zoomDuration;
       const phase = sequenceTime % cycleDuration;
       const baseCycle = Math.floor(sequenceTime / cycleDuration);
-      const zoomInStart = focusDuration + zoomDuration + standbyDuration;
-      const cycle = baseCycle + (phase >= zoomInStart ? 1 : 0);
+      const previewStart = focusDuration + zoomDuration + standbyDuration;
+      const zoomInStart = previewStart + previewDuration;
+      const cycle = baseCycle + (phase >= previewStart ? 1 : 0);
       const ease = (value) => {
         const t = Math.max(0, Math.min(1, value));
         return t * t * (3 - 2 * t);
@@ -357,6 +363,7 @@ export default function CoverTrajectories() {
             : phase < zoomInStart
               ? 0
               : ease((phase - zoomInStart) / zoomDuration);
+      const highlightOpacity = motion.matches ? 0 : phase >= previewStart ? 1 : emphasis;
       if (!focus || focus.cycle !== cycle) {
         const initialSpeed = highlightSpeed(time);
         const base = coefficientsAt(tour, time);
@@ -368,6 +375,11 @@ export default function CoverTrajectories() {
           coefficients,
           ...rolloutCoefficients(bank, coefficients, initialSpeed),
         };
+        lastWeightUpdate = -Infinity;
+      }
+      if (highlightOpacity > 0 && displayedFocus !== focus) {
+        displayedFocus = focus;
+        const { coefficients } = focus;
         const profiles = [[], []];
         for (let t = 0; t < bank.frames; t++) {
           const action = [...bank.decoder.offset[t]];
@@ -377,24 +389,47 @@ export default function CoverTrajectories() {
           });
           action.forEach((value, i) => profiles[i].push(value));
         }
-        profiles.forEach((values, i) => {
+        const normalizedProfiles = profiles.map((values) => {
           const extent = Math.max(...values.map(Math.abs), 1e-9);
+          return values.map((value) => 10 - (value / extent) * 9);
+        });
+        tableTransition = {
+          start: time,
+          fromValues: tableValues || coefficients,
+          toValues: coefficients,
+          fromProfiles: tableProfiles || normalizedProfiles,
+          toProfiles: normalizedProfiles,
+        };
+      }
+      if (tableTransition) {
+        const progress = motion.matches ? 1 : ease((time - tableTransition.start) / 850);
+        tableValues = tableTransition.toValues.map(
+          (value, i) =>
+            tableTransition.fromValues[i] + (value - tableTransition.fromValues[i]) * progress,
+        );
+        tableProfiles = tableTransition.toProfiles.map((values, i) =>
+          values.map(
+            (value, t) =>
+              tableTransition.fromProfiles[i][t] +
+              (value - tableTransition.fromProfiles[i][t]) * progress,
+          ),
+        );
+        tableProfiles.forEach((values, i) => {
           profileLines.current[i]?.setAttribute(
             'points',
-            values
-              .map((value, t) => `${(t / (values.length - 1)) * 100},${10 - (value / extent) * 9}`)
-              .join(' '),
+            values.map((value, t) => `${(t / (values.length - 1)) * 100},${value}`).join(' '),
           );
         });
-        lastWeightUpdate = -Infinity;
+        tableValues.forEach((value, i) => {
+          if (coefficientCells.current[i]) {
+            const rounded = Math.abs(value).toFixed(2);
+            coefficientCells.current[i].textContent =
+              `${value < 0 && rounded !== '0.00' ? '−' : '+'}${rounded}`;
+          }
+        });
+        if (progress === 1) tableTransition = null;
       }
-      const {
-        initialSpeed,
-        base: baseCoefficients,
-        coefficients: featuredCoefficients,
-        points,
-        speeds,
-      } = focus;
+      const { initialSpeed, base: baseCoefficients, points, speeds } = focus;
       context.drawImage(backdrop, 0, 0);
       if (time - lastWeightUpdate >= 500 || time < lastWeightUpdate) {
         let total = 0;
@@ -424,13 +459,6 @@ export default function CoverTrajectories() {
         particles,
         carSprites,
       );
-      featuredCoefficients.forEach((value, i) => {
-        if (coefficientCells.current[i]) {
-          const rounded = Math.abs(value).toFixed(2);
-          coefficientCells.current[i].textContent =
-            `${value < 0 && rounded !== '0.00' ? '−' : '+'}${rounded}`;
-        }
-      });
       if (!motion.matches) {
         const lifetime = 3200;
         while (trails.length && time - trails[0].time >= lifetime) trails.shift();
@@ -453,7 +481,7 @@ export default function CoverTrajectories() {
       context.globalAlpha = 1;
       context.drawImage(marks, 0, 0);
       context.save();
-      context.globalAlpha = 0.9 * emphasis;
+      context.globalAlpha = 0.9 * highlightOpacity;
       context.lineCap = 'round';
       context.lineJoin = 'round';
       context.lineWidth = carWidth * scale * 1.4;
@@ -475,7 +503,7 @@ export default function CoverTrajectories() {
         context.stroke();
       }
       context.restore();
-      const progress = phase < focusDuration ? phase / focusDuration : phase < zoomInStart ? 1 : 0;
+      const progress = phase < focusDuration ? phase / focusDuration : phase < previewStart ? 1 : 0;
       const position = progress * (points.length - 1);
       const index = Math.min(points.length - 2, Math.floor(position));
       const fraction = position - index;
@@ -490,7 +518,7 @@ export default function CoverTrajectories() {
       );
       coefficientTable.current.style.color = focusColor;
       context.save();
-      context.globalAlpha = 0.9 * emphasis;
+      context.globalAlpha = 0.9 * highlightOpacity;
       context.translate(x, y);
       context.rotate(angle);
       context.fillStyle = '#fff';
@@ -638,9 +666,7 @@ export default function CoverTrajectories() {
                       ref={(cell) => {
                         coefficientCells.current[index] = cell;
                       }}
-                    >
-                      {'+0.00'}
-                    </td>
+                    />
                   );
                 })}
               </tr>
