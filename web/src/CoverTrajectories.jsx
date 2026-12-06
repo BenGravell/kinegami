@@ -625,6 +625,13 @@ export default function CoverTrajectories() {
       />
       <figcaption className="story-cover-coefficients" ref={coefficientTable}>
         <table aria-label="Highlighted trajectory polynomial coefficients">
+          <colgroup>
+            <col className="story-cover-label-column" />
+            <col className="story-cover-profile-column" />
+            {[0, 1, 2, 3].map((column) => (
+              <col className="story-cover-value-column" key={column} />
+            ))}
+          </colgroup>
           <thead>
             <tr>
               <td />

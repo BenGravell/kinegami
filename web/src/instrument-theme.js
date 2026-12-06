@@ -9,8 +9,9 @@ export const themes = {
     __built: false,
     tokens: {
       ...neutralTheme.tokens,
-      '--font-family-body': 'Bitter, Georgia, serif',
-      '--font-family-heading': '"Figtree", Arial, sans-serif',
+      '--font-family-body': '"Atkinson Hyperlegible Next", sans-serif',
+      '--font-family-heading': '"Amarna", sans-serif',
+      '--font-family-mono': '"Atkinson Hyperlegible Mono", monospace',
       '--color-background-body': '#D9D9D9',
       '--color-background-surface': '#FFFFFF',
       '--color-background-muted': '#D9D9D9',

@@ -1,44 +1,58 @@
 @font-face {
-  font-family: 'Figtree';
-  src: url('../../assets/fonts/Figtree-Regular.woff2') format('woff2');
+  font-family: 'Amarna';
+  src: url('../../assets/fonts/Amarna-Regular.ttf') format('truetype');
   font-weight: 400;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Figtree';
-  src: url('../../assets/fonts/Figtree-Bold.woff2') format('woff2');
+  font-family: 'Amarna';
+  src: url('../../assets/fonts/Amarna-Bold.ttf') format('truetype');
   font-weight: 700;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Bitter';
-  src: url('../../assets/fonts/Bitter-Regular.woff2') format('woff2');
+  font-family: 'Atkinson Hyperlegible Next';
+  src: url('../../assets/fonts/AtkinsonHyperlegibleNext-Regular.ttf') format('truetype');
   font-weight: 400;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Bitter';
-  src: url('../../assets/fonts/Bitter-Bold.woff2') format('woff2');
+  font-family: 'Atkinson Hyperlegible Next';
+  src: url('../../assets/fonts/AtkinsonHyperlegibleNext-Bold.ttf') format('truetype');
   font-weight: 700;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Bitter';
-  src: url('../../assets/fonts/Bitter-Italic.woff2') format('woff2');
+  font-family: 'Atkinson Hyperlegible Next';
+  src: url('../../assets/fonts/AtkinsonHyperlegibleNext-Italic.ttf') format('truetype');
   font-weight: 400;
   font-style: italic;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Bitter';
-  src: url('../../assets/fonts/Bitter-BoldItalic.woff2') format('woff2');
+  font-family: 'Atkinson Hyperlegible Next';
+  src: url('../../assets/fonts/AtkinsonHyperlegibleNext-BoldItalic.ttf') format('truetype');
   font-weight: 700;
   font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Atkinson Hyperlegible Mono';
+  src: url('../../assets/fonts/AtkinsonHyperlegibleMono-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Atkinson Hyperlegible Mono';
+  src: url('../../assets/fonts/AtkinsonHyperlegibleMono-Bold.ttf') format('truetype');
+  font-weight: 700;
   font-display: swap;
 }
 
@@ -510,7 +524,7 @@ footer a {
 
 .story-cover h1 {
   font-size: clamp(2rem, min(8vw, 13dvh), 8rem);
-  letter-spacing: -0.07em;
+  letter-spacing: -0.02em;
 }
 
 .story-cover .story-lead {
@@ -548,6 +562,20 @@ footer a {
 
 .story-cover-coefficients table {
   border-collapse: collapse;
+  table-layout: fixed;
+  width: calc(42ch + 7em);
+}
+
+.story-cover-label-column {
+  width: 14ch;
+}
+
+.story-cover-profile-column {
+  width: 7em;
+}
+
+.story-cover-value-column {
+  width: 7ch;
 }
 
 .story-cover-coefficients th {
