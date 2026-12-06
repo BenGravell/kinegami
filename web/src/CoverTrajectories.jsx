@@ -23,14 +23,18 @@ const guppy =
 // approximately -2.3 to +4.4 m/s. Keep a symmetric, fixed scale across frames.
 const speedDeltaRange = 4.5;
 
-function speedColor(value, initialSpeed) {
+function speedColorChannels(value, initialSpeed) {
   const position =
     Math.max(0, Math.min(1, 0.5 + (value - initialSpeed) / (2 * speedDeltaRange))) *
     (guppy.length - 1);
   const index = Math.floor(position);
   const fraction = position - index;
   const next = guppy[Math.min(index + 1, guppy.length - 1)];
-  return `rgb(${guppy[index].map((channel, i) => Math.round(channel + (next[i] - channel) * fraction)).join(', ')})`;
+  return guppy[index].map((channel, i) => channel + (next[i] - channel) * fraction);
+}
+
+function speedColor(value, initialSpeed) {
+  return `rgb(${speedColorChannels(value, initialSpeed).map(Math.round).join(', ')})`;
 }
 
 // Use the decoded action, not coefficient magnitude: the decoder has an offset.
@@ -335,6 +339,9 @@ export default function CoverTrajectories() {
     let tableValues;
     let tableProfiles;
     let tableTransition;
+    let tableColor;
+    let displayedPoints;
+    let displayedSpeedDeltas;
     function draw(time) {
       if (!bank || !tour) return;
       const context = sceneContext;
@@ -377,7 +384,7 @@ export default function CoverTrajectories() {
         };
         lastWeightUpdate = -Infinity;
       }
-      if (highlightOpacity > 0 && displayedFocus !== focus) {
+      if (displayedFocus !== focus) {
         displayedFocus = focus;
         const { coefficients } = focus;
         const profiles = [[], []];
@@ -399,10 +406,16 @@ export default function CoverTrajectories() {
           toValues: coefficients,
           fromProfiles: tableProfiles || normalizedProfiles,
           toProfiles: normalizedProfiles,
+          fromColor: tableColor,
+          fromPoints: displayedPoints || focus.points,
+          fromSpeedDeltas:
+            displayedSpeedDeltas || focus.speeds.map((value) => value - focus.initialSpeed),
         };
       }
+      let tableProgress = 1;
       if (tableTransition) {
         const progress = motion.matches ? 1 : ease((time - tableTransition.start) / 850);
+        tableProgress = progress;
         tableValues = tableTransition.toValues.map(
           (value, i) =>
             tableTransition.fromValues[i] + (value - tableTransition.fromValues[i]) * progress,
@@ -427,9 +440,21 @@ export default function CoverTrajectories() {
               `${value < 0 && rounded !== '0.00' ? '−' : '+'}${rounded}`;
           }
         });
-        if (progress === 1) tableTransition = null;
       }
-      const { initialSpeed, base: baseCoefficients, points, speeds } = focus;
+      const { initialSpeed, base: baseCoefficients } = focus;
+      displayedPoints = focus.points.map((point, i) =>
+        point.map((value, axis) => {
+          const from = tableTransition?.fromPoints[i][axis] ?? value;
+          return from + (value - from) * tableProgress;
+        }),
+      );
+      displayedSpeedDeltas = focus.speeds.map((value, i) => {
+        const delta = value - initialSpeed;
+        const from = tableTransition?.fromSpeedDeltas[i] ?? delta;
+        return from + (delta - from) * tableProgress;
+      });
+      const points = displayedPoints;
+      const speeds = displayedSpeedDeltas.map((delta) => initialSpeed + delta);
       context.drawImage(backdrop, 0, 0);
       if (time - lastWeightUpdate >= 500 || time < lastWeightUpdate) {
         let total = 0;
@@ -481,7 +506,7 @@ export default function CoverTrajectories() {
       context.globalAlpha = 1;
       context.drawImage(marks, 0, 0);
       context.save();
-      context.globalAlpha = 0.9 * highlightOpacity;
+      context.globalAlpha = motion.matches ? 0 : 0.9;
       context.lineCap = 'round';
       context.lineJoin = 'round';
       context.lineWidth = carWidth * scale * 1.4;
@@ -512,11 +537,16 @@ export default function CoverTrajectories() {
       const x = origin[0] + (from[0] + (to[0] - from[0]) * fraction) * scale;
       const y = origin[1] - (from[1] + (to[1] - from[1]) * fraction) * scale;
       const angle = Math.atan2(from[1] - to[1], to[0] - from[0]);
-      const focusColor = speedColor(
+      const focusColorChannels = speedColorChannels(
         speeds[index] + (speeds[index + 1] - speeds[index]) * fraction,
         initialSpeed,
       );
-      coefficientTable.current.style.color = focusColor;
+      const fromColor = tableTransition?.fromColor || focusColorChannels;
+      tableColor = focusColorChannels.map(
+        (channel, i) => fromColor[i] + (channel - fromColor[i]) * tableProgress,
+      );
+      coefficientTable.current.style.color = `rgb(${tableColor.map(Math.round).join(', ')})`;
+      if (tableProgress === 1) tableTransition = null;
       context.save();
       context.globalAlpha = 0.9 * highlightOpacity;
       context.translate(x, y);

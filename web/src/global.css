@@ -155,9 +155,14 @@ footer a {
   font-size: var(--font-size-sm);
 }
 .candidate-links a {
+  min-block-size: 44px;
+  padding: var(--spacing-2) var(--spacing-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md, 0.5rem);
   color: var(--color-text-primary);
+  background: var(--color-background-surface);
+  text-decoration: none;
 }
-.candidate-links button,
 .coverage-notes button {
   padding: 0;
   border: 0;
@@ -679,7 +684,7 @@ footer a {
 
 .fit-scene {
   --fit-ink: var(--color-fit-linear);
-  --fit-paper: color-mix(in srgb, var(--fit-ink) 8%, var(--color-background-surface));
+  --fit-paper: var(--color-background-muted);
   display: grid;
   block-size: 100%;
   grid-template-rows: minmax(0, 22%) 2.5rem minmax(0, 1fr) minmax(0, 1fr) 4.5rem;
@@ -769,6 +774,7 @@ footer a {
 .fit-axis {
   display: flex;
   justify-content: space-between;
+  padding-inline: 43px 7px;
 }
 
 .fit-legend,
@@ -778,14 +784,6 @@ footer a {
 .fit-metrics dt {
   font-size: var(--font-size-xs);
   color: var(--color-text-secondary);
-}
-
-.fit-scene .fit-reading {
-  margin-block-start: var(--spacing-1);
-  font-size: var(--font-size-sm);
-  font-weight: 700;
-  overflow: auto;
-  animation: fit-reading-enter 370ms ease-out 230ms both;
 }
 
 .fit-metrics {
@@ -803,6 +801,9 @@ footer a {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+.fit-metrics .fit-error dd {
+  color: var(--color-text-accent);
+}
 
 @keyframes fit-title-enter {
   from {
@@ -811,15 +812,8 @@ footer a {
   }
 }
 
-@keyframes fit-reading-enter {
-  from {
-    opacity: 0;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .fit-scene-title h2,
-  .fit-scene .fit-reading {
+  .fit-scene-title h2 {
     animation: none;
   }
 }

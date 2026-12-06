@@ -76,7 +76,6 @@ function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgre
         <section key={scene.id} className="fit-scene-title" aria-live="polite" aria-atomic="true">
           <p>{scene.model}</p>
           <h2>{scene.title}</h2>
-          <p className="fit-reading">{scene.reading}</p>
         </section>
       </header>
       <ul className="fit-legend" aria-label="Plot legend">
@@ -112,22 +111,21 @@ function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgre
           reference={referencePath}
           fitted={model.path}
           bounds={pathBounds}
-          label={`Top-down view. Dashed is the rollout of recorded actions, solid is the rollout from the ${scene.model.toLowerCase()} fit. Mean position gap ${model.meanGap.toFixed(2)} metres.`}
+          label={`Top-down view with the left axis stretched fourfold. Dashed is the rollout of recorded actions, solid is the rollout from the ${scene.model.toLowerCase()} fit. Orange lines connect corresponding poses. Mean position error ${model.meanGap.toFixed(2)} metres.`}
           map
         />
-        <p>Forward → · Left ↑</p>
       </figure>
       <dl className="fit-metrics">
         <section>
           <dt>Coefficients</dt>
           <dd>{model.terms}</dd>
         </section>
-        <section>
-          <dt>Mean position gap</dt>
+        <section className="fit-error">
+          <dt>Mean position error</dt>
           <dd>{model.meanGap.toFixed(2)} m</dd>
         </section>
-        <section>
-          <dt>End position gap</dt>
+        <section className="fit-error">
+          <dt>End position error</dt>
           <dd>{model.endpointGap.toFixed(2)} m</dd>
         </section>
       </dl>

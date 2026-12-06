@@ -136,7 +136,7 @@ function Dictionary({ bank }) {
         <Selector
           label="Number of candidates"
           isLabelHidden
-          size="sm"
+          size="md"
           presentation="adaptive"
           value={String(count)}
           options={levels.map((n) => ({
@@ -155,7 +155,7 @@ function Dictionary({ bank }) {
       <section className="candidate-speed">
         <section className="playback-slider">
           <Slider
-            label="Starting speed"
+            label="Initial speed"
             min={0}
             max={20}
             step={2}
@@ -220,7 +220,7 @@ function Dictionary({ bank }) {
       <footer className="candidate-links">
         <Button
           label="Download JSON"
-          size="sm"
+          size="md"
           href={continuousUrl}
           download="continuous-speed-bank.json"
           icon={<DownloadIcon />}
@@ -241,7 +241,7 @@ function Dictionary({ bank }) {
       >
         <p>
           Each dot marks a five-second endpoint from a sample of the corpus. Coverage uses every
-          fitted window at its recorded starting speed.
+          fitted window at its recorded initial speed.
         </p>
         <p>
           To count as a close match, a candidate’s position error must be below{' '}

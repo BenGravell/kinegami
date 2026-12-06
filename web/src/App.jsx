@@ -66,7 +66,7 @@ const chapters = [
     label: 'Motion planning',
     title: 'The Roads Not Yet Taken',
     introduction:
-      'The dictionaries use 5-second windows from every eligible trajectory. Change the batch size to see how much of the corpus each dictionary can reproduce. Each batch size has its own k-means fit. Below the coverage map, change the starting speed to see how those candidates roll out.',
+      'The dictionaries use 5-second windows from every eligible trajectory. Change the batch size to see how much of the corpus each dictionary can reproduce. Each batch size has its own k-means fit. Below the coverage map, change the initial speed to see how those candidates roll out.',
   },
 ];
 
@@ -75,25 +75,22 @@ const cubicBeats = [
     id: 'simple',
     title: 'Too simple',
     model: 'Linear actions',
-    reading: 'A straight line keeps the trend and drops faster changes.',
     introduction:
-      'A fixed slope can miss a driver easing off the brake or straightening out after a turn.',
+      'A straight line keeps the trend but can miss a driver easing off the brake or straightening out after a turn.',
   },
   {
     id: 'complex',
     title: 'Too complex',
     model: 'Degree-twenty actions',
-    reading: 'The fit follows small fluctuations and still leaves gaps at some recorded samples.',
     introduction:
-      'A degree-twenty fit is sensitive to individual readings. More coefficients also raise the cost of sampling and simulating candidate maneuvers.',
+      'A degree-twenty fit follows small fluctuations yet still leaves gaps at some recorded samples. Its many coefficients also raise the cost of sampling and simulating candidate maneuvers.',
   },
   {
     id: 'just-right',
     title: 'Just right',
     model: 'Cubic actions',
-    reading: 'Eight coefficients give the fitted curves room to bend through a maneuver.',
     introduction:
-      'The cubic fit uses four coefficients each for acceleration and curvature. Both rollouts start from the same pose and speed to isolate the effect of the fit.',
+      'Eight coefficients give the fitted curves room to bend: four each for acceleration and curvature. Both rollouts start from the same pose and speed to isolate the effect of the fit.',
   },
 ];
 
