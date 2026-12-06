@@ -152,28 +152,6 @@ footer a {
   color: var(--color-text-primary);
   font-size: var(--font-size-sm);
 }
-.candidate-links h3 {
-  margin: 0;
-  font-size: inherit;
-}
-.bundle-files {
-  display: grid;
-  gap: var(--spacing-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.bundle-files li {
-  display: flex;
-  align-items: start;
-  gap: var(--spacing-1);
-}
-.bundle-files svg {
-  flex: none;
-}
-.bundle-files span {
-  overflow-wrap: anywhere;
-}
 .coverage-notes button {
   padding: 0;
   border: 0;

@@ -1,8 +1,6 @@
 import { loadStoryJson } from './preloadStory.js';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { FileJson, FileText } from 'lucide-react';
 import { Button } from '@astryxdesign/core/Button';
-import { Card } from '@astryxdesign/core/Card';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Slider } from '@astryxdesign/core/Slider';
 import continuousUrl from '../../data/models/continuous-speed-bank.json?url';
@@ -62,36 +60,15 @@ function ActionBundle() {
     }
   }
   return (
-    <Card
-      className="candidate-links"
-      role="region"
-      aria-labelledby="action-bundle-title"
-      padding={2}
-    >
-      <h3 id="action-bundle-title">Download Action Bundle</h3>
-      <ul className="bundle-files">
-        <li>
-          <FileJson aria-hidden="true" size={18} />
-          <span>
-            <strong>continuous-speed-bank.json</strong> — candidate action data
-          </span>
-        </li>
-        <li>
-          <FileText aria-hidden="true" size={18} />
-          <span>
-            <strong>README.md</strong> — format and usage guide
-          </span>
-        </li>
-      </ul>
+    <div className="candidate-links">
       <Button
         label={busy ? 'Generating ZIP…' : 'Download ZIP'}
         icon={<DownloadIcon />}
         onClick={downloadBundle}
         isLoading={busy}
       />
-      <p>Generated locally in your browser. No executable files.</p>
       {error && <p role="alert">{error}</p>}
-    </Card>
+    </div>
   );
 }
 

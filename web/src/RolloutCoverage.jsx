@@ -20,7 +20,7 @@ export default function RolloutCoverage({ size, score, notesId }) {
     <figure className="rollout-coverage" aria-labelledby={titleId}>
       <figcaption className="rollout-coverage-heading">
         <h2 id={titleId}>
-          Corpus coverage
+          Corpus coverage <strong role="status">{percent(score.coverage)}</strong>
           <Button
             label="Coverage method"
             tooltip="Coverage method"
@@ -42,10 +42,6 @@ export default function RolloutCoverage({ size, score, notesId }) {
             }
           />
         </h2>
-        <p role="status">
-          <strong>{percent(score.coverage)}</strong> matched · {score.covered.toLocaleString()} of{' '}
-          {score.count.toLocaleString()} windows
-        </p>
       </figcaption>
       <svg
         className="rollout-coverage-plot"

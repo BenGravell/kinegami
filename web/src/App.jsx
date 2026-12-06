@@ -54,7 +54,13 @@ const chapters = [
     id: 'dataset',
     label: 'Dataset and paths',
     title: 'A Forest of Journeys',
-    introduction: 'How do real vehicles move? Argoverse 2 Motion Forecasting data tells us.',
+    introduction: (
+      <>
+        How do real vehicles move?{' '}
+        <a href="https://www.argoverse.org/av2.html">Argoverse 2 Motion Forecasting</a> data tells
+        us.
+      </>
+    ),
   },
   {
     id: 'cubics',
@@ -104,9 +110,6 @@ function ChapterNotes({ id }) {
             they start at a shared origin and heading, mirror trajectories that turn right so they
             all turn left, then slice the paths into a few groups of similar shapes. The bold paths
             are representatives from each group. The gray hull encloses all recorded paths.
-          </p>
-          <p>
-            <a href="https://www.argoverse.org/av2.html">About Argoverse 2 Motion Forecasting</a>
           </p>
         </div>
       );
