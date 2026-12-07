@@ -654,23 +654,6 @@ footer a {
   }
 }
 
-.story-note {
-  border-top: var(--border-width) solid var(--color-border);
-  padding-top: var(--spacing-3);
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-sm);
-}
-
-.story-note summary {
-  cursor: pointer;
-  color: var(--color-text-primary);
-  font-weight: 700;
-}
-
-.story-note p {
-  padding-top: var(--spacing-2);
-}
-
 .story-evidence {
   min-width: 0;
   min-block-size: 0;
@@ -693,8 +676,8 @@ footer a {
 .fit-scene {
   --fit-ink: var(--color-text-primary);
   display: grid;
-  block-size: 100%;
-  grid-template-rows: auto 2.5rem minmax(0, 1fr) auto 4.5rem minmax(7rem, 0.8fr);
+  min-block-size: 100%;
+  grid-template-rows: auto auto auto auto minmax(7rem, 1fr);
   gap: var(--spacing-2);
   padding: var(--spacing-3);
   font-family: var(--font-family-body);
@@ -744,23 +727,18 @@ footer a {
   border-block-start: 0.13rem dashed var(--color-text-primary);
 }
 
-.fit-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--spacing-2);
-}
-
-.fit-actions figure,
+.fit-charts figure,
 .fit-position {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-inline-size: 0;
+  grid-template-rows: auto auto auto;
 }
 
 .fit-position {
   grid-template-rows: auto auto;
 }
 
-.fit-position .fit-plot {
+.fit-charts .fit-plot {
   block-size: auto;
   aspect-ratio: 5 / 2;
 }
@@ -1357,7 +1335,7 @@ footer a {
   }
 
   .story-cubics .fit-scene {
-    grid-template-rows: auto 1.5rem minmax(0, 1fr) auto 3.75rem minmax(6rem, 0.8fr);
+    grid-template-rows: auto auto auto auto minmax(6rem, 1fr);
     gap: var(--spacing-1);
     padding: var(--spacing-2);
   }
@@ -1371,11 +1349,6 @@ footer a {
 
   .story-cubics .fit-scene-heading {
     padding: var(--spacing-2);
-  }
-
-  .story-cubics .fit-position {
-    margin-inline: calc(-1 * max(var(--spacing-3), env(safe-area-inset-left)))
-      calc(-1 * max(var(--spacing-3), env(safe-area-inset-right)));
   }
 
   .story-intro h1 {

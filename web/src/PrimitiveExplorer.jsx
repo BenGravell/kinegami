@@ -9,6 +9,7 @@ import reportUrl from '../../data/models/action-primitives.json?url';
 import histogram from '../../data/models/action-error-histogram.json';
 import { compareActionModels } from './actionComparison.js';
 import FitPlot from './FitPlot.jsx';
+import { Grid, GridSpan } from '@astryxdesign/core/Grid';
 
 function useFitTransition(beat, models) {
   const target = useMemo(
@@ -177,35 +178,39 @@ function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgre
           Fitted actions
         </li>
       </ul>
-      <section className="fit-actions" aria-label={`Actions over ${seconds} seconds`}>
-        {actionPlots.map(({ title, reference, curves, bounds }) => (
-          <figure key={title}>
-            <figcaption>{title}</figcaption>
-            <FitPlot
-              reference={reference}
-              fitted={curves[beat]}
-              progress={transition.progress}
-              bounds={bounds}
-              label={`${title} over ${seconds} seconds. Dashed is recorded, solid is the ${scene.model.toLowerCase()} fit.`}
-            />
-            <p className="fit-axis">
-              <bdi>0 s</bdi>
-              <bdi>{seconds} s</bdi>
-            </p>
-          </figure>
-        ))}
+      <section className="fit-charts" aria-label="Action and path charts">
+        <Grid columns={2} gap={2}>
+          {actionPlots.map(({ title, reference, curves, bounds }) => (
+            <figure key={title}>
+              <figcaption>{title}</figcaption>
+              <FitPlot
+                reference={reference}
+                fitted={curves[beat]}
+                progress={transition.progress}
+                bounds={bounds}
+                label={`${title} over ${seconds} seconds. Dashed is recorded, solid is the ${scene.model.toLowerCase()} fit.`}
+              />
+              <p className="fit-axis">
+                <bdi>0 s</bdi>
+                <bdi>{seconds} s</bdi>
+              </p>
+            </figure>
+          ))}
+          <GridSpan columns="full">
+            <figure className="fit-position">
+              <figcaption>Path</figcaption>
+              <FitPlot
+                reference={referencePath}
+                fitted={model.path}
+                progress={transition.progress}
+                bounds={pathBounds}
+                label={`Top-down view with the left axis stretched eightfold. Dashed is the rollout of recorded actions, solid is the rollout from the ${scene.model.toLowerCase()} fit. Orange lines connect corresponding poses. Time-averaged position error ${model.meanGap.toFixed(2)} metres.`}
+                map
+              />
+            </figure>
+          </GridSpan>
+        </Grid>
       </section>
-      <figure className="fit-position">
-        <figcaption>Path</figcaption>
-        <FitPlot
-          reference={referencePath}
-          fitted={model.path}
-          progress={transition.progress}
-          bounds={pathBounds}
-          label={`Top-down view with the left axis stretched eightfold. Dashed is the rollout of recorded actions, solid is the rollout from the ${scene.model.toLowerCase()} fit. Orange lines connect corresponding poses. Time-averaged position error ${model.meanGap.toFixed(2)} metres.`}
-          map
-        />
-      </figure>
       <dl className="fit-metrics">
         <section>
           <dt>Coefficients</dt>

@@ -59,6 +59,11 @@ const chapters = [
         How do real vehicles move?{' '}
         <a href="https://www.argoverse.org/av2.html">Argoverse 2 Motion Forecasting</a> data tells
         us.
+        <br />
+        Here we chunk 80,000+ recorded trajectories into 5-second windows, transform them so they
+        start at a shared origin and heading, mirror trajectories that turn right so they all turn
+        left, then slice the paths into a few groups of similar shapes. The bold paths are
+        representatives from each group. The gray hull encloses all recorded paths.
       </>
     ),
   },
@@ -99,24 +104,6 @@ const cubicBeats = [
       'Eight coefficients give the fitted curves room to bend: four each for acceleration and curvature. Both rollouts start from the same pose and speed to isolate the effect of the fit.',
   },
 ];
-
-function ChapterNotes({ id }) {
-  switch (id) {
-    case 'dataset':
-      return (
-        <div className="story-note">
-          <p>
-            Here we chunk 80,000+ recorded trajectories into 5-second windows, transform them so
-            they start at a shared origin and heading, mirror trajectories that turn right so they
-            all turn left, then slice the paths into a few groups of similar shapes. The bold paths
-            are representatives from each group. The gray hull encloses all recorded paths.
-          </p>
-        </div>
-      );
-    default:
-      return null;
-  }
-}
 
 function readRoute() {
   const [route, beat] = window.location.hash.slice(1).split('/');
@@ -395,7 +382,6 @@ export default function App() {
             </h1>
             <section className="story-prose" aria-label="Chapter prose" ref={prose}>
               <p className="story-lead">{cubicScene?.introduction ?? chapter.introduction}</p>
-              {!nextBeat && <ChapterNotes id={page} />}
             </section>
           </header>
           <section className="story-evidence" aria-label={`${chapter.label} interactive figure`}>

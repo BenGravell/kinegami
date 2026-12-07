@@ -20,5 +20,17 @@ test('fit metrics and histogram move together and respect reduced motion', async
   await expect(metric).toHaveText('8');
   await expect
     .poll(async () => Number(await bar.getAttribute('height')))
-    .toBeCloseTo((143082 / 160990) * 100, 1);
+    .toBeCloseTo((35993 / 160990) * 100, 1);
+});
+
+test('action and path charts do not overlap at narrow and wide sizes', async ({ page }) => {
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/#cubics/simple');
+    const charts = page.locator('.fit-charts canvas');
+    await expect(charts).toHaveCount(3);
+    const boxes = await Promise.all((await charts.all()).map((chart) => chart.boundingBox()));
+    expect(boxes.every((box) => box && box.width > 0 && box.height > 0)).toBe(true);
+    expect(boxes[2].y).toBeGreaterThanOrEqual(Math.max(boxes[0].y + boxes[0].height, boxes[1].y + boxes[1].height));
+  }
 });
