@@ -4,23 +4,61 @@ import {
   requestFrame as storyRequestFrame,
   cancelFrame as storyCancelFrame,
 } from './storyClock.js';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import reportUrl from '../../data/models/action-primitives.json?url';
 import histogram from '../../data/models/action-error-histogram.json';
 import { compareActionModels } from './actionComparison.js';
 import FitPlot from './FitPlot.jsx';
 
-function ErrorHistogram({ beat }) {
-  const counts = histogram.counts[beat];
+function useFitTransition(beat, models) {
+  const target = useMemo(
+    () => ({
+      terms: models[beat].terms,
+      error: models[beat].meanGap,
+      counts: histogram.counts[beat],
+    }),
+    [beat, models],
+  );
+  const [transition, setTransition] = useState(() => ({ ...target, beat, progress: 1 }));
+  const visible = useRef(transition);
+
+  useLayoutEffect(() => {
+    const from = visible.current;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let frame;
+    const start = storyNow();
+    function update(time) {
+      const linear = reduced.matches ? 1 : Math.min(1, Math.max(0, (time - start) / 840));
+      const progress = 1 - (1 - linear) ** 3;
+      const mix = (a, b) => a + (b - a) * progress;
+      const next = {
+        beat,
+        progress,
+        terms: mix(from.terms, target.terms),
+        error: mix(from.error, target.error),
+        counts: target.counts.map((count, i) => mix(from.counts[i], count)),
+      };
+      visible.current = next;
+      setTransition(next);
+      if (linear < 1) frame = storyRequestFrame(update);
+    }
+    update(start);
+    return () => storyCancelFrame(frame);
+  }, [beat, target]);
+
+  return { ...transition, progress: transition.beat === beat ? transition.progress : 0 };
+}
+
+function ErrorHistogram({ beat, counts }) {
   const max = Math.max(...histogram.counts.flat());
   return (
     <figure className="fit-histogram">
       <figcaption>Position error across {histogram.windows.toLocaleString()} windows</figcaption>
       <svg
-        viewBox="0 0 420 100"
+        viewBox={`0 0 ${counts.length * 20} 100`}
         preserveAspectRatio="none"
         role="img"
-        aria-label={`Distribution of time-averaged position error. ${counts.map((count, i) => `${histogram.edges_m[i]}${i === counts.length - 1 ? ' metres or more' : ` to ${histogram.edges_m[i + 1]} metres`}: ${count} windows`).join('; ')}.`}
+        aria-label={`Distribution of time-averaged position error. ${histogram.counts[beat].map((count, i) => `${histogram.edges_m[i]}${i === counts.length - 1 ? ' metres or more' : ` to ${histogram.edges_m[i + 1]} metres`}: ${count} windows`).join('; ')}.`}
       >
         {counts.map((count, i) => (
           <rect
@@ -33,12 +71,12 @@ function ErrorHistogram({ beat }) {
         ))}
       </svg>
       <p className="fit-histogram-axis">
-        <bdi>0 m</bdi>
-        <bdi>0.5 m</bdi>
-        <bdi>1 m+</bdi>
-      </p>
-      <p className="fit-histogram-note">
-        0.05 m bins; last bar is 1 m and above. Shared scale: 0–100% of windows.
+        {histogram.edges_m.map((edge, i) => (
+          <bdi key={edge}>
+            {edge}
+            {i === histogram.edges_m.length - 1 ? '+' : ''}
+          </bdi>
+        ))}
       </p>
     </figure>
   );
@@ -109,12 +147,22 @@ function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgre
     return { models, actionPlots, pathBounds, referencePath };
   }, [bank, drive, report.sample_rate]);
   const model = models[beat];
+  const transition = useFitTransition(beat, models);
   const seconds = (report.frames - 1) / report.sample_rate;
 
   return (
     <section className="fit-scene" data-scene={scene.id} aria-label="Compare three action models">
       <header className="fit-scene-heading">
-        <section key={scene.id} className="fit-scene-title" aria-live="polite" aria-atomic="true">
+        <section
+          key={scene.id}
+          className="fit-scene-title"
+          aria-live="polite"
+          aria-atomic="true"
+          style={{
+            opacity: transition.progress,
+            translate: `0 ${(1 - transition.progress) * 0.7}rem`,
+          }}
+        >
           <p>{scene.model}</p>
           <h2>{scene.title}</h2>
         </section>
@@ -136,6 +184,7 @@ function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgre
             <FitPlot
               reference={reference}
               fitted={curves[beat]}
+              progress={transition.progress}
               bounds={bounds}
               label={`${title} over ${seconds} seconds. Dashed is recorded, solid is the ${scene.model.toLowerCase()} fit.`}
             />
@@ -151,6 +200,7 @@ function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgre
         <FitPlot
           reference={referencePath}
           fitted={model.path}
+          progress={transition.progress}
           bounds={pathBounds}
           label={`Top-down view with the left axis stretched eightfold. Dashed is the rollout of recorded actions, solid is the rollout from the ${scene.model.toLowerCase()} fit. Orange lines connect corresponding poses. Time-averaged position error ${model.meanGap.toFixed(2)} metres.`}
           map
@@ -159,14 +209,14 @@ function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgre
       <dl className="fit-metrics">
         <section>
           <dt>Coefficients</dt>
-          <dd>{model.terms}</dd>
+          <dd aria-label={String(model.terms)}>{Math.round(transition.terms)}</dd>
         </section>
         <section className="fit-error">
           <dt>Time-averaged position error</dt>
-          <dd>{model.meanGap.toFixed(2)} m</dd>
+          <dd aria-label={`${model.meanGap.toFixed(2)} metres`}>{transition.error.toFixed(2)} m</dd>
         </section>
       </dl>
-      <ErrorHistogram beat={beat} />
+      <ErrorHistogram beat={beat} counts={transition.counts} />
     </section>
   );
 }

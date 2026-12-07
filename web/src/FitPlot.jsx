@@ -1,16 +1,16 @@
 import { useLayoutEffect, useRef } from 'react';
 
-function mixPoints(from, to, elapsed) {
-  return to.map(([x, y], i) => {
-    const progress = Math.min(1, Math.max(0, (elapsed - (220 * i) / to.length) / 620));
-    const eased = 1 - (1 - progress) ** 3;
-    return [from[i][0] + (x - from[i][0]) * eased, from[i][1] + (y - from[i][1]) * eased];
-  });
+function mixPoints(from, to, progress) {
+  return to.map(([x, y], i) => [
+    from[i][0] + (x - from[i][0]) * progress,
+    from[i][1] + (y - from[i][1]) * progress,
+  ]);
 }
 
-export default function FitPlot({ reference, fitted, bounds, map = false, label }) {
+export default function FitPlot({ reference, fitted, bounds, map = false, label, progress = 1 }) {
   const canvas = useRef(null);
   const visible = useRef(null);
+  const drawProgress = useRef(null);
 
   useLayoutEffect(() => {
     const element = canvas.current;
@@ -24,10 +24,8 @@ export default function FitPlot({ reference, fitted, bounds, map = false, label 
       previous?.bounds === bounds && previous.points.length === fitted.length
         ? previous.points
         : null;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let frame;
     let width, height, sx, sy, x0, y0;
-    let drawn = reduced ? fitted : (from ?? fitted.slice(0, 1));
+    let drawn = from ?? fitted;
 
     function paint(points) {
       if (!width || !height) return;
@@ -188,23 +186,16 @@ export default function FitPlot({ reference, fitted, bounds, map = false, label 
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
-    if (reduced || from === fitted) update(fitted);
-    else {
-      const start = performance.now();
-      function tick(now) {
-        const elapsed = Math.max(0, now - start);
-        if (elapsed >= 840) update(fitted);
-        else if (from) update(mixPoints(from, fitted, elapsed));
-        else update(fitted.slice(0, 1 + Math.floor((elapsed / 840) * fitted.length)));
-        if (elapsed < 840) frame = requestAnimationFrame(tick);
-      }
-      frame = requestAnimationFrame(tick);
-    }
+    drawProgress.current = (value) => update(from ? mixPoints(from, fitted, value) : fitted);
     return () => {
-      cancelAnimationFrame(frame);
+      drawProgress.current = null;
       observer.disconnect();
     };
   }, [bounds, fitted, map, reference]);
+
+  useLayoutEffect(() => {
+    drawProgress.current?.(progress);
+  }, [fitted, progress]);
 
   return <canvas className="fit-plot" ref={canvas} role="img" aria-label={label} />;
 }

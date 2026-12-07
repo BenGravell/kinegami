@@ -26,7 +26,7 @@ def main():
     # QR gives the same least-squares polynomial subspaces as the interactive fits.
     x = np.linspace(-1, 1, frames)
     basis, _ = np.linalg.qr(np.polynomial.legendre.legvander(x, 20))
-    edges = np.linspace(0, 1, 21)
+    edges = np.array([0, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1])
     counts = np.zeros((3, len(edges)), dtype=np.int64)
     for first in range(0, len(windows), 2048):
         batch = windows[first : first + 2048]
