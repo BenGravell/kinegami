@@ -177,7 +177,7 @@ function Dictionary({ bank }) {
       <section className="candidate-count">
         <section className="playback-slider">
           <Slider
-            label="Number of candidates"
+            label="Dictionary size"
             min={0}
             max={levels.length - 1}
             step={1}
@@ -185,7 +185,7 @@ function Dictionary({ bank }) {
             value={levels.indexOf(count)}
             onChange={(index) => setCount(levels[index])}
             valueDisplay="none"
-            formatValue={(index) => `${levels[index]} candidates`}
+            formatValue={(index) => `${levels[index]}`}
           />
         </section>
         <output className="playback-time candidate-count-value">{count}</output>

@@ -11,6 +11,7 @@ import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } f
 import CoverTrajectories from './CoverTrajectories.jsx';
 import useStoryCorpus from './useStoryCorpus.js';
 import { preloadStory } from './preloadStory.js';
+import { cubicBeats, cubicSlots } from './cubicBeats.js';
 
 const CorpusExplorer = lazy(() => import('./CorpusExplorer.jsx'));
 const PrimitiveExplorer = lazy(() => import('./PrimitiveExplorer.jsx'));
@@ -83,33 +84,9 @@ const chapters = [
         <br />
         <br />
         For that, we use k-means to learn representatives that provide high coverage of the dataset.
-        Each batch size gets its own independently learned dictionary.
+        Each dictionary size gets its own independent fit.
       </>
     ),
-  },
-];
-
-const cubicBeats = [
-  {
-    id: 'simple',
-    title: 'Too simple',
-    model: 'Linear actions',
-    introduction:
-      'A straight line keeps the trend but can miss a driver easing off the brake or straightening out after a turn.',
-  },
-  {
-    id: 'complex',
-    title: 'Too complex',
-    model: 'Degree-twenty actions',
-    introduction:
-      'A degree-twenty fit follows small fluctuations yet still leaves gaps at some recorded samples. Its many coefficients also raise the cost of sampling and simulating candidate maneuvers.',
-  },
-  {
-    id: 'just-right',
-    title: 'Just right',
-    model: 'Cubic actions',
-    introduction:
-      'Eight coefficients give the fitted curves room to bend: four each for acceleration and curvature. Both rollouts start from the same pose and speed to isolate the effect of the fit.',
   },
 ];
 
@@ -389,7 +366,15 @@ export default function App() {
               {chapter.title}
             </h1>
             <section className="story-prose" aria-label="Chapter prose" ref={prose}>
-              <p className="story-lead">{cubicScene?.introduction ?? chapter.introduction}</p>
+              {cubicScene ? (
+                cubicSlots(cubicScene.id).map((scene) => (
+                  <p className="story-lead" key={scene.id} aria-hidden={!scene.active}>
+                    {scene.introduction}
+                  </p>
+                ))
+              ) : (
+                <p className="story-lead">{chapter.introduction}</p>
+              )}
             </section>
           </header>
           <section className="story-evidence" aria-label={`${chapter.label} interactive figure`}>

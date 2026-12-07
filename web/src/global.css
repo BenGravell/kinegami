@@ -500,6 +500,16 @@ footer a {
   min-block-size: 0;
 }
 
+.story-cubics .story-prose > *,
+.fit-scene-heading > * {
+  grid-area: 1 / 1;
+}
+
+.story-cubics .story-prose > [aria-hidden='true'],
+.fit-scene-heading > [aria-hidden='true'] {
+  visibility: hidden;
+}
+
 .story-intro h1 {
   font-family: var(--font-family-heading);
   font-size: clamp(1.5rem, min(5vw, 9dvh), 4.65rem);
@@ -689,6 +699,7 @@ footer a {
 }
 
 .fit-scene-heading {
+  display: grid;
   padding: var(--spacing-3);
   color: var(--fit-ink);
   background: transparent;

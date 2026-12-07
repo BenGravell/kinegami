@@ -31,6 +31,49 @@ test('action and path charts do not overlap at narrow and wide sizes', async ({ 
     await expect(charts).toHaveCount(3);
     const boxes = await Promise.all((await charts.all()).map((chart) => chart.boundingBox()));
     expect(boxes.every((box) => box && box.width > 0 && box.height > 0)).toBe(true);
-    expect(boxes[2].y).toBeGreaterThanOrEqual(Math.max(boxes[0].y + boxes[0].height, boxes[1].y + boxes[1].height));
+    expect(boxes[2].y).toBeGreaterThanOrEqual(
+      Math.max(boxes[0].y + boxes[0].height, boxes[1].y + boxes[1].height),
+    );
+  }
+});
+
+test('cubic page containers stay in place across scenes', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const viewport of [
+    { width: 390, height: 800 },
+    { width: 1280, height: 800 },
+    { width: 800, height: 400 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/#cubics/simple');
+    await expect(page.locator('.fit-scene')).toBeVisible();
+    const selectors = [
+      '.story-intro',
+      '.story-prose',
+      '.story-evidence',
+      '.fit-scene',
+      '.fit-scene-heading',
+      '.fit-charts',
+      '.fit-metrics',
+      '.fit-histogram',
+    ];
+    const boxes = async () =>
+      Promise.all(selectors.map((selector) => page.locator(selector).boundingBox()));
+    const initial = await boxes();
+    for (const scene of ['complex', 'just-right', 'simple']) {
+      await page.evaluate((id) => {
+        location.hash = `#cubics/${id}`;
+      }, scene);
+      await expect(page.locator('.fit-scene')).toHaveAttribute('data-scene', scene);
+      const current = await boxes();
+      for (let i = 0; i < selectors.length; i++) {
+        for (const key of ['x', 'y', 'width', 'height']) {
+          expect(current[i][key], `${viewport.width} ${scene} ${selectors[i]} ${key}`).toBeCloseTo(
+            initial[i][key],
+            1,
+          );
+        }
+      }
+    }
   }
 });
