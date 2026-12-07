@@ -493,7 +493,7 @@ footer a {
 
 .story-cubics .story-intro {
   align-self: stretch;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
 }
 
 .story-cubics .story-prose {
@@ -688,7 +688,7 @@ footer a {
   display: grid;
   block-size: 100%;
   min-block-size: 0;
-  grid-template-rows: auto auto minmax(0, 1fr) auto minmax(0, 0.3fr);
+  grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 0.3fr);
   gap: var(--spacing-2);
   padding: var(--spacing-1) var(--spacing-3);
   font-family: var(--font-family-body);
@@ -700,8 +700,7 @@ footer a {
 
 .fit-scene-heading {
   display: grid;
-  padding: var(--spacing-3);
-  color: var(--fit-ink);
+  color: var(--color-text-primary);
   background: transparent;
   border-block-end: 0.14rem solid var(--fit-ink);
 }
@@ -712,6 +711,7 @@ footer a {
 }
 
 .fit-scene-title h2 {
+  margin: 0;
   font: 700 clamp(1.25rem, min(3.8vw, 6dvh), 3.6rem)/0.99 var(--font-family-heading);
   letter-spacing: -0.06em;
 }
@@ -759,11 +759,15 @@ footer a {
 
 .fit-charts > * {
   block-size: 100%;
+  inline-size: 100%;
+  min-inline-size: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-rows: minmax(0, 1fr) minmax(0, 0.8fr);
 }
 
 .fit-charts figure {
   block-size: 100%;
+  inline-size: 100%;
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
@@ -937,6 +941,11 @@ footer a {
   font-size: clamp(2.6rem, 6vw, 6.4rem);
   letter-spacing: -0.07em;
   line-height: 0.95;
+}
+
+.data-figure-caption > section {
+  display: grid;
+  grid-area: 1 / 1;
 }
 
 .data-figure-note {
@@ -1366,7 +1375,7 @@ footer a {
   }
 
   .story-cubics .fit-scene {
-    grid-template-rows: auto auto minmax(0, 1fr) auto minmax(0, 0.3fr);
+    grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 0.3fr);
     gap: var(--spacing-1);
     padding: var(--spacing-2);
   }
@@ -1376,10 +1385,6 @@ footer a {
   .story-cubics .fit-scene {
     padding-inline: max(var(--spacing-3), env(safe-area-inset-left))
       max(var(--spacing-3), env(safe-area-inset-right));
-  }
-
-  .story-cubics .fit-scene-heading {
-    padding: var(--spacing-2);
   }
 
   .story-intro h1 {
@@ -1434,10 +1439,6 @@ footer a {
 
   .story-spread .story-intro {
     max-block-size: 100%;
-  }
-
-  .fit-scene-heading {
-    padding: var(--spacing-1) var(--spacing-2);
   }
 }
 

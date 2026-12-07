@@ -16,11 +16,13 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
     raster = useRef(null),
     vectors = useRef(null),
     gash = useRef(null),
-    knife = useRef(null);
+    knife = useRef(null),
+    captions = useRef([]);
   const visibleCount = clusters.reduce((total, group) => total + group.members.length, 0);
   const matchesRaster =
     catalog.positionScale === 0.05 && JSON.stringify(catalog.bounds) === '[[-140,-83],[2379,719]]';
   const [rasterAvailable, setRasterAvailable] = useState(matchesRaster);
+  const [captionPhase, setCaptionPhase] = useState(0);
   useLayoutEffect(() => {
     let request,
       stopProgress,
@@ -102,6 +104,8 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
       function startAnimation() {
         const start = storyNow(),
           duration = 5000;
+        let currentCaption = 0;
+        setCaptionPhase(0);
         const right = x0 + frame.max[0] * scale;
         const left = x0 + frame.min[0] * scale;
         const cutStart = y0 - (frame.max[1] - frame.min[1]) * scale * 0.44;
@@ -139,6 +143,14 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
           );
           const fade = ease(2300, 3200, time),
             amount = ease(3200, 4300, time);
+          captions.current[0].style.opacity = String(1 - fade);
+          captions.current[1].style.opacity = String(fade * (1 - amount));
+          captions.current[2].style.opacity = String(amount);
+          const nextCaption = amount >= 0.5 ? 2 : fade >= 0.5 ? 1 : 0;
+          if (nextCaption !== currentCaption) {
+            currentCaption = nextCaption;
+            setCaptionPhase(nextCaption);
+          }
           raster.current.style.opacity = String(1 - fade);
           svg.style.opacity = String(fade);
           if (amount > 0) updateVectors(amount);
@@ -223,8 +235,23 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
         <i className="data-knife-handle" />
       </bdi>
       <figcaption className="data-figure-caption">
-        <strong>{(rasterAvailable ? 160990 : visibleCount).toLocaleString()}</strong>Five-second
-        windows
+        {[
+          [(rasterAvailable ? 160990 : visibleCount).toLocaleString(), 'Five-second windows'],
+          [clusters.length.toLocaleString(), 'Groups'],
+          [clusters.length.toLocaleString(), 'Representatives'],
+        ].map(([count, label], index) => (
+          <section
+            key={label}
+            ref={(element) => {
+              captions.current[index] = element;
+            }}
+            aria-hidden={captionPhase !== index}
+            style={{ opacity: index === 0 ? 1 : 0 }}
+          >
+            <strong>{count}</strong>
+            {label}
+          </section>
+        ))}
       </figcaption>
     </figure>
   );

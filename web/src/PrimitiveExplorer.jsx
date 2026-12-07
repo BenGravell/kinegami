@@ -10,7 +10,6 @@ import histogram from '../../data/models/action-error-histogram.json';
 import { compareActionModels } from './actionComparison.js';
 import FitPlot from './FitPlot.jsx';
 import { Grid, GridSpan } from '@astryxdesign/core/Grid';
-import { cubicSlots } from './cubicBeats.js';
 
 function useFitTransition(beat, models) {
   const target = useMemo(
@@ -55,7 +54,9 @@ function ErrorHistogram({ beat, counts }) {
   const max = Math.max(...histogram.counts.flat());
   return (
     <figure className="fit-histogram">
-      <figcaption>Position error across {histogram.windows.toLocaleString()} windows</figcaption>
+      <figcaption>
+        Time-averaged position error across {histogram.windows.toLocaleString()} trajectories
+      </figcaption>
       <svg
         viewBox={`0 0 ${counts.length * 20} 100`}
         preserveAspectRatio="none"
@@ -154,26 +155,6 @@ function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgre
 
   return (
     <section className="fit-scene" data-scene={scene.id} aria-label="Compare three action models">
-      <header className="fit-scene-heading">
-        {cubicSlots(scene.id).map((slot) => (
-          <section
-            key={slot.id}
-            className="fit-scene-title"
-            aria-hidden={!slot.active}
-            style={
-              slot.active
-                ? {
-                    opacity: transition.progress,
-                    translate: `0 ${(1 - transition.progress) * 0.7}rem`,
-                  }
-                : undefined
-            }
-          >
-            <p>{slot.model}</p>
-            <h2>{slot.title}</h2>
-          </section>
-        ))}
-      </header>
       <ul className="fit-legend" aria-label="Plot legend">
         <li>
           <i className="fit-key fit-key-reference" />

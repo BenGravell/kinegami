@@ -365,6 +365,16 @@ export default function App() {
             <h1 id="chapter-title" tabIndex={-1} ref={heading}>
               {chapter.title}
             </h1>
+            {cubicScene && (
+              <section className="fit-scene-heading" aria-label="Action model">
+                {cubicSlots(cubicScene.id).map((scene) => (
+                  <section key={scene.id} className="fit-scene-title" aria-hidden={!scene.active}>
+                    <p>{scene.model}</p>
+                    <h2>{scene.title}</h2>
+                  </section>
+                ))}
+              </section>
+            )}
             <section className="story-prose" aria-label="Chapter prose" ref={prose}>
               {cubicScene ? (
                 cubicSlots(cubicScene.id).map((scene) => (
