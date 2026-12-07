@@ -53,7 +53,7 @@ const chapters = [
   {
     id: 'dataset',
     label: 'Dataset and paths',
-    title: 'A Forest of Journeys',
+    title: 'It All Begins with Data',
     introduction: (
       <>
         How do real vehicles move?{' '}
@@ -70,14 +70,22 @@ const chapters = [
   {
     id: 'cubics',
     label: 'Cubic actions',
-    title: 'Eight Little Numbers',
+    title: 'Finding the Goldilocks Zone',
   },
   {
     id: 'planning',
     label: 'Motion planning',
-    title: 'The Roads Not Yet Taken',
-    introduction:
-      'The dictionaries use 5-second windows from every eligible trajectory. Change the batch size to see how much of the corpus each dictionary can reproduce. Each batch size has its own k-means fit. Below the coverage map, change the initial speed to see how those candidates roll out.',
+    title: 'Writing a Dictionary of Action Candidates',
+    introduction: (
+      <>
+        In downstream applications, like sampling-based motion planning, we need a compact, finite
+        description of the possible trajectories the vehicle should take.
+        <br />
+        <br />
+        For that, we use k-means to learn representatives that provide high coverage of the dataset.
+        Each batch size gets its own independently learned dictionary.
+      </>
+    ),
   },
 ];
 
