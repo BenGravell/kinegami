@@ -1,5 +1,6 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
+import { Popover } from '@astryxdesign/core/Popover';
 
 const images = import.meta.glob('./assets/coverage/*.png', {
   eager: true,
@@ -12,8 +13,9 @@ const lateralTicks = [-10, 0, 10, 20, 30];
 const plotX = (metres) => 38 + metres * 4.5;
 const plotY = (metres) => 169 - metres * 4.5;
 const percent = (fraction) => (fraction * 100).toFixed(1) + '%';
-export default function RolloutCoverage({ size, score, notesId }) {
+export default function RolloutCoverage({ size, score, errorThreshold }) {
   const titleId = useId();
+  const [notesOpen, setNotesOpen] = useState(false);
   const image = images[`./assets/coverage/${size}.png`];
 
   return (
@@ -21,26 +23,46 @@ export default function RolloutCoverage({ size, score, notesId }) {
       <figcaption className="rollout-coverage-heading">
         <h2 id={titleId}>
           Corpus coverage <strong role="status">{percent(score.coverage)}</strong>
-          <Button
-            label="Coverage method"
-            tooltip="Coverage method"
-            variant="ghost"
-            size="sm"
-            isIconOnly
-            popoverTarget={notesId}
-            icon={
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
-                <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.5" />
-                <path
-                  d="M9.8 9.2a2.3 2.3 0 1 1 3.5 2c-.9.5-1.3 1-1.3 2"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                />
-                <circle cx="12" cy="16.5" r=".9" fill="currentColor" />
-              </svg>
+          <Popover
+            label="How coverage is measured"
+            isOpen={notesOpen}
+            onOpenChange={setNotesOpen}
+            width="32rem"
+            content={
+              <section className="coverage-notes">
+                <p>
+                  Each dot marks a five-second endpoint from the full corpus. Coverage uses every
+                  fitted window at its recorded initial speed.
+                </p>
+                <p>
+                  To count as a close match, a candidate’s position error must be below{' '}
+                  {errorThreshold} m at every sample in the window. The reference comes from
+                  simulating the actions inferred from the drive.
+                </p>
+                <Button label="Close" variant="secondary" onClick={() => setNotesOpen(false)} />
+              </section>
             }
-          />
+          >
+            <Button
+              label="Coverage method"
+              tooltip="Coverage method"
+              variant="ghost"
+              size="sm"
+              isIconOnly
+              icon={
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.5" />
+                  <path
+                    d="M9.8 9.2a2.3 2.3 0 1 1 3.5 2c-.9.5-1.3 1-1.3 2"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                  />
+                  <circle cx="12" cy="16.5" r=".9" fill="currentColor" />
+                </svg>
+              }
+            />
+          </Popover>
         </h2>
       </figcaption>
       <svg

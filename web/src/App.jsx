@@ -5,9 +5,22 @@ import {
   setPaused as setStoryPaused,
 } from './storyClock.js';
 import { Button } from '@astryxdesign/core/Button';
+import { ButtonGroup } from '@astryxdesign/core/ButtonGroup';
 import { Icon } from '@astryxdesign/core/Icon';
+import { ProgressBar } from '@astryxdesign/core/ProgressBar';
+import { TopNav, TopNavHeading, TopNavItem } from '@astryxdesign/core/TopNav';
 import { ArrowLeft, ArrowRight, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
-import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Component,
+  forwardRef,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react';
 import CoverTrajectories from './CoverTrajectories.jsx';
 import useStoryCorpus from './useStoryCorpus.js';
 import { preloadStory } from './preloadStory.js';
@@ -23,6 +36,29 @@ const datasetPhases = {
   'Moving into 3D': [0.6, 0.7],
   'Playing paths': [0.7, 1],
 };
+
+const PhaseProgress = forwardRef(function PhaseProgress({ page }, ref) {
+  const [value, setValue] = useState(null);
+  useImperativeHandle(ref, () => ({ setValue }), []);
+  const checkpoints =
+    page === 'dataset'
+      ? Object.values(datasetPhases)
+          .slice(1)
+          .map(([start]) => start)
+      : page === 'cubics'
+        ? cubicBeats.slice(1).map((_, index) => (index + 1) / cubicBeats.length)
+        : [];
+  return (
+    <section className="story-phase-meter" hidden={value === null}>
+      <ProgressBar label="Chapter playback progress" isLabelHidden value={value ?? 0} max={1} />
+      <section className="story-phase-checkpoints" aria-hidden="true">
+        {checkpoints.map((position) => (
+          <i key={position} style={{ insetInlineStart: `${position * 100}%` }} />
+        ))}
+      </section>
+    </section>
+  );
+});
 
 class FigureBoundary extends Component {
   state = { failed: false };
@@ -153,14 +189,12 @@ export default function App() {
       if (!range) return () => {};
       stopActiveProgress.current?.();
       const meter = phaseProgress.current;
-      meter.setAttribute('aria-label', 'Chapter playback progress');
-      meter.value = range[0];
-      meter.hidden = false;
+      meter.setValue(range[0]);
       setPlaybackComplete(false);
       let request = storyRequestFrame(update);
       function update(now) {
         const fraction = Math.min(1, Math.max(0, (now - start) / duration));
-        meter.value = range[0] + (range[1] - range[0]) * fraction;
+        meter.setValue(range[0] + (range[1] - range[0]) * fraction);
         if (fraction < 1) request = storyRequestFrame(update);
         else if (range[1] === 1) setPlaybackComplete(true);
       }
@@ -168,7 +202,7 @@ export default function App() {
         if (stopActiveProgress.current !== stop) return;
         storyCancelFrame(request);
         if (range[1] === 1 && storyNow() - start >= duration) {
-          meter.value = 1;
+          meter.setValue(1);
           setPlaybackComplete(true);
         }
         stopActiveProgress.current = null;
@@ -255,96 +289,69 @@ export default function App() {
   return (
     <article className="story">
       <header className="story-header">
-        <a className="story-brand" href="#cover">
-          Kinegami
-        </a>
-        <nav className="story-contents" aria-label="Story chapters">
-          <ol>
-            {chapters.map(({ id, title }) => (
-              <li key={id}>
-                <Button
-                  label={title}
-                  variant="ghost"
-                  href={`#${id}`}
-                  aria-current={id === page ? 'step' : undefined}
-                />
-              </li>
-            ))}
-          </ol>
-        </nav>
+        <TopNav
+          className="story-contents"
+          label="Story chapters"
+          heading={<TopNavHeading heading="Kinegami" headingHref="#cover" />}
+          startContent={chapters.map(({ id, title }) => (
+            <TopNavItem key={id} label={title} href={`#${id}`} isSelected={id === page} />
+          ))}
+        />
         <nav className="story-actions" aria-label="Story navigation">
-          <Button
-            label="Skip to beginning"
-            isIconOnly
-            variant="primary"
-            size="lg"
-            href={!cover ? '#cover' : undefined}
-            isDisabled={cover}
-            icon={<Icon icon={SkipBack} color="inherit" />}
-          />
-          <Button
-            className="story-previous"
-            label="Previous"
-            isIconOnly
-            variant="primary"
-            size="lg"
-            href={previousRoute ? `#${previousRoute}` : undefined}
-            isDisabled={!previousRoute}
-            onClick={navigatePrevious}
-            icon={<Icon icon={ArrowLeft} color="inherit" />}
-          />
-          <Button
-            className="story-playback"
-            label={playing ? 'Pause' : 'Play'}
-            isIconOnly
-            variant="primary"
-            size="lg"
-            isDisabled={!['dataset', 'cubics'].includes(page)}
-            onClick={toggleStoryPlayback}
-            icon={<Icon icon={playing ? Pause : Play} color="inherit" />}
-          />
-          <Button
-            className={`story-next${playbackComplete && nextRoute ? ' story-next-prompt' : ''}`}
-            label="Next"
-            isIconOnly
-            variant="primary"
-            size="lg"
-            href={nextRoute ? `#${nextRoute}` : undefined}
-            isDisabled={!nextRoute}
-            onClick={navigateNext}
-            icon={<Icon icon={ArrowRight} color="inherit" />}
-          />
-          <Button
-            label="Skip to end"
-            isIconOnly
-            variant="primary"
-            size="lg"
-            href={nextRoute ? `#${chapters.at(-1).id}` : undefined}
-            isDisabled={!nextRoute}
-            icon={<Icon icon={SkipForward} color="inherit" />}
-          />
+          <ButtonGroup label="Story playback" size="lg">
+            <Button
+              label="Skip to beginning"
+              isIconOnly
+              variant="primary"
+              size="lg"
+              href={!cover ? '#cover' : undefined}
+              isDisabled={cover}
+              icon={<Icon icon={SkipBack} color="inherit" />}
+            />
+            <Button
+              className="story-previous"
+              label="Previous"
+              isIconOnly
+              variant="primary"
+              size="lg"
+              href={previousRoute ? `#${previousRoute}` : undefined}
+              isDisabled={!previousRoute}
+              onClick={navigatePrevious}
+              icon={<Icon icon={ArrowLeft} color="inherit" />}
+            />
+            <Button
+              className="story-playback"
+              label={playing ? 'Pause' : 'Play'}
+              isIconOnly
+              variant="primary"
+              size="lg"
+              isDisabled={!['dataset', 'cubics'].includes(page)}
+              onClick={toggleStoryPlayback}
+              icon={<Icon icon={playing ? Pause : Play} color="inherit" />}
+            />
+            <Button
+              className={`story-next${playbackComplete && nextRoute ? ' story-next-prompt' : ''}`}
+              label="Next"
+              isIconOnly
+              variant="primary"
+              size="lg"
+              href={nextRoute ? `#${nextRoute}` : undefined}
+              isDisabled={!nextRoute}
+              onClick={navigateNext}
+              icon={<Icon icon={ArrowRight} color="inherit" />}
+            />
+            <Button
+              label="Skip to end"
+              isIconOnly
+              variant="primary"
+              size="lg"
+              href={nextRoute ? `#${chapters.at(-1).id}` : undefined}
+              isDisabled={!nextRoute}
+              icon={<Icon icon={SkipForward} color="inherit" />}
+            />
+          </ButtonGroup>
         </nav>
-        <section className="story-phase-meter">
-          <progress
-            key={page}
-            className="story-phase-progress"
-            ref={phaseProgress}
-            max={1}
-            hidden
-          />
-          <section className="story-phase-checkpoints" aria-hidden="true">
-            {(page === 'dataset'
-              ? Object.values(datasetPhases)
-                  .slice(1)
-                  .map(([start]) => start)
-              : page === 'cubics'
-                ? cubicBeats.slice(1).map((_, index) => (index + 1) / cubicBeats.length)
-                : []
-            ).map((position) => (
-              <i key={position} style={{ insetInlineStart: `${position * 100}%` }} />
-            ))}
-          </section>
-        </section>
+        <PhaseProgress key={page} page={page} ref={phaseProgress} />
       </header>
       {cover ? (
         <section className="story-spread story-cover" aria-labelledby="chapter-title">

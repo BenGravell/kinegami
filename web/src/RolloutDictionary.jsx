@@ -160,7 +160,6 @@ function Dictionary({ bank }) {
   const [count, setCount] = useState(levels.includes(256) ? 256 : levels[levels.length - 1]);
   const [speed, setSpeed] = useState(10);
   const clipId = useId();
-  const coverageNotesId = useId();
   const coefficients = useMemo(
     () => continuousSpeedCoefficients(bank, speed, count),
     [bank, speed, count],
@@ -190,7 +189,11 @@ function Dictionary({ bank }) {
         </section>
         <output className="playback-time candidate-count-value">{count}</output>
       </section>
-      <RolloutCoverage size={count} score={score} notesId={coverageNotesId} />
+      <RolloutCoverage
+        size={count}
+        score={score}
+        errorThreshold={bank.max_path_error_threshold_m}
+      />
       <section className="candidate-speed">
         <section className="playback-slider">
           <Slider
@@ -258,25 +261,6 @@ function Dictionary({ bank }) {
         </svg>
       </figure>
       <ActionBundle />
-      <section
-        className="coverage-notes"
-        id={coverageNotesId}
-        popover="auto"
-        aria-label="How coverage is measured"
-      >
-        <p>
-          Each dot marks a five-second endpoint from the full corpus. Coverage uses every fitted
-          window at its recorded initial speed.
-        </p>
-        <p>
-          To count as a close match, a candidate’s position error must be below{' '}
-          {bank.max_path_error_threshold_m} m at every sample in the window. The reference comes
-          from simulating the actions inferred from the drive.
-        </p>
-        <button type="button" popoverTarget={coverageNotesId} popoverTargetAction="hide">
-          Close
-        </button>
-      </section>
     </section>
   );
 }
