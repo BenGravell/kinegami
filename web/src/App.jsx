@@ -76,7 +76,7 @@ const chapters = [
   {
     id: 'planning',
     label: 'Motion planning',
-    title: 'Writing a Dictionary of Action Candidates',
+    title: 'Writing a Dictionary',
     introduction: (
       <>
         In downstream applications, like sampling-based motion planning, we need a compact, finite

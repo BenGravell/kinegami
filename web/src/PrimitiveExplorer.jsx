@@ -210,7 +210,7 @@ function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgre
                 fitted={model.path}
                 progress={transition.progress}
                 bounds={pathBounds}
-                label={`Top-down view with the left axis stretched eightfold. Dashed is the rollout of recorded actions, solid is the rollout from the ${scene.model.toLowerCase()} fit. Orange lines connect corresponding poses. Time-averaged position error ${model.meanGap.toFixed(2)} metres.`}
+                label={`Top-down view with independently scaled axes. Dashed is the rollout of recorded actions, solid is the rollout from the ${scene.model.toLowerCase()} fit. Orange lines connect corresponding poses. Time-averaged position error ${model.meanGap.toFixed(2)} metres.`}
                 map
               />
             </figure>

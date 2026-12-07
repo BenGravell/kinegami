@@ -168,10 +168,6 @@ export default function FitPlot({ reference, fitted, bounds, map = false, label,
       const bottom = map ? 35 : 7;
       sx = (width - left - 7) / (maxX - minX);
       sy = (height - bottom - 7) / (maxY - minY);
-      if (map) {
-        sx = Math.min(sx, sy / 8);
-        sy = 8 * sx;
-      }
       x0 = (left + width - 7 - (maxX + minX) * sx) / 2;
       y0 = (7 + height - bottom + (maxY + minY) * sy) / 2;
       paint(drawn);

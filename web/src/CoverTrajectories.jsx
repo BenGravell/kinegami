@@ -561,6 +561,9 @@ export default function CoverTrajectories() {
         4,
       );
       context.fill();
+      context.strokeStyle = '#000';
+      context.lineWidth = 1;
+      context.stroke();
       context.fillStyle = '#aaa';
       context.fillRect(
         -carLength * scale * 0.62,
