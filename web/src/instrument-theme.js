@@ -29,6 +29,28 @@ export const themes = {
       '--radius-element': '2px',
       '--radius-container': '3px',
     },
+    components: {
+      ...neutralTheme.components,
+      'top-nav': {
+        base: {
+          backgroundColor: 'var(--color-background-muted)',
+          border: 'var(--border-width) solid var(--color-border)',
+          borderRadius: 'var(--radius-container)',
+        },
+      },
+      'top-nav-item': {
+        base: {
+          color: 'var(--color-text-primary)',
+          fontWeight: '600',
+          ':hover': { backgroundColor: 'var(--color-background-surface)' },
+        },
+        'selected:selected': {
+          backgroundColor: 'var(--color-accent)',
+          color: 'var(--color-on-accent)',
+          ':hover': { backgroundColor: 'var(--color-accent)' },
+        },
+      },
+    },
   }),
 };
 export const defaultThemeSlug = 'instrument';
