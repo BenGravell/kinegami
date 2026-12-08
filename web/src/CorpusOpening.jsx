@@ -4,7 +4,7 @@ import {
   cancelFrame as storyCancelFrame,
 } from './storyClock.js';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { cartesianFrame, drawPathBackdrop, trajectoryWidth } from './cartesianPlot.js';
+import { cartesianFrame, drawPathBackdrop, trajectoryWidth, plotPoint } from './cartesianPlot.js';
 import { diveViewport } from './trajectoryCamera.js';
 import { exemplarColors } from './exemplarPalette.js';
 import { ease } from './trajectoryPose.js';
@@ -81,7 +81,9 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
         const element = createPath(color, lineWidth);
         element.setAttribute(
           'd',
-          path.map(([x, y], i) => `${i ? 'L' : 'M'}${x0 + x * scale},${y0 - y * scale}`).join(''),
+          path
+            .map(([x, y], i) => `${i ? 'L' : 'M'}${plotPoint(x, y, viewport).join(',')}`)
+            .join(''),
         );
         representatives.push(element);
       });
@@ -91,7 +93,13 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
           for (let i = 0; i < member.length; i += 2) {
             const x = member[i] * catalog.positionScale,
               y = member[i + 1] * catalog.positionScale;
-            d += `${i ? 'L' : 'M'}${(x0 + (x + (target[i / 2][0] - x) * amount) * scale).toFixed(1)},${(y0 - (y + (target[i / 2][1] - y) * amount) * scale).toFixed(1)}`;
+            d += `${i ? 'L' : 'M'}${plotPoint(
+              x + (target[i / 2][0] - x) * amount,
+              y + (target[i / 2][1] - y) * amount,
+              viewport,
+            )
+              .map((v) => v.toFixed(1))
+              .join(',')}`;
           }
           element.setAttribute('d', d);
           element.setAttribute('opacity', String(0.35 * (1 - amount)));
@@ -106,9 +114,9 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
           duration = 5000;
         let currentCaption = 0;
         setCaptionPhase(0);
-        const right = x0 + frame.max[0] * scale;
-        const left = x0 + frame.min[0] * scale;
-        const cutStart = y0 - (frame.max[1] - frame.min[1]) * scale * 0.44;
+        const right = x0 - frame.min[1] * scale;
+        const left = x0 - frame.max[1] * scale;
+        const cutStart = y0 - (frame.max[0] - frame.min[0]) * scale * 0.44;
         stopProgress = startPhaseProgress('Organizing paths', duration, start);
         function animate(now) {
           const time = now - start;
@@ -168,8 +176,11 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
             const path = members[index];
             context.beginPath();
             for (let i = 0; i < path.length; i += 2) {
-              const x = x0 + path[i] * catalog.positionScale * scale,
-                y = y0 - path[i + 1] * catalog.positionScale * scale;
+              const [x, y] = plotPoint(
+                path[i] * catalog.positionScale,
+                path[i + 1] * catalog.positionScale,
+                viewport,
+              );
               if (i === 0) context.moveTo(x, y);
               else context.lineTo(x, y);
             }
@@ -191,15 +202,18 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
         const image = new Image();
         image.onload = () => {
           if (current !== generation) return;
-          raster.current
-            .getContext('2d')
-            .drawImage(
-              image,
-              x0 + frame.min[0] * scale,
-              y0 - frame.max[1] * scale,
-              (frame.max[0] - frame.min[0]) * scale,
-              (frame.max[1] - frame.min[1]) * scale,
-            );
+          const ctx = raster.current.getContext('2d');
+          ctx.save();
+          ctx.translate(x0, y0);
+          ctx.rotate(-Math.PI / 2);
+          ctx.drawImage(
+            image,
+            frame.min[0] * scale,
+            -frame.max[1] * scale,
+            (frame.max[0] - frame.min[0]) * scale,
+            (frame.max[1] - frame.min[1]) * scale,
+          );
+          ctx.restore();
           startAnimation();
         };
         image.onerror = () => {

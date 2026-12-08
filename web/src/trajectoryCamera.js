@@ -1,11 +1,11 @@
-import { cartesianViewport } from './cartesianPlot.js';
+import { upwardViewport } from './cartesianPlot.js';
 import { ease, mix } from './trajectoryPose.js';
 
 const tangent = Math.tan(Math.PI / 7.6);
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 export function diveViewport(frame, width, height) {
-  return cartesianViewport(frame, width, height, { widthFraction: 0.94, heightFraction: 0.94 });
+  return upwardViewport(frame, width, height, 0.94);
 }
 
 export function cameraFor(poses, bounds, width, height, descent, playback, controls) {
@@ -21,7 +21,7 @@ export function cameraFor(poses, bounds, width, height, descent, playback, contr
   // Forward is +X and left is +Y in the shared starting coordinate system.
   const progress = ease(0, 1, playback);
   const turn = (Math.PI / 6) * progress;
-  const azimuth = mix((3 * Math.PI) / 2, Math.PI + turn + controls.orbit, descent);
+  const azimuth = mix(Math.PI, Math.PI + turn + controls.orbit, descent);
   const pitch = Math.max(
     12,
     Math.min(82, mix(25, 36, playback) + 27 * Math.sin(Math.PI * progress) + controls.tilt),

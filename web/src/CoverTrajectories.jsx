@@ -7,7 +7,7 @@ import { carLength, carSprite, carWidth } from './carSprite.js';
 
 const width = 960;
 const height = 1040;
-const origin = [90, 420];
+const origin = [480, 900];
 const speed = 12;
 const scale = 7.5;
 const transitionDuration = 4500;
@@ -213,9 +213,13 @@ function drawParticles(context, bank, highlight, tour, weights, time, particles,
             (value, index) => value + (target.row[index] - value) * blend,
           );
           const conditioned = rescaleSpeedCoefficients(bank, coefficients, speed, launchSpeed);
+          const direction = Math.random() < 0.5 ? -1 : 1;
           particles[slot] = {
             cycle,
-            points: rolloutCoefficients(bank, conditioned, launchSpeed).points,
+            points: rolloutCoefficients(bank, conditioned, launchSpeed).points.map(([x, y]) => [
+              x,
+              y * direction,
+            ]),
           };
         }
         const path = particles[slot].points;
@@ -233,11 +237,11 @@ function drawParticles(context, bank, highlight, tour, weights, time, particles,
         };
         const from = pointAt(start);
         const to = pointAt(end);
-        const dx = to[0] - from[0];
-        const dy = from[1] - to[1];
+        const dx = from[1] - to[1];
+        const dy = from[0] - to[0];
         const visible = Math.min(1, (end - start) / length);
-        const x = origin[0] + to[0] * scale;
-        const y = origin[1] - to[1] * scale;
+        const x = origin[0] - to[1] * scale;
+        const y = origin[1] - to[0] * scale;
         const angle = Math.atan2(dy, dx);
         context.save();
         context.translate(x, y);
@@ -340,8 +344,6 @@ export default function CoverTrajectories() {
     let tableProfiles;
     let tableTransition;
     let tableColor;
-    let displayedPoints;
-    let displayedSpeedDeltas;
     function draw(time) {
       if (!bank || !tour) return;
       const context = sceneContext;
@@ -374,13 +376,18 @@ export default function CoverTrajectories() {
       if (!focus || focus.cycle !== cycle) {
         const initialSpeed = highlightSpeed(time);
         const base = coefficientsAt(tour, time);
-        const coefficients = rescaleSpeedCoefficients(bank, base, speed, initialSpeed);
+        const direction = Math.random() < 0.5 ? -1 : 1;
+        const coefficients = rescaleSpeedCoefficients(bank, base, speed, initialSpeed).map(
+          (value, index) => (index < 4 ? value : value * direction),
+        );
+        const rollout = rolloutCoefficients(bank, coefficients, initialSpeed);
         focus = {
           cycle,
+          direction,
           initialSpeed,
           base,
           coefficients,
-          ...rolloutCoefficients(bank, coefficients, initialSpeed),
+          ...rollout,
         };
         lastWeightUpdate = -Infinity;
       }
@@ -407,9 +414,6 @@ export default function CoverTrajectories() {
           fromProfiles: tableProfiles || normalizedProfiles,
           toProfiles: normalizedProfiles,
           fromColor: tableColor,
-          fromPoints: displayedPoints || focus.points,
-          fromSpeedDeltas:
-            displayedSpeedDeltas || focus.speeds.map((value) => value - focus.initialSpeed),
         };
       }
       let tableProgress = 1;
@@ -442,19 +446,7 @@ export default function CoverTrajectories() {
         });
       }
       const { initialSpeed, base: baseCoefficients } = focus;
-      displayedPoints = focus.points.map((point, i) =>
-        point.map((value, axis) => {
-          const from = tableTransition?.fromPoints[i][axis] ?? value;
-          return from + (value - from) * tableProgress;
-        }),
-      );
-      displayedSpeedDeltas = focus.speeds.map((value, i) => {
-        const delta = value - initialSpeed;
-        const from = tableTransition?.fromSpeedDeltas[i] ?? delta;
-        return from + (delta - from) * tableProgress;
-      });
-      const points = displayedPoints;
-      const speeds = displayedSpeedDeltas.map((delta) => initialSpeed + delta);
+      const { points, speeds } = rolloutCoefficients(bank, tableValues, initialSpeed);
       context.drawImage(backdrop, 0, 0);
       if (time - lastWeightUpdate >= 500 || time < lastWeightUpdate) {
         let total = 0;
@@ -465,7 +457,7 @@ export default function CoverTrajectories() {
           for (let i = 1; i <= 8; i++) {
             const index = Math.round((i * (points.length - 1)) / 8);
             distance += (candidate[index][0] - points[index][0]) ** 2;
-            distance += (candidate[index][1] - points[index][1]) ** 2;
+            distance += (candidate[index][1] - points[index][1] * focus.direction) ** 2;
           }
           // A small baseline keeps distant trajectories eligible for sampling.
           total += 0.025 + 1 / (1 + distance / (8 * 10 ** 2)) ** 2;
@@ -514,17 +506,17 @@ export default function CoverTrajectories() {
         const [x0, y0] = points[i - 1];
         const [x1, y1] = points[i];
         const gradient = context.createLinearGradient(
-          origin[0] + x0 * scale,
-          origin[1] - y0 * scale,
-          origin[0] + x1 * scale,
-          origin[1] - y1 * scale,
+          origin[0] - y0 * scale,
+          origin[1] - x0 * scale,
+          origin[0] - y1 * scale,
+          origin[1] - x1 * scale,
         );
         gradient.addColorStop(0, speedColor(speeds[i - 1], initialSpeed));
         gradient.addColorStop(1, speedColor(speeds[i], initialSpeed));
         context.strokeStyle = gradient;
         context.beginPath();
-        context.moveTo(origin[0] + x0 * scale, origin[1] - y0 * scale);
-        context.lineTo(origin[0] + x1 * scale, origin[1] - y1 * scale);
+        context.moveTo(origin[0] - y0 * scale, origin[1] - x0 * scale);
+        context.lineTo(origin[0] - y1 * scale, origin[1] - x1 * scale);
         context.stroke();
       }
       context.restore();
@@ -534,9 +526,9 @@ export default function CoverTrajectories() {
       const fraction = position - index;
       const from = points[index];
       const to = points[index + 1];
-      const x = origin[0] + (from[0] + (to[0] - from[0]) * fraction) * scale;
-      const y = origin[1] - (from[1] + (to[1] - from[1]) * fraction) * scale;
-      const angle = Math.atan2(from[1] - to[1], to[0] - from[0]);
+      const x = origin[0] - (from[1] + (to[1] - from[1]) * fraction) * scale;
+      const y = origin[1] - (from[0] + (to[0] - from[0]) * fraction) * scale;
+      const angle = Math.atan2(from[0] - to[0], from[1] - to[1]);
       const focusColorChannels = speedColorChannels(
         speeds[index] + (speeds[index + 1] - speeds[index]) * fraction,
         initialSpeed,

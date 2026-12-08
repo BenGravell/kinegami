@@ -44,12 +44,29 @@ export function cartesianViewport(
   };
 }
 
-export function drawCartesianGrid(context, { grid, axes }, { scale, x0, y0 }) {
+export function upwardViewport({ min, max }, width, height, fraction = 1) {
+  const scale = Math.min(
+    (width * fraction) / (max[1] - min[1]),
+    (height * fraction) / (max[0] - min[0]),
+  );
+  return {
+    scale,
+    x0: (width + (max[1] + min[1]) * scale) / 2,
+    y0: (height + (max[0] + min[0]) * scale) / 2,
+    upward: true,
+  };
+}
+
+export function plotPoint(x, y, { x0, y0, scale, upward }) {
+  return upward ? [x0 - y * scale, y0 - x * scale] : [x0 + x * scale, y0 - y * scale];
+}
+
+export function drawCartesianGrid(context, { grid, axes }, viewport) {
   function stroke(lines, color, width) {
     context.beginPath();
     for (const { from, to } of lines) {
-      context.moveTo(x0 + from[0] * scale, y0 - from[1] * scale);
-      context.lineTo(x0 + to[0] * scale, y0 - to[1] * scale);
+      context.moveTo(...plotPoint(...from, viewport));
+      context.lineTo(...plotPoint(...to, viewport));
     }
     context.strokeStyle = color;
     context.lineWidth = width;
@@ -61,11 +78,10 @@ export function drawCartesianGrid(context, { grid, axes }, { scale, x0, y0 }) {
 }
 
 export function drawPathBackdrop(context, catalog, frame, viewport) {
-  const { scale, x0, y0 } = viewport;
   const hull = catalog.hull?.length >= 3 ? [catalog.hull] : [];
   for (const polygon of hull) {
     context.beginPath();
-    for (const [x, y] of polygon) context.lineTo(x0 + x * scale, y0 - y * scale);
+    for (const [x, y] of polygon) context.lineTo(...plotPoint(x, y, viewport));
     context.closePath();
     context.fillStyle = `rgb(${hullColor.join(' ')} / ${hullFillOpacity})`;
     context.strokeStyle = `rgb(${hullColor.join(' ')} / ${hullOutlineOpacity})`;
