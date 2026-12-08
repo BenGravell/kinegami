@@ -108,6 +108,16 @@ function Simulation({ bank }) {
               strokeWidth="0.3"
             />
           )}
+          {plan?.predictions.map((points, index) => (
+            <polyline
+              key={index}
+              points={points.map((point) => point.join(',')).join(' ')}
+              fill="none"
+              stroke="var(--color-text-secondary)"
+              strokeWidth="0.25"
+              strokeDasharray="1 1"
+            />
+          ))}
           {traffic.map((actor, index) => {
             const car = trafficPose(actor);
             return (
@@ -134,12 +144,12 @@ function Simulation({ bank }) {
           />
         </svg>
         <figcaption>
-          Colored car and line: ego and selected path. Gray lines: 256 candidate rollouts. Other
-          cars are held still while scoring each rollout.
+          Colored car and line: ego and selected path. Gray lines: 512 candidate rollouts, including
+          mirrored actions. Dashed lines predict traffic using constant acceleration and curvature.
         </figcaption>
       </figure>
       <p className="highway-cost">
-        Score = progress − collision and road-edge penalties − lane and target-speed costs
+        Score = progress − predicted collision and road-edge penalties − lane and target-speed costs
       </p>
     </section>
   );

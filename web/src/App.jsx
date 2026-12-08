@@ -95,7 +95,7 @@ const chapters = [
     label: 'Neighborhood planner',
     title: 'A Little Planner in the Neighborhood',
     introduction:
-      'At every step, roll out all 256 actions and pick a path that makes progress, follows the winding street, and avoids traffic. The planner treats other cars as stationary: it makes no predictions, but replans as they move.',
+      'At every step, roll out all 256 actions and their mirrored counterparts, then pick a path that makes progress, follows the winding street, and avoids predicted traffic. Other cars continue with their current acceleration and curvature over the prediction horizon.',
   },
 ];
 

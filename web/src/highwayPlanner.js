@@ -13,39 +13,78 @@ export function roadCenter(x) {
 export function roadHeading(x) {
   return Math.atan((9 / 65) * Math.cos(x / 65) + (4 / 27) * Math.cos(x / 27));
 }
+export function roadCurvature(x) {
+  const slope = (9 / 65) * Math.cos(x / 65) + (4 / 27) * Math.cos(x / 27);
+  const second = (-9 / 65 ** 2) * Math.sin(x / 65) - (4 / 27 ** 2) * Math.sin(x / 27);
+  return second / (1 + slope ** 2) ** 1.5;
+}
 export function trafficPose(car) {
-  return { ...car, y: roadCenter(car.x) + (car.lane * laneWidth) / 2, heading: roadHeading(car.x) };
+  return {
+    ...car,
+    y: roadCenter(car.x) + (car.lane * laneWidth) / 2,
+    heading: roadHeading(car.x),
+    curvature: roadCurvature(car.x),
+    acceleration: car.acceleration ?? 0,
+  };
 }
 
-// Traffic is deliberately frozen at its observed positions for the whole horizon.
+// Kinematic bicycle propagation with constant acceleration and curvature over the horizon.
+export function predictTraffic(car, frames, rate) {
+  let { x, y, heading, speed } = car;
+  const points = [[x, y]];
+  for (let i = 1; i < frames; i++) {
+    const nextSpeed = Math.min(speedLimit, Math.max(0, speed + car.acceleration / rate));
+    const distance = (speed + nextSpeed) / (2 * rate);
+    const turn = distance * car.curvature;
+    x += distance * Math.cos(heading + turn / 2);
+    y += distance * Math.sin(heading + turn / 2);
+    heading += turn;
+    speed = nextSpeed;
+    points.push([x, y]);
+  }
+  return points;
+}
+
 export function planHighway(bank, ego, traffic) {
   const rows = continuousSpeedCoefficients(bank, ego.speed, 256);
+  const predictions = traffic.map((car) =>
+    predictTraffic(trafficPose(car), bank.frames, bank.sample_rate_hz),
+  );
   const cos = Math.cos(ego.heading);
   const sin = Math.sin(ego.heading);
   let best;
-  const paths = rows.map((row) => {
-    const rollout = rolloutCoefficients(bank, row, ego.speed, speedLimit);
-    const points = rollout.points.map(([x, y]) => [
-      ego.x + x * cos - y * sin,
-      ego.y + x * sin + y * cos,
-    ]);
-    let penalty = 0;
-    for (const [i, [x, y]] of points.entries()) {
-      const offset = y - roadCenter(x);
-      if (Math.abs(offset) > roadHalfWidth - 1) penalty += 100;
-      penalty += 0.015 * (offset - laneWidth / 2) ** 2;
-      penalty += 0.004 * (rollout.speeds[i] - targetSpeed) ** 2;
-      for (const car of traffic) {
-        const observed = trafficPose(car);
-        if (Math.abs(x - observed.x) < 5 && Math.abs(y - observed.y) < 2.2) penalty += 100;
+  const paths = rows.flatMap((row) => {
+    const original = rolloutCoefficients(bank, row, ego.speed, speedLimit);
+    return [
+      original,
+      {
+        ...original,
+        points: original.points.map(([x, y]) => [x, -y]),
+        heading: -original.heading,
+      },
+    ].map((rollout) => {
+      const points = rollout.points.map(([x, y]) => [
+        ego.x + x * cos - y * sin,
+        ego.y + x * sin + y * cos,
+      ]);
+      let penalty = 0;
+      for (const [i, [x, y]] of points.entries()) {
+        const offset = y - roadCenter(x);
+        if (Math.abs(offset) > roadHalfWidth - 1) penalty += 100;
+        penalty += 0.015 * (offset - laneWidth / 2) ** 2;
+        penalty += 0.004 * (rollout.speeds[i] - targetSpeed) ** 2;
+        for (const prediction of predictions) {
+          const [actorX, actorY] = prediction[i];
+          if (Math.abs(x - actorX) < 5 && Math.abs(y - actorY) < 2.2) penalty += 100;
+        }
       }
-    }
-    const score = points.at(-1)[0] - ego.x - penalty;
-    const path = { points, score, rollout };
-    if (!best || score > best.score) best = path;
-    return path;
+      const score = points.at(-1)[0] - ego.x - penalty;
+      const path = { points, score, rollout };
+      if (!best || score > best.score) best = path;
+      return path;
+    });
   });
-  return { paths, best };
+  return { paths, best, predictions };
 }
 
 export function initialHighway() {
