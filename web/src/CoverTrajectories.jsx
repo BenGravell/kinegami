@@ -150,9 +150,7 @@ function coefficientsAt(tour, time) {
   return center;
 }
 
-// Fragments travel outward along a spread of valid dictionary rollouts. Two
-// interpolated copies cluster around the highlight and one reaches each
-// representative, so the ensemble also spans the wider trajectory space.
+// Deterministic pseudo-random samples keep each particle stable for its lifetime.
 function randomUnit(seed) {
   const value = Math.sin(seed * 127.1 + 31.7) * 43758.5453;
   return value - Math.floor(value);
@@ -190,28 +188,57 @@ function makeCarSprites() {
   });
 }
 
-function drawParticles(context, bank, highlight, tour, weights, time, particles, sprites) {
+// Weight dictionary entries by the inverse density of their sampled positions.
+// This spreads cars across occupied cells of the full (left and right) path range.
+function spatialDictionaryWeights(bank, dictionary) {
+  const paths = dictionary.map((row) => rolloutCoefficients(bank, row, speed).points);
+  const samples = paths.map((path) =>
+    Array.from({ length: 10 }, (_, i) => path[Math.round(((i + 1) * (path.length - 1)) / 10)]),
+  );
+  const maxX = Math.max(1, ...samples.flat().map(([x]) => Math.abs(x)));
+  const maxY = Math.max(1, ...samples.flat().map(([, y]) => Math.abs(y)));
+  const cell = (x, y) =>
+    `${Math.min(15, Math.floor((Math.max(0, x) / maxX) * 16))},${Math.min(31, Math.max(0, Math.floor(((y / maxY + 1) / 2) * 32)))}`;
+  const counts = new Map();
+  for (const path of samples) {
+    for (const [x, y] of path) {
+      for (const sign of [-1, 1]) {
+        const key = cell(x, y * sign);
+        counts.set(key, (counts.get(key) || 0) + 1);
+      }
+    }
+  }
+  let total = 0;
+  return samples.map((path) => {
+    for (const [x, y] of path) {
+      for (const sign of [-1, 1]) total += 1 / counts.get(cell(x, y * sign));
+    }
+    return total;
+  });
+}
+
+function drawParticles(context, bank, dictionary, weights, time, particles, sprites) {
   context.save();
   context.lineCap = 'round';
   for (let band = 0; band < 3; band++) {
-    const blend = [0.1, 0.3, 1][band];
-    for (let i = 0; i < tour.length; i++) {
+    for (let i = 0; i < tourSize; i++) {
       for (let particle = 0; particle < 3; particle++) {
         const length = 2 + (2.5 * ((i + particle) % 4)) / 3;
         const last = bank.frames - 1;
         const cycleLength = 1 + length / last;
         const elapsed = time / trajectoryDuration + i * 0.618034 + particle / 3 + band * 0.13;
         const cycle = Math.floor(elapsed / cycleLength);
-        const slot = (band * tour.length + i) * 3 + particle;
+        const slot = (band * tourSize + i) * 3 + particle;
         if (!particles[slot] || particles[slot].cycle !== cycle) {
           // Freeze the complete geometry at launch. Later changes to the
           // highlighted path or the dictionary rollouts cannot move this pulse.
           const launchSpeed = 1 + 19 * randomUnit(slot * 37 + cycle * 7919);
-          const sample = randomUnit(slot * 101 + cycle * 3571 + 17) * weights.at(-1);
-          const target = tour[weights.findIndex((weight) => sample < weight)];
-          const coefficients = highlight.map(
-            (value, index) => value + (target.row[index] - value) * blend,
-          );
+          const selection = randomUnit(slot * 101 + cycle * 3571 + 17);
+          const index =
+            randomUnit(slot * 43 + cycle * 613 + 29) < 0.5
+              ? Math.floor(selection * dictionary.length)
+              : weights.findIndex((weight) => selection * weights.at(-1) < weight);
+          const coefficients = dictionary[index];
           const conditioned = rescaleSpeedCoefficients(bank, coefficients, speed, launchSpeed);
           const direction = Math.random() < 0.5 ? -1 : 1;
           particles[slot] = {
@@ -327,8 +354,8 @@ export default function CoverTrajectories() {
     const trails = [];
     let lastTrailCapture = -Infinity;
     const particles = [];
-    let trajectoryWeights = [];
-    let lastWeightUpdate = -Infinity;
+    let dictionary;
+    let spatialWeights;
     const carSprites = makeCarSprites();
     context.drawImage(backdrop, 0, 0);
 
@@ -344,6 +371,7 @@ export default function CoverTrajectories() {
     let tableProfiles;
     let tableTransition;
     let tableColor;
+    let displayedInitialSpeed;
     function draw(time) {
       if (!bank || !tour) return;
       const context = sceneContext;
@@ -372,7 +400,13 @@ export default function CoverTrajectories() {
             : phase < zoomInStart
               ? 0
               : ease((phase - zoomInStart) / zoomDuration);
-      const highlightOpacity = motion.matches ? 0 : phase >= previewStart ? 1 : emphasis;
+      const highlightOpacity = motion.matches
+        ? 0
+        : phase >= previewStart && phase < zoomInStart
+          ? ease((phase - previewStart) / previewDuration)
+          : phase >= zoomInStart
+            ? 1
+            : emphasis;
       if (!focus || focus.cycle !== cycle) {
         const initialSpeed = highlightSpeed(time);
         const base = coefficientsAt(tour, time);
@@ -389,7 +423,6 @@ export default function CoverTrajectories() {
           coefficients,
           ...rollout,
         };
-        lastWeightUpdate = -Infinity;
       }
       if (displayedFocus !== focus) {
         displayedFocus = focus;
@@ -414,6 +447,7 @@ export default function CoverTrajectories() {
           fromProfiles: tableProfiles || normalizedProfiles,
           toProfiles: normalizedProfiles,
           fromColor: tableColor,
+          fromSpeed: displayedInitialSpeed ?? focus.initialSpeed,
         };
       }
       let tableProgress = 1;
@@ -445,37 +479,15 @@ export default function CoverTrajectories() {
           }
         });
       }
-      const { initialSpeed, base: baseCoefficients } = focus;
+      displayedInitialSpeed = tableTransition
+        ? tableTransition.fromSpeed +
+          (focus.initialSpeed - tableTransition.fromSpeed) * tableProgress
+        : focus.initialSpeed;
+      const initialSpeed = displayedInitialSpeed;
       const { points, speeds } = rolloutCoefficients(bank, tableValues, initialSpeed);
       context.drawImage(backdrop, 0, 0);
-      if (time - lastWeightUpdate >= 500 || time < lastWeightUpdate) {
-        let total = 0;
-        trajectoryWeights = tour.map(({ row }) => {
-          const conditioned = rescaleSpeedCoefficients(bank, row, speed, initialSpeed);
-          const candidate = rolloutCoefficients(bank, conditioned, initialSpeed).points;
-          let distance = 0;
-          for (let i = 1; i <= 8; i++) {
-            const index = Math.round((i * (points.length - 1)) / 8);
-            distance += (candidate[index][0] - points[index][0]) ** 2;
-            distance += (candidate[index][1] - points[index][1] * focus.direction) ** 2;
-          }
-          // A small baseline keeps distant trajectories eligible for sampling.
-          total += 0.025 + 1 / (1 + distance / (8 * 10 ** 2)) ** 2;
-          return total;
-        });
-        lastWeightUpdate = time;
-      }
       marksContext.clearRect(0, 0, width, height);
-      drawParticles(
-        marksContext,
-        bank,
-        baseCoefficients,
-        tour,
-        trajectoryWeights,
-        time,
-        particles,
-        carSprites,
-      );
+      drawParticles(marksContext, bank, dictionary, spatialWeights, time, particles, carSprites);
       if (!motion.matches) {
         const lifetime = 3200;
         while (trails.length && time - trails[0].time >= lifetime) trails.shift();
@@ -614,7 +626,6 @@ export default function CoverTrajectories() {
     function syncMotion() {
       cancelAnimationFrame(request);
       lastFrame = undefined;
-      lastWeightUpdate = -Infinity;
       trails.length = 0;
       lastTrailCapture = -Infinity;
       draw(elapsed.current);
@@ -625,7 +636,8 @@ export default function CoverTrajectories() {
       .then((data) => {
         if (controller.signal.aborted) return;
         bank = data;
-        const dictionary = continuousSpeedCoefficients(bank, speed, 1024);
+        dictionary = continuousSpeedCoefficients(bank, speed, 1024);
+        spatialWeights = spatialDictionaryWeights(bank, dictionary);
         tour = makeTour(bank, dictionary);
         syncMotion();
       })
