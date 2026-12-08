@@ -420,6 +420,22 @@ footer a {
   border-bottom: var(--border-width) solid var(--color-border);
 }
 
+.story-contents {
+  min-inline-size: 0;
+  overflow-x: auto;
+}
+
+.story-chapter-links {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--spacing-1);
+  inline-size: max-content;
+}
+
+.story-chapter-links > * {
+  white-space: nowrap;
+}
+
 .story-spread {
   flex: 1;
   min-block-size: 0;
@@ -1186,18 +1202,18 @@ footer a {
   gap: var(--spacing-1);
 }
 
-.story-actions > * {
+.story-actions > :is(a, button) {
   inline-size: var(--story-action-size);
   block-size: var(--story-action-size);
-  color: white;
+  color: var(--color-on-accent);
   min-block-size: var(--story-action-size);
   text-decoration: none;
 }
 
-.story-actions > .story-next:disabled {
-  background: #777;
-  border-color: #777;
-  color: #eee;
+.story-actions > :is(:disabled, [aria-disabled='true']) {
+  background: var(--color-background-muted);
+  border-color: var(--color-border);
+  color: var(--color-text-secondary);
   opacity: 1;
 }
 

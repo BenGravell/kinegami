@@ -6,7 +6,7 @@ import {
 } from './storyClock.js';
 import { Button } from '@astryxdesign/core/Button';
 import { Icon } from '@astryxdesign/core/Icon';
-import { TopNav, TopNavHeading, TopNavItem } from '@astryxdesign/core/TopNav';
+import { TopNav, TopNavItem } from '@astryxdesign/core/TopNav';
 import { ArrowLeft, ArrowRight, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import CoverTrajectories from './CoverTrajectories.jsx';
@@ -259,10 +259,13 @@ export default function App() {
         <TopNav
           className="story-contents"
           label="Story chapters"
-          heading={<TopNavHeading heading="Kinegami" headingHref="#cover" />}
-          startContent={chapters.map(({ id, title }) => (
-            <TopNavItem key={id} label={title} href={`#${id}`} isSelected={id === page} />
-          ))}
+          startContent={
+            <section className="story-chapter-links">
+              {chapters.map(({ id, title }) => (
+                <TopNavItem key={id} label={title} href={`#${id}`} isSelected={id === page} />
+              ))}
+            </section>
+          }
         />
         <nav className="story-actions" aria-label="Story navigation">
           <Button
