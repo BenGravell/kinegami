@@ -17,6 +17,7 @@ import { cubicBeats, cubicSlots } from './cubicBeats.js';
 const CorpusExplorer = lazy(() => import('./CorpusExplorer.jsx'));
 const PrimitiveExplorer = lazy(() => import('./PrimitiveExplorer.jsx'));
 const RolloutDictionary = lazy(() => import('./RolloutDictionary.jsx'));
+const HighwayPlanner = lazy(() => import('./HighwayPlanner.jsx'));
 
 const datasetPhases = {
   'Organizing paths': [0, 0.4],
@@ -88,6 +89,13 @@ const chapters = [
         Each dictionary size gets its own independent fit.
       </>
     ),
+  },
+  {
+    id: 'highway',
+    label: 'Neighborhood planner',
+    title: 'A Little Planner in the Neighborhood',
+    introduction:
+      'At every step, roll out all 256 actions and pick a path that makes progress, follows the winding street, and avoids traffic. The planner treats other cars as stationary: it makes no predictions, but replans as they move.',
   },
 ];
 
@@ -406,6 +414,7 @@ export default function App() {
                   />
                 )}
                 {page === 'planning' && <RolloutDictionary />}
+                {page === 'highway' && <HighwayPlanner />}
               </Suspense>
             </FigureBoundary>
           </section>

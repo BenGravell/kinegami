@@ -1408,3 +1408,29 @@ footer a {
   width: 100%;
   height: 100%;
 }
+
+.highway-panel {
+  display: grid;
+  align-content: center;
+  gap: var(--spacing-4);
+  height: 100%;
+  padding: var(--spacing-4);
+}
+.highway-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+}
+.highway-figure {
+  margin: 0;
+}
+.highway-figure svg {
+  display: block;
+  width: 100%;
+}
+.highway-figure figcaption,
+.highway-cost {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}

@@ -1,5 +1,5 @@
 // Midpoint integration in the initial ego frame. The final action has no interval.
-export function rollout(frames, actionAt, initialSpeed, rate) {
+export function rollout(frames, actionAt, initialSpeed, rate, maxSpeed = Infinity) {
   let speed = initialSpeed;
   let heading = 0;
   let x = 0;
@@ -10,7 +10,7 @@ export function rollout(frames, actionAt, initialSpeed, rate) {
   const speeds = [initialSpeed];
   for (let t = 0; t < frames - 1; t++) {
     const [acceleration, curvature] = actionAt(t);
-    const nextSpeed = Math.max(0, speed + acceleration / rate);
+    const nextSpeed = Math.min(maxSpeed, Math.max(0, speed + acceleration / rate));
     const distance = (speed + nextSpeed) / (2 * rate);
     const turn = distance * curvature;
     x += distance * Math.cos(heading + turn / 2);
@@ -29,7 +29,7 @@ export function rolloutActions(actions, initialSpeed, rate) {
   return rollout(actions.length, (t) => actions[t], initialSpeed, rate).points;
 }
 
-export function rolloutCoefficients(bank, coefficients, initialSpeed) {
+export function rolloutCoefficients(bank, coefficients, initialSpeed, maxSpeed = Infinity) {
   const { offset, modes } = bank.decoder;
   return rollout(
     bank.frames,
@@ -43,5 +43,6 @@ export function rolloutCoefficients(bank, coefficients, initialSpeed) {
     },
     initialSpeed,
     bank.sample_rate_hz,
+    maxSpeed,
   );
 }
