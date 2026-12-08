@@ -149,7 +149,8 @@ function Simulation({ bank }) {
         </figcaption>
       </figure>
       <p className="highway-cost">
-        Score = progress − predicted collision and road-edge penalties − lane and target-speed costs
+        Score = progress − predicted collision, following-gap and road-edge penalties − lane and
+        target-speed costs
       </p>
     </section>
   );

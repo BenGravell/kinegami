@@ -71,6 +71,19 @@ test('scores candidates against moving traffic at the matching future time', () 
   assert.ok(stopped.paths.some((path, i) => path.score !== moving.paths[i].score));
 });
 
+test('slows for the lead car in the default traffic scenario', () => {
+  let state = initialHighway();
+  let closestGap = Infinity;
+  for (let i = 0; i < 200; i++) {
+    state = stepHighway(bank, state);
+    assert.equal(state.collision, false, `collision at step ${i}`);
+    closestGap = Math.min(closestGap, state.traffic[0].x - state.ego.x);
+  }
+  assert.ok(state.ego.x > 100);
+  assert.ok(closestGap > 5);
+  assert.ok(state.ego.speed < 12);
+});
+
 test('follows a winding road without traffic while keeping rollout speeds within the limit', () => {
   let state = initialHighway();
   state.traffic = [];

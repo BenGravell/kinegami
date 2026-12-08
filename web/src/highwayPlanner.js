@@ -75,7 +75,13 @@ export function planHighway(bank, ego, traffic) {
         penalty += 0.004 * (rollout.speeds[i] - targetSpeed) ** 2;
         for (const prediction of predictions) {
           const [actorX, actorY] = prediction[i];
-          if (Math.abs(x - actorX) < 5 && Math.abs(y - actorY) < 2.2) penalty += 100;
+          const longitudinalGap = actorX - x;
+          if (Math.abs(longitudinalGap) < 5 && Math.abs(y - actorY) < 2.2) penalty += 1000;
+          // Prefer an early slowdown to reaching the next replan with no braking room.
+          const desiredGap = 6 + rollout.speeds[i] * 1.5;
+          if (longitudinalGap > 0 && longitudinalGap < desiredGap && Math.abs(y - actorY) < 3) {
+            penalty += 2 * (desiredGap - longitudinalGap);
+          }
         }
       }
       const score = points.at(-1)[0] - ego.x - penalty;
