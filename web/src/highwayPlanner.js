@@ -122,9 +122,18 @@ export function stepHighway(bank, state) {
     if (moved.x < ego.x - 25) moved.x += 250;
     return moved;
   });
-  const collision = traffic.some((car) => {
+  const vehicleCollision = traffic.some((car) => {
     const observed = trafficPose(car);
     return Math.abs(x - observed.x) < 4.5 && Math.abs(y - observed.y) < 1.9;
   });
-  return { ego, traffic, distance: Math.max(0, x), collision, plan };
+  const roadCollision = Math.abs(y - roadCenter(x)) > roadHalfWidth - 1;
+  const collisionReason = roadCollision ? 'road boundary' : vehicleCollision ? 'traffic' : null;
+  return {
+    ego,
+    traffic,
+    distance: Math.max(0, x),
+    collision: Boolean(collisionReason),
+    collisionReason,
+    plan,
+  };
 }

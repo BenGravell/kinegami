@@ -84,6 +84,16 @@ test('slows for the lead car in the default traffic scenario', () => {
   assert.ok(state.ego.speed < 12);
 });
 
+test('ends the simulation when the ego vehicle crosses the road boundary', () => {
+  const state = initialHighway();
+  state.traffic = [];
+  state.ego.y = roadCenter(state.ego.x) + 4;
+  state.ego.speed = 0;
+  const next = stepHighway(bank, state);
+  assert.equal(next.collision, true);
+  assert.equal(next.collisionReason, 'road boundary');
+});
+
 test('follows a winding road without traffic while keeping rollout speeds within the limit', () => {
   let state = initialHighway();
   state.traffic = [];

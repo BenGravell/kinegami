@@ -45,7 +45,7 @@ function Simulation({ bank }) {
         <Button label="Restart" onClick={reset} />
         <output aria-live="polite">
           {state.collision
-            ? 'Collision · restart to try again'
+            ? `Collision with ${state.collisionReason} · restart to try again`
             : `${Math.round(ego.speed)} m/s · ${Math.round(state.distance)} m travelled · limit ${speedLimit} m/s · target ${targetSpeed} m/s`}
         </output>
       </header>
@@ -55,20 +55,13 @@ function Simulation({ bank }) {
           role="img"
           aria-label="Top-down curving neighborhood street with candidate trajectories, selected trajectory and moving traffic"
         >
-          {Array.from({ length: 9 }, (_, i) => Math.floor(left / 18) * 18 + i * 18).flatMap((x) =>
-            [-1, 1].map((side) => (
-              <rect
-                key={`${x}-${side}`}
-                x={x}
-                y={roadCenter(x) + side * 11 - 2}
-                width="7"
-                height="4"
-                rx="0.5"
-                fill="var(--color-border)"
-                opacity="0.6"
-              />
-            )),
-          )}
+          <rect
+            x={left}
+            y={roadY - 30}
+            width="110"
+            height="60"
+            fill="var(--color-background-muted)"
+          />
           <polyline
             points={roadPoints}
             fill="none"
