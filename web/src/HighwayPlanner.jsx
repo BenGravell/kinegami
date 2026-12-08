@@ -18,10 +18,10 @@ function Simulation({ bank }) {
     () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   );
   useEffect(() => {
-    if (!running || state.collision) return undefined;
+    if (!running || state.collision || state.noFeasiblePath) return undefined;
     const timer = window.setInterval(() => setState((current) => stepHighway(bank, current)), 100);
     return () => window.clearInterval(timer);
-  }, [bank, running, state.collision]);
+  }, [bank, running, state.collision, state.noFeasiblePath]);
 
   const { ego, traffic, plan } = state;
   const left = ego.x - 20;
@@ -38,15 +38,17 @@ function Simulation({ bank }) {
     <section className="highway-panel" aria-label="Neighborhood driving simulation">
       <header className="highway-controls">
         <Button
-          label={running && !state.collision ? 'Pause' : 'Play'}
+          label={running && !state.collision && !state.noFeasiblePath ? 'Pause' : 'Play'}
           onClick={() => setRunning(!running)}
-          isDisabled={state.collision}
+          isDisabled={state.collision || state.noFeasiblePath}
         />
         <Button label="Restart" onClick={reset} />
         <output aria-live="polite">
           {state.collision
             ? `Collision with ${state.collisionReason} · restart to try again`
-            : `${Math.round(ego.speed)} m/s · ${Math.round(state.distance)} m travelled · limit ${speedLimit} m/s · target ${targetSpeed} m/s`}
+            : state.noFeasiblePath
+              ? 'No feasible trajectory · restart to try again'
+              : `${Math.round(ego.speed)} m/s · ${Math.round(state.distance)} m travelled · limit ${speedLimit} m/s · target ${targetSpeed} m/s`}
         </output>
       </header>
       <figure className="highway-figure">
@@ -93,7 +95,7 @@ function Simulation({ bank }) {
               opacity="0.13"
             />
           ))}
-          {plan && (
+          {plan?.best && (
             <polyline
               points={plan.best.points.map((point) => point.join(',')).join(' ')}
               fill="none"
@@ -137,13 +139,14 @@ function Simulation({ bank }) {
           />
         </svg>
         <figcaption>
-          Colored car and line: ego and selected path. Gray lines: 512 candidate rollouts, including
-          mirrored actions. Dashed lines predict traffic using constant acceleration and curvature.
+          Colored car and line: ego and selected path. Gray lines: feasible candidate rollouts from
+          512 actions, including mirrored actions. Dashed lines predict traffic using constant
+          acceleration and curvature.
         </figcaption>
       </figure>
       <p className="highway-cost">
-        Score = progress − predicted collision, following-gap and road-edge penalties − lane and
-        target-speed costs
+        Candidates crossing the road edge or predicted to collide are filtered out before scoring.
+        Score = progress − following-gap, lane and target-speed costs
       </p>
     </section>
   );

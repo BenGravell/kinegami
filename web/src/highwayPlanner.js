@@ -53,7 +53,7 @@ export function planHighway(bank, ego, traffic) {
   const cos = Math.cos(ego.heading);
   const sin = Math.sin(ego.heading);
   let best;
-  const paths = rows.flatMap((row) => {
+  const candidates = rows.flatMap((row) => {
     const original = rolloutCoefficients(bank, row, ego.speed, speedLimit);
     return [
       original,
@@ -67,29 +67,40 @@ export function planHighway(bank, ego, traffic) {
         ego.x + x * cos - y * sin,
         ego.y + x * sin + y * cos,
       ]);
-      let penalty = 0;
-      for (const [i, [x, y]] of points.entries()) {
-        const offset = y - roadCenter(x);
-        if (Math.abs(offset) > roadHalfWidth - 1) penalty += 100;
-        penalty += 0.015 * (offset - laneWidth / 2) ** 2;
-        penalty += 0.004 * (rollout.speeds[i] - targetSpeed) ** 2;
-        for (const prediction of predictions) {
-          const [actorX, actorY] = prediction[i];
-          const longitudinalGap = actorX - x;
-          if (Math.abs(longitudinalGap) < 5 && Math.abs(y - actorY) < 2.2) penalty += 1000;
-          // Prefer an early slowdown to reaching the next replan with no braking room.
-          const desiredGap = 6 + rollout.speeds[i] * 1.5;
-          if (longitudinalGap > 0 && longitudinalGap < desiredGap && Math.abs(y - actorY) < 3) {
-            penalty += 2 * (desiredGap - longitudinalGap);
-          }
-        }
-      }
-      const score = points.at(-1)[0] - ego.x - penalty;
-      const path = { points, score, rollout };
-      if (!best || score > best.score) best = path;
-      return path;
+      return { points, rollout };
     });
   });
+  const paths = candidates.filter(({ points }) =>
+    points.every(
+      ([x, y], i) =>
+        Math.abs(y - roadCenter(x)) <= roadHalfWidth - 1 &&
+        predictions.every((prediction) => {
+          const [actorX, actorY] = prediction[i];
+          return Math.abs(actorX - x) >= 5 || Math.abs(y - actorY) >= 2.2;
+        }),
+    ),
+  );
+  for (const path of paths) {
+    const { points, rollout } = path;
+    let penalty = 0;
+    for (const [i, [x, y]] of points.entries()) {
+      const offset = y - roadCenter(x);
+      penalty += 0.015 * (offset - laneWidth / 2) ** 2;
+      penalty += 0.004 * (rollout.speeds[i] - targetSpeed) ** 2;
+      for (const prediction of predictions) {
+        const [actorX, actorY] = prediction[i];
+        const longitudinalGap = actorX - x;
+        // Prefer an early slowdown to reaching the next replan with no braking room.
+        const desiredGap = 6 + rollout.speeds[i] * 1.5;
+        if (longitudinalGap > 0 && longitudinalGap < desiredGap && Math.abs(y - actorY) < 3) {
+          penalty += 2 * (desiredGap - longitudinalGap);
+        }
+      }
+    }
+    const score = points.at(-1)[0] - ego.x - penalty;
+    path.score = score;
+    if (!best || score > best.score) best = path;
+  }
   return { paths, best, predictions };
 }
 
@@ -110,6 +121,7 @@ export function initialHighway() {
 
 export function stepHighway(bank, state) {
   const plan = planHighway(bank, state.ego, state.traffic);
+  if (!plan.best) return { ...state, plan, noFeasiblePath: true };
   const { points, rollout } = plan.best;
   const [x, y] = points[1];
   const [localX, localY] = rollout.points[1];

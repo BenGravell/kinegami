@@ -6,6 +6,7 @@ import {
   planHighway,
   predictTraffic,
   roadCenter,
+  roadHalfWidth,
   speedLimit,
   stepHighway,
   targetSpeed,
@@ -15,19 +16,21 @@ const bank = JSON.parse(
   readFileSync(new URL('../../data/models/continuous-speed-bank.json', import.meta.url)),
 );
 
-test('scores every dictionary action against current traffic and advances one step', () => {
+test('scores only feasible dictionary actions and advances one step', () => {
   const state = initialHighway();
   assert.ok(state.traffic.every((car) => car.speed >= 0 && car.speed <= speedLimit));
   const plan = planHighway(bank, state.ego, state.traffic);
-  assert.equal(plan.paths.length, 512);
-  for (let i = 0; i < plan.paths.length; i += 2) {
-    const original = plan.paths[i].rollout;
-    const mirror = plan.paths[i + 1].rollout;
-    assert.deepEqual(mirror.speeds, original.speeds);
-    for (let j = 0; j < original.points.length; j++) {
-      assert.equal(mirror.points[j][0], original.points[j][0]);
-      assert.ok(Math.abs(mirror.points[j][1] + original.points[j][1]) < 1e-10);
-    }
+  assert.ok(plan.paths.length > 0 && plan.paths.length < 512);
+  for (const path of plan.paths) {
+    path.points.forEach(([x, y], i) => {
+      assert.ok(Math.abs(y - roadCenter(x)) <= roadHalfWidth - 1);
+      assert.ok(
+        plan.predictions.every(
+          (prediction) =>
+            Math.abs(prediction[i][0] - x) >= 5 || Math.abs(prediction[i][1] - y) >= 2.2,
+        ),
+      );
+    });
   }
   assert.equal(plan.best.score, Math.max(...plan.paths.map((path) => path.score)));
   const next = stepHighway(bank, state);
@@ -68,7 +71,7 @@ test('scores candidates against moving traffic at the matching future time', () 
   const stopped = planHighway(bank, state.ego, [car]);
   const moving = planHighway(bank, state.ego, [{ ...car, speed: 10 }]);
   assert.notDeepEqual(stopped.predictions[0].at(-1), moving.predictions[0].at(-1));
-  assert.ok(stopped.paths.some((path, i) => path.score !== moving.paths[i].score));
+  assert.notEqual(stopped.paths.length, moving.paths.length);
 });
 
 test('slows for the lead car in the default traffic scenario', () => {
@@ -84,14 +87,15 @@ test('slows for the lead car in the default traffic scenario', () => {
   assert.ok(state.ego.speed < 12);
 });
 
-test('ends the simulation when the ego vehicle crosses the road boundary', () => {
+test('stops safely when no trajectory is feasible', () => {
   const state = initialHighway();
   state.traffic = [];
   state.ego.y = roadCenter(state.ego.x) + 4;
   state.ego.speed = 0;
   const next = stepHighway(bank, state);
-  assert.equal(next.collision, true);
-  assert.equal(next.collisionReason, 'road boundary');
+  assert.equal(next.noFeasiblePath, true);
+  assert.equal(next.plan.paths.length, 0);
+  assert.deepEqual(next.ego, state.ego);
 });
 
 test('follows a winding road without traffic while keeping rollout speeds within the limit', () => {
