@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import bankUrl from '../../data/models/continuous-speed-bank.json?url';
 import { loadStoryJson } from './preloadStory.js';
-import { emberColor } from './ember.js';
+import { oceanColor } from './ocean.js';
 import {
   initialHighway,
   roadCenter,
@@ -34,7 +34,7 @@ function Simulation({ bank }) {
       while (end < scores.length && scores[end] === scores[first]) end++;
       const percentile = scores.length > 1 ? (first + end - 1) / (2 * (scores.length - 1)) : 0;
       const logCost = logRange ? Math.log1p(bestScore - scores[first]) / logRange : 0;
-      costColors.set(scores[first], emberColor((percentile + logCost) / 2));
+      costColors.set(scores[first], oceanColor((percentile + logCost) / 2));
       first = end;
     }
   }
@@ -44,6 +44,17 @@ function Simulation({ bank }) {
     const x = left + index;
     return `${x},${roadCenter(x)}`;
   }).join(' ');
+  const firstDash = Math.floor(left / 4) * 4;
+  const laneDashes = Array.from({ length: 29 }, (_, index) => {
+    const start = firstDash + index * 4;
+    return Array.from({ length: 5 }, (_, point) => {
+      const x = start + point * 0.5;
+      return `${x},${roadCenter(x)}`;
+    }).join(' ');
+  });
+  const gridSpacing = 10;
+  const gridX = Math.floor(left / gridSpacing) * gridSpacing;
+  const gridY = Math.floor((roadY - 30) / gridSpacing) * gridSpacing;
   function reset() {
     setState(initialHighway());
     setRunning(true);
@@ -76,6 +87,26 @@ function Simulation({ bank }) {
             height="60"
             fill="var(--color-background-muted)"
           />
+          <g stroke="var(--color-text-secondary)" strokeWidth="0.06" opacity="0.18">
+            {Array.from({ length: 13 }, (_, index) => (
+              <line
+                key={`x${index}`}
+                x1={gridX + index * gridSpacing}
+                x2={gridX + index * gridSpacing}
+                y1={roadY - 30}
+                y2={roadY + 30}
+              />
+            ))}
+            {Array.from({ length: 8 }, (_, index) => (
+              <line
+                key={`y${index}`}
+                x1={left}
+                x2={left + 110}
+                y1={gridY + index * gridSpacing}
+                y2={gridY + index * gridSpacing}
+              />
+            ))}
+          </g>
           <polyline
             points={roadPoints}
             fill="none"
@@ -90,13 +121,15 @@ function Simulation({ bank }) {
             strokeWidth={roadHalfWidth * 2}
             strokeLinejoin="round"
           />
-          <polyline
-            points={roadPoints}
-            fill="none"
-            stroke="var(--color-text-secondary)"
-            strokeWidth="0.12"
-            strokeDasharray="2 2"
-          />
+          {laneDashes.map((points, index) => (
+            <polyline
+              key={firstDash + index * 4}
+              points={points}
+              fill="none"
+              stroke="var(--color-text-secondary)"
+              strokeWidth="0.12"
+            />
+          ))}
           {plan?.paths.map((path, index) => (
             <polyline
               key={index}
@@ -111,7 +144,7 @@ function Simulation({ bank }) {
             <polyline
               points={plan.best.points.map((point) => point.join(',')).join(' ')}
               fill="none"
-              stroke="#000000"
+              stroke="var(--color-text-accent)"
               strokeWidth="0.3"
             />
           )}
@@ -151,9 +184,9 @@ function Simulation({ bank }) {
           />
         </svg>
         <figcaption>
-          Colored car: ego. Black line: selected path. The 512 candidate trajectories use the Ember
-          color scale, from dark for lower cost to yellow for higher cost. Colors blend cost
-          percentile and log-scaled cost distance from the best candidate. Dashed lines predict
+          Orange car and line: ego and selected path. The 512 candidate trajectories use the Ocean
+          color scale, from dark blue for lower cost to pale green for higher cost. Colors blend
+          cost percentile and log-scaled cost distance from the best candidate. Dashed lines predict
           traffic using constant acceleration and curvature.
         </figcaption>
       </figure>
