@@ -74,25 +74,19 @@ export function planHighway(bank, ego, traffic) {
     );
   const paths = candidates;
   const scorePath = (path) => {
-    const { points, rollout } = path;
+    const { points } = path;
     let penalty = 0;
     for (const [i, [x, y]] of points.entries()) {
       const offset = y - roadCenter(x);
-      penalty += 100 * Math.max(0, Math.abs(offset) - (roadHalfWidth - 1.5)) ** 2;
-      penalty += 1000 * Math.max(0, Math.abs(offset) - (roadHalfWidth - 1)) ** 2;
-      penalty += 0.015 * (offset - laneWidth / 2) ** 2;
+      penalty += 5000 * Math.max(0, Math.abs(offset) - (roadHalfWidth - 1.5)) ** 2;
+      penalty += 50000 * Math.max(0, Math.abs(offset) - (roadHalfWidth - 1)) ** 2;
       for (const prediction of predictions) {
         const [actorX, actorY] = prediction[i];
         const longitudinalGap = actorX - x;
-        const longitudinalOverlap = Math.max(0, 5 - Math.abs(longitudinalGap));
-        const lateralOverlap = Math.max(0, 2.2 - Math.abs(y - actorY));
-        penalty += 100 * longitudinalOverlap ** 2 * lateralOverlap ** 2;
-        // Keep a following gap in the same lane without penalizing a clear pass.
-        const desiredGap = 6 + rollout.speeds[i] * 3;
-        if (longitudinalGap > 0 && longitudinalGap < desiredGap) {
-          const lateralWeight = Math.max(0, 1 - Math.abs(y - actorY) / 3);
-          penalty += 10 * (desiredGap - longitudinalGap) * lateralWeight;
-        }
+        // A smooth protective envelope starts before the vehicle footprints overlap.
+        const longitudinalOverlap = Math.max(0, 1 - Math.abs(longitudinalGap) / 20);
+        const lateralOverlap = Math.max(0, 1 - Math.abs(y - actorY) / 3.2);
+        penalty += 50000 * longitudinalOverlap ** 2 * lateralOverlap ** 2;
       }
     }
     const score = points.at(-1)[0] - ego.x - penalty;
