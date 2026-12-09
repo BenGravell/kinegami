@@ -87,10 +87,10 @@ export function planHighway(bank, ego, traffic) {
         const longitudinalOverlap = Math.max(0, 5 - Math.abs(longitudinalGap));
         const lateralOverlap = Math.max(0, 2.2 - Math.abs(y - actorY));
         penalty += 100 * longitudinalOverlap ** 2 * lateralOverlap ** 2;
-        // Prefer an early slowdown to reaching the next replan with no braking room.
+        // Keep a following gap in the same lane without penalizing a clear pass.
         const desiredGap = 6 + rollout.speeds[i] * 3;
         if (longitudinalGap > 0 && longitudinalGap < desiredGap) {
-          const lateralWeight = Math.max(0, 1 - Math.abs(y - actorY) / 8);
+          const lateralWeight = Math.max(0, 1 - Math.abs(y - actorY) / 3);
           penalty += 10 * (desiredGap - longitudinalGap) * lateralWeight;
         }
       }

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import bankUrl from '../../data/models/continuous-speed-bank.json?url';
 import { loadStoryJson } from './preloadStory.js';
+import { emberColor } from './ember.js';
 import {
   initialHighway,
   roadCenter,
@@ -23,6 +24,20 @@ function Simulation({ bank }) {
   }, [bank, running, state.collision]);
 
   const { ego, traffic, plan } = state;
+  const costColors = new Map();
+  if (plan) {
+    const scores = plan.paths.map((path) => path.score).sort((a, b) => b - a);
+    const bestScore = scores[0];
+    const logRange = Math.log1p(bestScore - scores.at(-1));
+    for (let first = 0; first < scores.length;) {
+      let end = first + 1;
+      while (end < scores.length && scores[end] === scores[first]) end++;
+      const percentile = scores.length > 1 ? (first + end - 1) / (2 * (scores.length - 1)) : 0;
+      const logCost = logRange ? Math.log1p(bestScore - scores[first]) / logRange : 0;
+      costColors.set(scores[first], emberColor((percentile + logCost) / 2));
+      first = end;
+    }
+  }
   const left = ego.x - 20;
   const roadY = roadCenter(ego.x);
   const roadPoints = Array.from({ length: 151 }, (_, index) => {
@@ -82,23 +97,21 @@ function Simulation({ bank }) {
             strokeWidth="0.12"
             strokeDasharray="2 2"
           />
-          {plan?.paths
-            .filter((path) => path.feasible)
-            .map((path, index) => (
-              <polyline
-                key={index}
-                points={path.points.map((point) => point.join(',')).join(' ')}
-                fill="none"
-                stroke="var(--color-text-secondary)"
-                strokeWidth="0.08"
-                opacity="0.13"
-              />
-            ))}
-          {plan?.best?.feasible && (
+          {plan?.paths.map((path, index) => (
+            <polyline
+              key={index}
+              points={path.points.map((point) => point.join(',')).join(' ')}
+              fill="none"
+              stroke={costColors.get(path.score)}
+              strokeWidth="0.1"
+              opacity="0.65"
+            />
+          ))}
+          {plan?.best && (
             <polyline
               points={plan.best.points.map((point) => point.join(',')).join(' ')}
               fill="none"
-              stroke="var(--color-text-accent)"
+              stroke="#000000"
               strokeWidth="0.3"
             />
           )}
@@ -138,15 +151,15 @@ function Simulation({ bank }) {
           />
         </svg>
         <figcaption>
-          Colored car and line: ego and selected path. Gray lines: feasible candidate rollouts from
-          512 actions, including mirrored actions. Dashed lines predict traffic using constant
-          acceleration and curvature.
+          Colored car: ego. Black line: selected path. The 512 candidate trajectories use the Ember
+          color scale, from dark for lower cost to yellow for higher cost. Colors blend cost
+          percentile and log-scaled cost distance from the best candidate. Dashed lines predict
+          traffic using constant acceleration and curvature.
         </figcaption>
       </figure>
       <p className="highway-cost">
         All candidates are scored, with penalties for predicted collisions and leaving the road.
-        Their scores weight a nominal action, which is refined with L-BFGS. Only paths that stay on
-        the road and avoid predicted collisions are drawn.
+        Their scores weight a nominal action, which is refined with L-BFGS.
       </p>
     </section>
   );

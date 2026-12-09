@@ -83,6 +83,21 @@ test('drives the default traffic scenario', () => {
   assert.ok(closestGap > 5);
 });
 
+test('passes a slow vehicle when the adjacent lane is clear', () => {
+  let state = initialHighway();
+  state.traffic = [{ x: 40, lane: 1, speed: 5 }];
+  let passed = false;
+  for (let i = 0; i < 120; i++) {
+    state = stepHighway(bank, state);
+    assert.equal(state.collision, false, `collision at step ${i}`);
+    if (state.ego.x > state.traffic[0].x + 5) {
+      passed = true;
+      break;
+    }
+  }
+  assert.ok(passed, 'ego should pass the slow vehicle');
+});
+
 test('scores off-road candidates instead of filtering them out', () => {
   const state = initialHighway();
   state.traffic = [];
