@@ -18,10 +18,10 @@ function Simulation({ bank }) {
     () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   );
   useEffect(() => {
-    if (!running || state.collision) return undefined;
+    if (!running) return undefined;
     const timer = window.setInterval(() => setState((current) => stepHighway(bank, current)), 100);
     return () => window.clearInterval(timer);
-  }, [bank, running, state.collision]);
+  }, [bank, running]);
 
   const { ego, traffic, plan } = state;
   const costColors = new Map();
@@ -62,16 +62,10 @@ function Simulation({ bank }) {
   return (
     <section className="highway-panel" aria-label="Neighborhood driving simulation">
       <header className="highway-controls">
-        <Button
-          label={running && !state.collision ? 'Pause' : 'Play'}
-          onClick={() => setRunning(!running)}
-          isDisabled={state.collision}
-        />
+        <Button label={running ? 'Pause' : 'Play'} onClick={() => setRunning(!running)} />
         <Button label="Restart" onClick={reset} />
         <output aria-live="polite">
-          {state.collision
-            ? `Collision with ${state.collisionReason} · restart to try again`
-            : `${Math.round(ego.speed)} m/s · ${Math.round(state.distance)} m travelled · limit ${speedLimit} m/s`}
+          {`${Math.round(ego.speed)} m/s · ${Math.round(state.distance)} m travelled · limit ${speedLimit} m/s${state.collision ? ' · collision' : ''}`}
         </output>
       </header>
       <figure className="highway-figure">
@@ -182,17 +176,29 @@ function Simulation({ bank }) {
             fill="var(--color-text-accent)"
             transform={`rotate(${(ego.heading * 180) / Math.PI} ${ego.x} ${ego.y})`}
           />
+          {state.collisions?.map((collision, index) => (
+            <circle
+              key={index}
+              cx={collision.x}
+              cy={collision.y}
+              r="2"
+              fill="#e00000"
+              fillOpacity="0.35"
+              stroke="#e00000"
+              strokeWidth="0.3"
+            />
+          ))}
         </svg>
         <figcaption>
           Orange car and line: ego and selected path. The 512 candidate trajectories use the Ocean
           color scale, from dark blue for lower cost to pale green for higher cost. Colors blend
           cost percentile and log-scaled cost distance from the best candidate. Dashed lines predict
-          traffic using constant acceleration and curvature.
+          traffic using constant acceleration and curvature. Red circles mark current collisions.
         </figcaption>
       </figure>
       <p className="highway-cost">
         All candidates are scored, with penalties for predicted collisions and leaving the road.
-        Their scores weight a nominal action, which is refined with L-BFGS.
+        Their scores weight a nominal action; the better of it and the best candidate is selected.
       </p>
     </section>
   );

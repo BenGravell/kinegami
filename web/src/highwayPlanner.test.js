@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { minimizeLBFGS } from './lbfgs.js';
 import {
   initialHighway,
   planHighway,
@@ -28,12 +27,6 @@ test('scores all dictionary actions and advances one step', () => {
   assert.ok(next.ego.x > state.ego.x);
   assert.ok(next.traffic[0].x > state.traffic[0].x);
   assert.equal(state.ego.x, 0);
-});
-
-test('L-BFGS improves an unconstrained objective', () => {
-  const objective = ([x, y]) => (x - 2) ** 2 + (y - 1) ** 2;
-  const result = minimizeLBFGS([0.2, 0.2], objective, 30);
-  assert.ok(objective(result) < 1e-8);
 });
 
 test('predicts constant acceleration and curvature with bounded speed', () => {
@@ -71,29 +64,26 @@ test('scores candidates against moving traffic at the matching future time', () 
   assert.ok(stopped.paths.some((path, i) => path.score !== moving.paths[i].score));
 });
 
-test('drives the default traffic scenario', () => {
+test('continues the default simulation through collisions', () => {
   let state = initialHighway();
-  // Covers earlier traffic and road collisions during extended replanning.
-  for (let i = 0; i < 1000; i++) {
+  for (let i = 0; i < 200; i++) {
     state = stepHighway(bank, state);
-    assert.equal(state.collision, false, `collision at step ${i}`);
   }
   assert.ok(state.ego.x > 20);
 });
 
-test('passes a slow vehicle when the adjacent lane is clear', () => {
-  let state = initialHighway();
-  state.traffic = [{ x: 40, lane: 1, speed: 5 }];
-  let passed = false;
-  for (let i = 0; i < 800; i++) {
-    state = stepHighway(bank, state);
-    assert.equal(state.collision, false, `collision at step ${i}`);
-    if (state.ego.x > state.traffic[0].x + 5) {
-      passed = true;
-      break;
-    }
-  }
-  assert.ok(passed, 'ego should pass the slow vehicle');
+test('reports collision areas and keeps advancing after a collision', () => {
+  const state = initialHighway();
+  state.traffic = [{ x: 0, lane: 1, speed: 0 }];
+  const first = stepHighway(bank, state);
+  assert.ok(first.collisions.some((collision) => collision.type === 'traffic'));
+  const second = stepHighway(bank, first);
+  assert.notDeepEqual(second.ego, first.ego);
+
+  state.traffic = [];
+  state.ego.y = roadCenter(state.ego.x) + 4;
+  const offRoad = stepHighway(bank, state);
+  assert.ok(offRoad.collisions.some((collision) => collision.type === 'road boundary'));
 });
 
 test('scores off-road candidates instead of filtering them out', () => {

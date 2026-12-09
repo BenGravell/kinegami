@@ -1,6 +1,5 @@
 import { continuousSpeedCoefficients } from './continuousSpeed.js';
 import { rolloutCoefficients } from './rollout.js';
-import { minimizeLBFGS } from './lbfgs.js';
 
 export const laneWidth = 3.4;
 export const roadHalfWidth = laneWidth;
@@ -78,14 +77,18 @@ export function planHighway(bank, ego, traffic) {
     let penalty = 0;
     for (const [i, [x, y]] of points.entries()) {
       const offset = y - roadCenter(x);
-      penalty += 5000 * Math.max(0, Math.abs(offset) - (roadHalfWidth - 1.5)) ** 2;
-      penalty += 50000 * Math.max(0, Math.abs(offset) - (roadHalfWidth - 1)) ** 2;
+      penalty += 25000 * Math.max(0, Math.abs(offset) - (roadHalfWidth - 1.5)) ** 2;
       for (const prediction of predictions) {
         const [actorX, actorY] = prediction[i];
         const longitudinalGap = actorX - x;
         // A smooth protective envelope starts before the vehicle footprints overlap.
-        const longitudinalOverlap = Math.max(0, 1 - Math.abs(longitudinalGap) / 20);
-        const lateralOverlap = Math.max(0, 1 - Math.abs(y - actorY) / 3.2);
+        const longitudinalOverlap = Math.max(0, 1 - Math.abs(longitudinalGap) / 25);
+        // Compare offsets from the road at each car, so a bend is not mistaken
+        // for lateral separation. Fade quickly between overlapping and clear lanes.
+        const transverseGap =
+          Math.abs(offset - (actorY - roadCenter(actorX))) *
+          Math.cos(roadHeading((x + actorX) / 2));
+        const lateralOverlap = Math.max(0, 1 - transverseGap / 3.2);
         penalty += 50000 * longitudinalOverlap ** 2 * lateralOverlap ** 2;
       }
     }
@@ -105,11 +108,10 @@ export function planHighway(bank, ego, traffic) {
     (_, i) =>
       paths.reduce((sum, path, j) => sum + weights[j] * path.coefficients[i], 0) / weightSum,
   );
-  const evaluate = (coefficients) => -scorePath(makePath(coefficients));
-  const refined = makePath(minimizeLBFGS(nominal, evaluate));
-  refined.score = scorePath(refined);
-  refined.feasible = feasible(refined);
-  const best = refined.score >= sampledBest.score ? refined : sampledBest;
+  const nominalPath = makePath(nominal);
+  nominalPath.score = scorePath(nominalPath);
+  nominalPath.feasible = feasible(nominalPath);
+  const best = nominalPath.score >= sampledBest.score ? nominalPath : sampledBest;
   return { paths, best, predictions, nominal };
 }
 
@@ -142,18 +144,26 @@ export function stepHighway(bank, state) {
     if (moved.x < ego.x - 25) moved.x += 250;
     return moved;
   });
-  const vehicleCollision = traffic.some((car) => {
+  const collisions = traffic.flatMap((car) => {
     const observed = trafficPose(car);
-    return Math.abs(x - observed.x) < 4.5 && Math.abs(y - observed.y) < 1.9;
+    return Math.abs(x - observed.x) < 4.5 && Math.abs(y - observed.y) < 1.9
+      ? [{ x: (x + observed.x) / 2, y: (y + observed.y) / 2, type: 'traffic' }]
+      : [];
   });
-  const roadCollision = Math.abs(y - roadCenter(x)) > roadHalfWidth - 1;
-  const collisionReason = roadCollision ? 'road boundary' : vehicleCollision ? 'traffic' : null;
+  const offset = y - roadCenter(x);
+  if (Math.abs(offset) > roadHalfWidth - 1) {
+    collisions.push({
+      x,
+      y: roadCenter(x) + Math.sign(offset) * roadHalfWidth,
+      type: 'road boundary',
+    });
+  }
   return {
     ego,
     traffic,
     distance: Math.max(0, x),
-    collision: Boolean(collisionReason),
-    collisionReason,
+    collision: collisions.length > 0,
+    collisions,
     plan,
   };
 }
