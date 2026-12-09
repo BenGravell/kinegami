@@ -9,7 +9,6 @@ import {
   roadCenter,
   speedLimit,
   stepHighway,
-  targetSpeed,
 } from './highwayPlanner.js';
 
 const bank = JSON.parse(
@@ -105,7 +104,7 @@ test('predicted collisions reduce candidate scores without excluding them', () =
 test('follows a winding road without traffic while keeping rollout speeds within the limit', () => {
   let state = initialHighway();
   state.traffic = [];
-  assert.ok(targetSpeed >= 0 && targetSpeed <= speedLimit && speedLimit <= 20);
+  assert.ok(speedLimit > 0 && speedLimit <= 20);
   for (let i = 0; i < 120; i++) {
     state = stepHighway(bank, state);
     assert.ok(state.ego.speed >= 0 && state.ego.speed <= speedLimit);

@@ -8,7 +8,6 @@ import {
   roadHalfWidth,
   speedLimit,
   stepHighway,
-  targetSpeed,
   trafficPose,
 } from './highwayPlanner.js';
 
@@ -46,7 +45,7 @@ function Simulation({ bank }) {
         <output aria-live="polite">
           {state.collision
             ? `Collision with ${state.collisionReason} · restart to try again`
-            : `${Math.round(ego.speed)} m/s · ${Math.round(state.distance)} m travelled · limit ${speedLimit} m/s · target ${targetSpeed} m/s`}
+            : `${Math.round(ego.speed)} m/s · ${Math.round(state.distance)} m travelled · limit ${speedLimit} m/s`}
         </output>
       </header>
       <figure className="highway-figure">

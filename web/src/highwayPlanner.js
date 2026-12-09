@@ -5,7 +5,6 @@ import { minimizeLBFGS } from './lbfgs.js';
 export const laneWidth = 3.4;
 export const roadHalfWidth = laneWidth;
 export const speedLimit = 20;
-export const targetSpeed = 12;
 
 // Superimposed long and short bends form a continuous neighborhood route.
 export function roadCenter(x) {
@@ -82,7 +81,6 @@ export function planHighway(bank, ego, traffic) {
       penalty += 100 * Math.max(0, Math.abs(offset) - (roadHalfWidth - 1.5)) ** 2;
       penalty += 1000 * Math.max(0, Math.abs(offset) - (roadHalfWidth - 1)) ** 2;
       penalty += 0.015 * (offset - laneWidth / 2) ** 2;
-      penalty += 0.1 * (rollout.speeds[i] - targetSpeed) ** 2;
       for (const prediction of predictions) {
         const [actorX, actorY] = prediction[i];
         const longitudinalGap = actorX - x;
@@ -90,9 +88,9 @@ export function planHighway(bank, ego, traffic) {
         const lateralOverlap = Math.max(0, 2.2 - Math.abs(y - actorY));
         penalty += 100 * longitudinalOverlap ** 2 * lateralOverlap ** 2;
         // Prefer an early slowdown to reaching the next replan with no braking room.
-        const desiredGap = 6 + rollout.speeds[i] * 1.5;
+        const desiredGap = 6 + rollout.speeds[i] * 3;
         if (longitudinalGap > 0 && longitudinalGap < desiredGap) {
-          const lateralWeight = Math.max(0, 1 - Math.abs(y - actorY) / 5);
+          const lateralWeight = Math.max(0, 1 - Math.abs(y - actorY) / 8);
           penalty += 10 * (desiredGap - longitudinalGap) * lateralWeight;
         }
       }
