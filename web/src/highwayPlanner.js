@@ -1,5 +1,6 @@
 import { continuousSpeedCoefficients } from './continuousSpeed.js';
 import { rolloutCoefficients } from './rollout.js';
+import { minimizeLBFGS } from './lbfgs.js';
 
 export const laneWidth = 3.4;
 export const roadHalfWidth = laneWidth;
@@ -52,25 +53,18 @@ export function planHighway(bank, ego, traffic) {
   );
   const cos = Math.cos(ego.heading);
   const sin = Math.sin(ego.heading);
-  let best;
+  const makePath = (coefficients) => {
+    const rollout = rolloutCoefficients(bank, coefficients, ego.speed, speedLimit);
+    const points = rollout.points.map(([x, y]) => [
+      ego.x + x * cos - y * sin,
+      ego.y + x * sin + y * cos,
+    ]);
+    return { points, rollout, coefficients };
+  };
   const candidates = rows.flatMap((row) => {
-    const original = rolloutCoefficients(bank, row, ego.speed, speedLimit);
-    return [
-      original,
-      {
-        ...original,
-        points: original.points.map(([x, y]) => [x, -y]),
-        heading: -original.heading,
-      },
-    ].map((rollout) => {
-      const points = rollout.points.map(([x, y]) => [
-        ego.x + x * cos - y * sin,
-        ego.y + x * sin + y * cos,
-      ]);
-      return { points, rollout };
-    });
+    return [makePath(row), makePath(row.map((value, i) => (i < 4 ? value : -value)))];
   });
-  const paths = candidates.filter(({ points }) =>
+  const feasible = ({ points }) =>
     points.every(
       ([x, y], i) =>
         Math.abs(y - roadCenter(x)) <= roadHalfWidth - 1 &&
@@ -78,30 +72,53 @@ export function planHighway(bank, ego, traffic) {
           const [actorX, actorY] = prediction[i];
           return Math.abs(actorX - x) >= 5 || Math.abs(y - actorY) >= 2.2;
         }),
-    ),
-  );
-  for (const path of paths) {
+    );
+  const paths = candidates;
+  const scorePath = (path) => {
     const { points, rollout } = path;
     let penalty = 0;
     for (const [i, [x, y]] of points.entries()) {
       const offset = y - roadCenter(x);
+      penalty += 100 * Math.max(0, Math.abs(offset) - (roadHalfWidth - 1.5)) ** 2;
+      penalty += 1000 * Math.max(0, Math.abs(offset) - (roadHalfWidth - 1)) ** 2;
       penalty += 0.015 * (offset - laneWidth / 2) ** 2;
-      penalty += 0.004 * (rollout.speeds[i] - targetSpeed) ** 2;
+      penalty += 0.1 * (rollout.speeds[i] - targetSpeed) ** 2;
       for (const prediction of predictions) {
         const [actorX, actorY] = prediction[i];
         const longitudinalGap = actorX - x;
+        const longitudinalOverlap = Math.max(0, 5 - Math.abs(longitudinalGap));
+        const lateralOverlap = Math.max(0, 2.2 - Math.abs(y - actorY));
+        penalty += 100 * longitudinalOverlap ** 2 * lateralOverlap ** 2;
         // Prefer an early slowdown to reaching the next replan with no braking room.
         const desiredGap = 6 + rollout.speeds[i] * 1.5;
-        if (longitudinalGap > 0 && longitudinalGap < desiredGap && Math.abs(y - actorY) < 3) {
-          penalty += 2 * (desiredGap - longitudinalGap);
+        if (longitudinalGap > 0 && longitudinalGap < desiredGap) {
+          const lateralWeight = Math.max(0, 1 - Math.abs(y - actorY) / 5);
+          penalty += 10 * (desiredGap - longitudinalGap) * lateralWeight;
         }
       }
     }
     const score = points.at(-1)[0] - ego.x - penalty;
-    path.score = score;
-    if (!best || score > best.score) best = path;
+    return score;
+  };
+  for (const path of paths) {
+    path.score = scorePath(path);
+    path.feasible = feasible(path);
   }
-  return { paths, best, predictions };
+  const sampledBest = paths.reduce((best, path) => (path.score > best.score ? path : best));
+  // Subtract the best score before exponentiation for numerical stability.
+  const temperature = 10;
+  const weights = paths.map((path) => Math.exp((path.score - sampledBest.score) / temperature));
+  const weightSum = weights.reduce((sum, weight) => sum + weight, 0);
+  const nominal = sampledBest.coefficients.map(
+    (_, i) =>
+      paths.reduce((sum, path, j) => sum + weights[j] * path.coefficients[i], 0) / weightSum,
+  );
+  const evaluate = (coefficients) => -scorePath(makePath(coefficients));
+  const refined = makePath(minimizeLBFGS(nominal, evaluate));
+  refined.score = scorePath(refined);
+  refined.feasible = feasible(refined);
+  const best = refined.score >= sampledBest.score ? refined : sampledBest;
+  return { paths, best, predictions, nominal };
 }
 
 export function initialHighway() {
@@ -121,7 +138,6 @@ export function initialHighway() {
 
 export function stepHighway(bank, state) {
   const plan = planHighway(bank, state.ego, state.traffic);
-  if (!plan.best) return { ...state, plan, noFeasiblePath: true };
   const { points, rollout } = plan.best;
   const [x, y] = points[1];
   const [localX, localY] = rollout.points[1];

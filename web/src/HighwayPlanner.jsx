@@ -18,10 +18,10 @@ function Simulation({ bank }) {
     () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   );
   useEffect(() => {
-    if (!running || state.collision || state.noFeasiblePath) return undefined;
+    if (!running || state.collision) return undefined;
     const timer = window.setInterval(() => setState((current) => stepHighway(bank, current)), 100);
     return () => window.clearInterval(timer);
-  }, [bank, running, state.collision, state.noFeasiblePath]);
+  }, [bank, running, state.collision]);
 
   const { ego, traffic, plan } = state;
   const left = ego.x - 20;
@@ -38,17 +38,15 @@ function Simulation({ bank }) {
     <section className="highway-panel" aria-label="Neighborhood driving simulation">
       <header className="highway-controls">
         <Button
-          label={running && !state.collision && !state.noFeasiblePath ? 'Pause' : 'Play'}
+          label={running && !state.collision ? 'Pause' : 'Play'}
           onClick={() => setRunning(!running)}
-          isDisabled={state.collision || state.noFeasiblePath}
+          isDisabled={state.collision}
         />
         <Button label="Restart" onClick={reset} />
         <output aria-live="polite">
           {state.collision
             ? `Collision with ${state.collisionReason} · restart to try again`
-            : state.noFeasiblePath
-              ? 'No feasible trajectory · restart to try again'
-              : `${Math.round(ego.speed)} m/s · ${Math.round(state.distance)} m travelled · limit ${speedLimit} m/s · target ${targetSpeed} m/s`}
+            : `${Math.round(ego.speed)} m/s · ${Math.round(state.distance)} m travelled · limit ${speedLimit} m/s · target ${targetSpeed} m/s`}
         </output>
       </header>
       <figure className="highway-figure">
@@ -85,17 +83,19 @@ function Simulation({ bank }) {
             strokeWidth="0.12"
             strokeDasharray="2 2"
           />
-          {plan?.paths.map((path, index) => (
-            <polyline
-              key={index}
-              points={path.points.map((point) => point.join(',')).join(' ')}
-              fill="none"
-              stroke="var(--color-text-secondary)"
-              strokeWidth="0.08"
-              opacity="0.13"
-            />
-          ))}
-          {plan?.best && (
+          {plan?.paths
+            .filter((path) => path.feasible)
+            .map((path, index) => (
+              <polyline
+                key={index}
+                points={path.points.map((point) => point.join(',')).join(' ')}
+                fill="none"
+                stroke="var(--color-text-secondary)"
+                strokeWidth="0.08"
+                opacity="0.13"
+              />
+            ))}
+          {plan?.best?.feasible && (
             <polyline
               points={plan.best.points.map((point) => point.join(',')).join(' ')}
               fill="none"
@@ -145,8 +145,9 @@ function Simulation({ bank }) {
         </figcaption>
       </figure>
       <p className="highway-cost">
-        Candidates crossing the road edge or predicted to collide are filtered out before scoring.
-        Score = progress − following-gap, lane and target-speed costs
+        All candidates are scored, with penalties for predicted collisions and leaving the road.
+        Their scores weight a nominal action, which is refined with L-BFGS. Only paths that stay on
+        the road and avoid predicted collisions are drawn.
       </p>
     </section>
   );
