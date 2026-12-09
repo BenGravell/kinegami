@@ -6,13 +6,41 @@ import {
   planHighway,
   predictTraffic,
   roadCenter,
+  roadFollowingCoefficients,
+  roadHeading,
   speedLimit,
   stepHighway,
 } from './highwayPlanner.js';
+import { rolloutCoefficients } from './rollout.js';
 
 const bank = JSON.parse(
   readFileSync(new URL('../../data/models/continuous-speed-bank.json', import.meta.url)),
 );
+
+test('road-following baseline tracks bends and corrects a lateral offset', () => {
+  for (const x of [0, 60, 120, 200]) {
+    const ego = { x, y: roadCenter(x) + 2.2, heading: roadHeading(x), speed: 10 };
+    const coefficients = roadFollowingCoefficients(bank, ego);
+    assert.deepEqual(coefficients.slice(0, 4), [0, 0, 0, 0]);
+    const rollout = rolloutCoefficients(bank, coefficients, ego.speed, speedLimit);
+    const [localX, localY] = rollout.points.at(-1);
+    const worldX = x + localX * Math.cos(ego.heading) - localY * Math.sin(ego.heading);
+    const worldY = ego.y + localX * Math.sin(ego.heading) + localY * Math.cos(ego.heading);
+    assert.ok(Math.abs(worldY - roadCenter(worldX) - 1.7) < 0.8, `baseline at x=${x}`);
+  }
+});
+
+test('candidate actions include a mirrored deviation from the road baseline', () => {
+  const state = initialHighway();
+  const { paths, baseline } = planHighway(bank, state.ego, []);
+  assert.ok(baseline.slice(4).some((value) => Math.abs(value) > 1e-4));
+  assert.deepEqual(paths[0].coefficients.slice(0, 4), paths[1].coefficients.slice(0, 4));
+  for (let i = 4; i < 8; i++) {
+    assert.ok(
+      Math.abs((paths[0].coefficients[i] + paths[1].coefficients[i]) / 2 - baseline[i]) < 1e-9,
+    );
+  }
+});
 
 test('scores all dictionary actions and advances one step', () => {
   const state = initialHighway();
@@ -21,6 +49,14 @@ test('scores all dictionary actions and advances one step', () => {
   assert.equal(plan.paths.length, 512);
   assert.ok(plan.paths.some((path) => !path.feasible));
   assert.ok(plan.paths.every((path) => Number.isFinite(path.score)));
+  assert.ok(
+    plan.paths.every(
+      (path) =>
+        bank.decoder.scale[1] *
+          path.coefficients.slice(4).reduce((sum, value) => sum + Math.abs(value), 0) <=
+        bank.speed_model.curvature_limit_per_m + 1e-12,
+    ),
+  );
   assert.ok(plan.best.score >= Math.max(...plan.paths.map((path) => path.score)));
   assert.equal(plan.nominal.length, 8);
   const next = stepHighway(bank, state);

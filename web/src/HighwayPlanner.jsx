@@ -197,8 +197,9 @@ function Simulation({ bank }) {
         </figcaption>
       </figure>
       <p className="highway-cost">
-        All candidates are scored, with penalties for predicted collisions and leaving the road.
-        Their scores weight a nominal action; the better of it and the best candidate is selected.
+        Dictionary actions are added to a road-following baseline, then scored with penalties for
+        predicted collisions and leaving the road. Their scores weight a nominal action; the better
+        of it and the best candidate is selected.
       </p>
     </section>
   );

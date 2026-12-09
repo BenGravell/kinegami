@@ -44,8 +44,66 @@ export function predictTraffic(car, frames, rate) {
   return points;
 }
 
+// Fit a feedback road-following rollout in the bank's four curvature modes.
+export function roadFollowingCoefficients(bank, ego) {
+  const { modes, offset } = bank.decoder;
+  const limit = bank.speed_model.curvature_limit_per_m ?? Infinity;
+  const lane = ego.y - roadCenter(ego.x) < 0 ? -1 : 1;
+  const lookahead = Math.max(12, ego.speed * 1.5);
+  const normal = Array.from({ length: 4 }, () => Array(5).fill(0));
+  let { x, y, heading } = ego;
+  for (let t = 0; t < bank.frames - 1; t++) {
+    const lateralError = y - roadCenter(x) - (lane * laneWidth) / 2;
+    const desiredHeading = roadHeading(x) - Math.atan2(lateralError, lookahead);
+    const headingError = Math.atan2(
+      Math.sin(desiredHeading - heading),
+      Math.cos(desiredHeading - heading),
+    );
+    const curvature = Math.max(
+      -limit,
+      Math.min(limit, roadCurvature(x) + (2 * Math.sin(headingError)) / lookahead),
+    );
+    const basis = modes.slice(4, 8).map((mode) => mode[2 * t + 1]);
+    for (let i = 0; i < 4; i++) {
+      for (let j = 0; j < 4; j++) normal[i][j] += basis[i] * basis[j];
+      normal[i][4] += basis[i] * (curvature - offset[t][1]);
+    }
+    const distance = Math.min(speedLimit, ego.speed) / bank.sample_rate_hz;
+    const turn = distance * curvature;
+    x += distance * Math.cos(heading + turn / 2);
+    y += distance * Math.sin(heading + turn / 2);
+    heading += turn;
+  }
+  // Pivoted elimination solves the four-variable least-squares system.
+  for (let i = 0; i < 4; i++) {
+    let pivot = i;
+    for (let j = i + 1; j < 4; j++)
+      if (Math.abs(normal[j][i]) > Math.abs(normal[pivot][i])) pivot = j;
+    [normal[i], normal[pivot]] = [normal[pivot], normal[i]];
+    if (Math.abs(normal[i][i]) < 1e-12) return Array(8).fill(0);
+    const divisor = normal[i][i];
+    for (let j = i; j < 5; j++) normal[i][j] /= divisor;
+    for (let row = 0; row < 4; row++) {
+      if (row === i) continue;
+      const factor = normal[row][i];
+      for (let j = i; j < 5; j++) normal[row][j] -= factor * normal[i][j];
+    }
+  }
+  return [0, 0, 0, 0, ...normal.map((row) => row[4])];
+}
+
+function limitCombinedCurvature(bank, coefficients) {
+  const limit = bank.speed_model.curvature_limit_per_m;
+  if (limit === undefined) return coefficients;
+  const bound =
+    bank.decoder.scale[1] * coefficients.slice(4).reduce((sum, value) => sum + Math.abs(value), 0);
+  const scale = bound > limit ? limit / bound : 1;
+  return coefficients.map((value, i) => (i < 4 ? value : value * scale));
+}
+
 export function planHighway(bank, ego, traffic) {
   const rows = continuousSpeedCoefficients(bank, ego.speed, 256);
+  const baseline = roadFollowingCoefficients(bank, ego);
   const predictions = traffic.map((car) =>
     predictTraffic(trafficPose(car), bank.frames, bank.sample_rate_hz),
   );
@@ -59,9 +117,16 @@ export function planHighway(bank, ego, traffic) {
     ]);
     return { points, rollout, coefficients };
   };
-  const candidates = rows.flatMap((row) => {
-    return [makePath(row), makePath(row.map((value, i) => (i < 4 ? value : -value)))];
-  });
+  const candidates = rows.flatMap((row) =>
+    [1, -1].map((sign) =>
+      makePath(
+        limitCombinedCurvature(
+          bank,
+          row.map((value, i) => (i < 4 ? value : baseline[i] + sign * value)),
+        ),
+      ),
+    ),
+  );
   const feasible = ({ points }) =>
     points.every(
       ([x, y], i) =>
@@ -112,7 +177,7 @@ export function planHighway(bank, ego, traffic) {
   nominalPath.score = scorePath(nominalPath);
   nominalPath.feasible = feasible(nominalPath);
   const best = nominalPath.score >= sampledBest.score ? nominalPath : sampledBest;
-  return { paths, best, predictions, nominal };
+  return { paths, best, predictions, nominal, baseline };
 }
 
 export function initialHighway() {
