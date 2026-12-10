@@ -364,11 +364,11 @@ export function initialHighway() {
   return {
     ego: { x: 0, y: laneWidth / 2, heading: roadHeading(0), speed: 10 },
     traffic: [
-      { x: 55, lane: 1, speed: 10, targetSpeed: 10, nextChange: 9, changeInterval: 27 },
-      { x: 90, lane: -1, speed: 12, targetSpeed: 12, nextChange: 16, changeInterval: 31 },
-      { x: 130, lane: 1, speed: 14, targetSpeed: 14, nextChange: 23, changeInterval: 29 },
-      { x: 175, lane: -1, speed: 16, targetSpeed: 16, nextChange: 30, changeInterval: 33 },
-      { x: 220, lane: 1, speed: 18, targetSpeed: 18, nextChange: 37, changeInterval: 35 },
+      { x: 55, lane: 1, speed: 10, targetSpeed: 10, nextChange: 5, changeInterval: 13 },
+      { x: 90, lane: -1, speed: 12, targetSpeed: 12, nextChange: 8, changeInterval: 15 },
+      { x: 130, lane: 1, speed: 14, targetSpeed: 14, nextChange: 12, changeInterval: 14 },
+      { x: 175, lane: -1, speed: 16, targetSpeed: 16, nextChange: 15, changeInterval: 16 },
+      { x: 220, lane: 1, speed: 18, targetSpeed: 18, nextChange: 19, changeInterval: 17 },
     ],
     distance: 0,
     collision: false,
@@ -384,8 +384,8 @@ export function randomHighway(random = Math.random) {
       lane: random() < 0.5 ? -1 : 1,
       speed,
       targetSpeed: speed,
-      nextChange: 8 + random() * 30,
-      changeInterval: 25 + random() * 15,
+      nextChange: 4 + random() * 15,
+      changeInterval: 12 + random() * 8,
     };
   });
   return {
