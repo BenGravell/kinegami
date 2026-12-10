@@ -397,21 +397,22 @@ footer a {
 }
 
 .story {
-  --story-action-size: 2.85rem;
+  --story-action-size: min(2.85rem, calc((100vw - 5 * var(--spacing-1)) / 6));
+  --story-action-height: calc(var(--story-action-size) + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   block-size: 100dvh;
   overflow: clip;
+  padding-block-end: var(--story-action-height);
   background: var(--color-background-surface);
 }
 
 .story-header {
-  --story-actions-width: calc(6 * var(--story-action-size) + 5 * var(--spacing-1));
   position: relative;
   flex: none;
   z-index: 5;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--story-actions-width);
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: var(--spacing-1) var(--spacing-4);
   padding: var(--spacing-2) clamp(1rem, 4vw, 4rem);
@@ -1202,9 +1203,15 @@ footer a {
 }
 
 .story-actions {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 6;
   display: grid;
-  grid-template-columns: repeat(5, var(--story-action-size));
+  grid-template-columns: repeat(6, var(--story-action-size));
+  justify-content: center;
   gap: var(--spacing-1);
+  padding-block-end: env(safe-area-inset-bottom);
+  background: var(--color-background-surface);
 }
 
 .story-actions > :is(a, button) {
@@ -1241,8 +1248,9 @@ footer a {
 }
 
 .story-phase-meter {
-  position: absolute;
-  inset: auto 0 0;
+  position: fixed;
+  inset: auto 0 env(safe-area-inset-bottom);
+  z-index: 7;
   inline-size: 100%;
   block-size: var(--spacing-1);
   pointer-events: none;
@@ -1294,11 +1302,6 @@ footer a {
 }
 
 @media (max-width: 57rem), (hover: none) and (max-height: 28rem) {
-  .story {
-    --story-action-height: calc(var(--story-action-size) + env(safe-area-inset-bottom));
-    padding-block-end: var(--story-action-height);
-  }
-
   .story-header {
     display: contents;
   }
@@ -1368,27 +1371,12 @@ footer a {
     font-size: var(--font-size-base);
   }
 
-  .story-actions {
-    position: fixed;
-    inset: auto 0 0;
-    z-index: 6;
-    justify-content: center;
-    padding-block-end: env(safe-area-inset-bottom);
-    background: var(--color-background-surface);
-  }
-
   .story-actions > * {
     padding: 0;
   }
 
   .story-actions > :focus-visible {
     outline-offset: calc(-1 * var(--spacing-1));
-  }
-
-  .story-phase-meter {
-    position: fixed;
-    inset-block-end: env(safe-area-inset-bottom);
-    z-index: 7;
   }
 }
 
