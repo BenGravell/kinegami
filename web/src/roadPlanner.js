@@ -298,11 +298,12 @@ export function planHighway(bank, ego, traffic, road) {
   const paths = candidates;
   const scorePath = (path) => {
     const { points } = path;
-    let penalty = 0;
+    let roadPenalty = 0;
+    let trafficPenalty = 0;
     for (const [i, [x, y]] of points.entries()) {
       const center = roadCenter(x, road);
       const offset = y - center;
-      penalty += 25000 * Math.max(0, Math.abs(offset) - (roadHalfWidth - 1.5)) ** 2;
+      roadPenalty += 25000 * Math.max(0, Math.abs(offset) - (roadHalfWidth - 1.5)) ** 2;
       for (let actor = 0; actor < predictions.length; actor++) {
         const [actorX, actorY] = predictions[actor][i];
         // Longitudinal separation is at least the absolute x separation.
@@ -310,11 +311,12 @@ export function planHighway(bank, ego, traffic, road) {
         const cosine = Math.cos(roadHeading((x + actorX) / 2, road));
         const longitudinal = (actorX - x) / cosine;
         const lateral = (actorY - predictionCenters[actor][i] - (y - center)) * cosine;
-        penalty += trafficCollisionCost(longitudinal, lateral);
+        trafficPenalty += trafficCollisionCost(longitudinal, lateral);
       }
     }
-    const score = points.at(-1)[0] - ego.x - penalty;
-    return score;
+    const progress = points.at(-1)[0] - ego.x;
+    path.costTerms = { progress, roadPenalty, trafficPenalty };
+    return progress - roadPenalty - trafficPenalty;
   };
   for (const path of paths) {
     path.score = scorePath(path);
@@ -384,8 +386,16 @@ export function stepHighway(bank, state) {
   const [localX, localY] = rollout.points[1];
   // Midpoint integration gives half the first interval's heading change.
   const heading = state.ego.heading + 2 * Math.atan2(localY, localX);
-  const ego = { x, y, heading, speed: rollout.speeds[1] };
   const dt = 1 / bank.sample_rate_hz;
+  const speed = rollout.speeds[1];
+  const ego = {
+    x,
+    y,
+    heading,
+    speed,
+    longitudinalAcceleration: (speed - state.ego.speed) / dt,
+    lateralAcceleration: (((state.ego.speed + speed) / 2) * (heading - state.ego.heading)) / dt,
+  };
   const traffic = stepTraffic(state.traffic, dt, state.ego, road);
   for (const [index, car] of traffic.entries()) {
     const newX = car.x + 250;

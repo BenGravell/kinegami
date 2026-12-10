@@ -69,6 +69,86 @@ function predictionRibbon(points, heading) {
     .join(' ');
 }
 
+function PlannerMetrics({ ego, terms }) {
+  const rows = [
+    ['Progress reward', terms?.progress, 100],
+    ['Road penalty', terms?.roadPenalty, 50000],
+    ['Traffic penalty', terms?.trafficPenalty, 50000],
+  ];
+  const longitudinal = (ego.longitudinalAcceleration ?? 0) / 9.81;
+  const lateral = (ego.lateralAcceleration ?? 0) / 9.81;
+  const clamp = (value) => Math.max(-1, Math.min(1, value));
+  return (
+    <Grid
+      className="highway-extra-metrics"
+      columns={{ minWidth: 220, max: 2 }}
+      gap={2}
+      width="100%"
+    >
+      <Card variant="muted" padding={2}>
+        <strong>Selected trajectory score terms</strong>
+        <svg
+          className="highway-cost-chart"
+          viewBox="0 0 300 92"
+          role="img"
+          aria-label="Selected trajectory score terms; fixed limits are 100 for progress and 50,000 for each penalty"
+        >
+          {rows.map(([label, value, limit], index) => (
+            <g key={label} transform={`translate(0 ${index * 29})`}>
+              <text x="0" y="11">
+                {label}
+              </text>
+              <rect x="110" y="2" width="125" height="12" fill="var(--color-border)" />
+              <rect
+                x="110"
+                y="2"
+                width={125 * Math.max(0, Math.min(1, (value ?? 0) / limit))}
+                height="12"
+                fill="var(--color-text-accent)"
+              />
+              <text x="240" y="11">
+                {value == null ? '—' : Math.round(value).toLocaleString()}
+              </text>
+            </g>
+          ))}
+        </svg>
+        <small>Fixed scales: 100 progress, 50k penalties</small>
+      </Card>
+      <Card variant="muted" padding={2}>
+        <strong>Acceleration · g-g</strong>
+        <svg
+          className="highway-gg-chart"
+          viewBox="0 0 210 120"
+          role="img"
+          aria-label={`Acceleration: longitudinal ${longitudinal.toFixed(2)} g, lateral ${lateral.toFixed(2)} g. Plot limits ±1 g.`}
+        >
+          <rect x="55" y="5" width="100" height="100" fill="none" stroke="var(--color-border)" />
+          <circle cx="105" cy="55" r="50" fill="none" stroke="var(--color-border)" />
+          <path d="M55 55h100 M105 5v100" stroke="var(--color-border)" />
+          <circle
+            cx={105 + clamp(lateral) * 50}
+            cy={55 - clamp(longitudinal) * 50}
+            r="5"
+            fill="var(--color-text-accent)"
+          />
+          <text x="105" y="118" textAnchor="middle">
+            Lateral ±1 g
+          </text>
+          <text x="2" y="48">
+            Lon.
+          </text>
+          <text x="2" y="62">
+            ±1 g
+          </text>
+        </svg>
+        <small>
+          Lon {longitudinal.toFixed(2)} g · Lat {lateral.toFixed(2)} g
+        </small>
+      </Card>
+    </Grid>
+  );
+}
+
 function Simulation({ bank }) {
   const [state, setState] = useState(initialHighway);
   const [viewWidth, setViewWidth] = useState(80);
@@ -175,6 +255,7 @@ function Simulation({ bank }) {
             <Button label="Restart" icon={<RotateCcw size={18} />} onClick={reset} />
           </div>
         </Grid>
+        <PlannerMetrics ego={ego} terms={plan?.best.costTerms} />
         <span className="highway-collision-status" role="status">
           {state.collision ? 'Collision' : ''}
         </span>
