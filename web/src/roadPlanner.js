@@ -53,7 +53,7 @@ export function trafficPose(car, road) {
 
 // Advance a scheduled maneuver without starting new ones during prediction.
 export function advanceTraffic(car, dt, road) {
-  const speed = Math.max(0, Math.min(speedLimit, car.speed + (car.acceleration ?? 0) * dt));
+  const speed = Math.max(0, car.speed + (car.acceleration ?? 0) * dt);
   const moved = {
     ...car,
     speed,
@@ -155,7 +155,7 @@ export function predictTraffic(car, frames, rate, road) {
   let { x, y, heading, speed } = car;
   const points = [[x, y]];
   for (let i = 1; i < frames; i++) {
-    const nextSpeed = Math.min(speedLimit, Math.max(0, speed + car.acceleration / rate));
+    const nextSpeed = Math.max(0, speed + car.acceleration / rate);
     const distance = (speed + nextSpeed) / (2 * rate);
     const turn = distance * car.curvature;
     x += distance * Math.cos(heading + turn / 2);
@@ -190,7 +190,7 @@ export function roadFollowingCoefficients(bank, ego, lane, road) {
       for (let j = 0; j < 4; j++) normal[i][j] += basis[i] * basis[j];
       normal[i][4] += basis[i] * (curvature - offset[t][1]);
     }
-    const distance = Math.min(speedLimit, ego.speed) / bank.sample_rate_hz;
+    const distance = ego.speed / bank.sample_rate_hz;
     const turn = distance * curvature;
     x += distance * Math.cos(heading + turn / 2);
     y += distance * Math.sin(heading + turn / 2);
@@ -267,7 +267,7 @@ export function planHighway(bank, ego, traffic, road) {
   const cos = Math.cos(ego.heading);
   const sin = Math.sin(ego.heading);
   const makePath = (coefficients) => {
-    const rollout = rolloutCoefficients(bank, coefficients, ego.speed, speedLimit);
+    const rollout = rolloutCoefficients(bank, coefficients, ego.speed);
     const points = rollout.points.map(([x, y]) => [
       ego.x + x * cos - y * sin,
       ego.y + x * sin + y * cos,
@@ -315,8 +315,11 @@ export function planHighway(bank, ego, traffic, road) {
       }
     }
     const progress = points.at(-1)[0] - ego.x;
-    path.costTerms = { progress, roadPenalty, trafficPenalty };
-    return progress - roadPenalty - trafficPenalty;
+    const speedLimitPenalty =
+      (2 / bank.sample_rate_hz) *
+      path.rollout.speeds.reduce((sum, speed) => sum + Math.max(0, speed - speedLimit) ** 2, 0);
+    path.costTerms = { progress, roadPenalty, trafficPenalty, speedLimitPenalty };
+    return progress - roadPenalty - trafficPenalty - speedLimitPenalty;
   };
   for (const path of paths) {
     path.score = scorePath(path);

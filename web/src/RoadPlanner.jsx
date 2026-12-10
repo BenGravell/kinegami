@@ -7,6 +7,7 @@ import { oceanColor } from './ocean.js';
 import { carLength, carSprite, carWidth, sceneGridSpacing } from './carSprite.js';
 import {
   initialHighway,
+  randomHighway,
   roadCenter,
   roadHalfWidth,
   speedLimit,
@@ -74,10 +75,15 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
     ['Progress', 'progress', 100],
     ['Road Safety', 'roadPenalty', 50000],
     ['Traffic Safety', 'trafficPenalty', 50000],
+    ['Speed Limit', 'speedLimitPenalty', 100],
   ];
   const longitudinal = (ego.longitudinalAcceleration ?? 0) / 9.81;
   const lateral = (ego.lateralAcceleration ?? 0) / 9.81;
   const clamp = (value) => Math.max(-1, Math.min(1, value));
+  const costBarFraction = (value, term, limit) => {
+    const fraction = Math.max(0, Math.min(1, value / limit));
+    return term === 'progress' ? fraction : 1 - fraction;
+  };
   return (
     <>
       <Card className="highway-chart-card" variant="muted" padding={2}>
@@ -131,23 +137,23 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
         <strong>Cost Terms</strong>
         <svg
           className="highway-cost-chart"
-          viewBox="0 0 210 120"
+          viewBox="0 0 280 120"
           role="img"
-          aria-label="Cost terms for the selected trajectory and candidate trajectories; fixed limits are 100 for progress and 50,000 for each penalty"
+          aria-label="Cost terms for the selected trajectory and candidate trajectories; higher bars indicate more progress or lower penalties. Fixed limits are 100 for progress and speed limit penalty, and 50,000 for each safety penalty"
         >
           {rows.map(([label, term, limit], index) => (
             <g key={label} transform={`translate(${index * 70} 0)`}>
               <rect x="19" y="16" width="24" height="80" fill="var(--color-border)" />
               <rect
                 x="19"
-                y={96 - 80 * Math.max(0, Math.min(1, (terms?.[term] ?? 0) / limit))}
+                y={96 - 80 * (terms ? costBarFraction(terms[term], term, limit) : 0)}
                 width="24"
-                height={80 * Math.max(0, Math.min(1, (terms?.[term] ?? 0) / limit))}
+                height={80 * (terms ? costBarFraction(terms[term], term, limit) : 0)}
                 fill="var(--color-text-accent)"
               />
               <rect x="46" y="16" width="8" height="80" fill="var(--color-border)" />
               {candidates.map((path, candidateIndex) => {
-                const y = 96 - 80 * Math.max(0, Math.min(1, path.costTerms[term] / limit));
+                const y = 96 - 80 * costBarFraction(path.costTerms[term], term, limit);
                 return (
                   <line
                     key={candidateIndex}
@@ -164,8 +170,8 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
                 <line
                   x1="46"
                   x2="54"
-                  y1={96 - 80 * Math.max(0, Math.min(1, terms[term] / limit))}
-                  y2={96 - 80 * Math.max(0, Math.min(1, terms[term] / limit))}
+                  y1={96 - 80 * costBarFraction(terms[term], term, limit)}
+                  y2={96 - 80 * costBarFraction(terms[term], term, limit)}
                   stroke="var(--color-text-accent)"
                   strokeWidth="1"
                 />
@@ -181,8 +187,8 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
   );
 }
 
-function Simulation({ bank, running }) {
-  const [state, setState] = useState(initialHighway);
+function Simulation({ bank, running, randomized }) {
+  const [state, setState] = useState(randomized ? randomHighway : initialHighway);
   const [viewWidth, setViewWidth] = useState(80);
   const figure = useRef(null);
   useEffect(() => {
@@ -401,7 +407,7 @@ function Simulation({ bank, running }) {
   );
 }
 
-export default function HighwayPlanner({ running }) {
+export default function HighwayPlanner({ running, randomized }) {
   const [bank, setBank] = useState(null);
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -420,5 +426,5 @@ export default function HighwayPlanner({ running }) {
   if (error)
     return <p role="alert">Couldn’t load the action dictionary. Please reload the page.</p>;
   if (!bank) return <p role="status">Loading the action dictionary…</p>;
-  return <Simulation bank={bank} running={running} />;
+  return <Simulation bank={bank} running={running} randomized={randomized} />;
 }

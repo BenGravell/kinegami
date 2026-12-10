@@ -139,6 +139,7 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const [showHighwayAbout, setShowHighwayAbout] = useState(false);
   const [playbackRun, setPlaybackRun] = useState(0);
+  const [plannerRestarts, setPlannerRestarts] = useState(0);
   const index = chapters.findIndex(({ id }) => id === page);
   const chapter = chapters[index];
   const previous = chapters[index - 1];
@@ -256,6 +257,7 @@ export default function App() {
   function restartChapter() {
     setStoryPaused(false);
     setPlaybackRun((run) => run + 1);
+    if (page === 'highway') setPlannerRestarts((count) => count + 1);
     const animated = ['dataset', 'cubics', 'highway'].includes(page);
     setPlaybackComplete(!animated);
     setPlaying(animated);
@@ -478,7 +480,13 @@ export default function App() {
                   />
                 )}
                 {page === 'planning' && <RolloutDictionary key={playbackRun} />}
-                {page === 'highway' && <HighwayPlanner key={playbackRun} running={playing} />}
+                {page === 'highway' && (
+                  <HighwayPlanner
+                    key={playbackRun}
+                    running={playing}
+                    randomized={plannerRestarts > 0}
+                  />
+                )}
               </Suspense>
             </FigureBoundary>
           </section>

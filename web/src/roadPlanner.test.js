@@ -156,7 +156,7 @@ test('road-following baseline tracks bends and corrects a lateral offset', () =>
     const ego = { x, y: roadCenter(x) + 2.2, heading: roadHeading(x), speed: 10 };
     const coefficients = roadFollowingCoefficients(bank, ego, 1);
     assert.deepEqual(coefficients.slice(0, 4), [0, 0, 0, 0]);
-    const rollout = rolloutCoefficients(bank, coefficients, ego.speed, speedLimit);
+    const rollout = rolloutCoefficients(bank, coefficients, ego.speed);
     const [localX, localY] = rollout.points.at(-1);
     const worldX = x + localX * Math.cos(ego.heading) - localY * Math.sin(ego.heading);
     const worldY = ego.y + localX * Math.sin(ego.heading) + localY * Math.cos(ego.heading);
@@ -171,7 +171,6 @@ test('lane baselines steer toward their respective lane centers', () => {
       bank,
       roadFollowingCoefficients(bank, ego, lane),
       ego.speed,
-      speedLimit,
     );
     const [dx, dy] = rollout.points.at(-1);
     const x = ego.x + dx * Math.cos(ego.heading) - dy * Math.sin(ego.heading);
@@ -251,7 +250,7 @@ test('elite temperatures span intermediate weight concentrations, including scor
   assert.ok(tied.every(({ weights }) => weights.every((weight) => weight === 1 / 64)));
 });
 
-test('predicts constant acceleration and curvature with bounded speed', () => {
+test('predicts constant acceleration and curvature without a speed limit clamp', () => {
   const straight = predictTraffic(
     { x: 0, y: 0, heading: 0, speed: 2, acceleration: 2, curvature: 0 },
     3,
@@ -269,12 +268,13 @@ test('predicts constant acceleration and curvature with bounded speed', () => {
   );
   assert.ok(turning[2][1] > turning[1][1]);
   assert.ok(turning[2][0] < 20);
-  const capped = predictTraffic(
+  const speeding = predictTraffic(
     { x: 0, y: 0, heading: 0, speed: 20, acceleration: 5, curvature: 0 },
     2,
     1,
   );
-  assert.equal(capped[1][0], 20);
+  assert.equal(speeding[1][0], 22.5);
+  assert.equal(advanceTraffic({ x: 0, speed: 20, acceleration: 5 }, 1).speed, 25);
 });
 
 test('scores candidates against moving traffic at the matching future time', () => {
@@ -369,18 +369,30 @@ test('distant traffic ahead and behind does not change candidate scores', () => 
   }
 });
 
-test('follows a winding road without traffic while keeping rollout speeds within the limit', () => {
+test('follows a winding road without traffic while scoring speed limit violations', () => {
   let state = initialHighway();
   state.traffic = [];
   assert.ok(speedLimit > 0 && speedLimit <= 20);
   for (let i = 0; i < 120; i++) {
     state = stepHighway(bank, state);
-    assert.ok(state.ego.speed >= 0 && state.ego.speed <= speedLimit);
-    assert.ok(
-      state.plan.paths.every((path) => path.rollout.speeds.every((speed) => speed <= speedLimit)),
-    );
+    assert.ok(state.ego.speed >= 0);
+    assert.ok(state.plan.paths.every((path) => path.costTerms.speedLimitPenalty >= 0));
     assert.ok(Math.abs(state.ego.y - roadCenter(state.ego.x)) < 3.4);
     assert.equal(state.collision, false);
   }
   assert.ok(state.ego.x > 50);
+});
+
+test('speed limit is a soft cost for candidate and selected trajectories', () => {
+  const state = initialHighway();
+  state.ego.speed = speedLimit + 2;
+  const plan = planHighway(bank, state.ego, []);
+  assert.ok(plan.paths.some((path) => path.rollout.speeds[1] > speedLimit));
+  for (const path of [...plan.paths, ...plan.finalists]) {
+    const { progress, roadPenalty, trafficPenalty, speedLimitPenalty } = path.costTerms;
+    assert.ok(speedLimitPenalty > 0);
+    assert.equal(path.score, progress - roadPenalty - trafficPenalty - speedLimitPenalty);
+  }
+  const below = planHighway(bank, initialHighway().ego, []);
+  assert.ok(below.paths.some((path) => path.costTerms.speedLimitPenalty === 0));
 });
