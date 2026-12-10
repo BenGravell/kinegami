@@ -17,6 +17,21 @@ export function roadCurvature(x) {
   const second = (-9 / 65 ** 2) * Math.sin(x / 65) - (4 / 27 ** 2) * Math.sin(x / 27);
   return second / (1 + slope ** 2) ** 1.5;
 }
+
+// Approximate road-aligned separation using the centerline at each position.
+export function trafficSeparation(x, y, actorX, actorY) {
+  const heading = roadHeading((x + actorX) / 2);
+  const cosine = Math.cos(heading);
+  return {
+    longitudinal: (actorX - x) / cosine,
+    lateral: (actorY - roadCenter(actorX) - (y - roadCenter(x))) * cosine,
+  };
+}
+
+export function trafficCollisionCost(longitudinal, lateral) {
+  const distance = Math.max(Math.abs(longitudinal) / 8, Math.abs(lateral) / 2.3);
+  return 50000 * Math.max(0, 1 - distance) ** 2;
+}
 export function trafficPose(car) {
   return {
     ...car,
@@ -167,7 +182,8 @@ export function planHighway(bank, ego, traffic) {
         Math.abs(y - roadCenter(x)) <= roadHalfWidth - 1 &&
         predictions.every((prediction) => {
           const [actorX, actorY] = prediction[i];
-          return Math.abs(actorX - x) >= 5 || Math.abs(y - actorY) >= 2.2;
+          const gap = trafficSeparation(x, y, actorX, actorY);
+          return Math.abs(gap.longitudinal) >= 4.5 || Math.abs(gap.lateral) >= 1.9;
         }),
     );
   const paths = candidates;
@@ -179,16 +195,8 @@ export function planHighway(bank, ego, traffic) {
       penalty += 25000 * Math.max(0, Math.abs(offset) - (roadHalfWidth - 1.5)) ** 2;
       for (const prediction of predictions) {
         const [actorX, actorY] = prediction[i];
-        const longitudinalGap = actorX - x;
-        // A smooth protective envelope starts before the vehicle footprints overlap.
-        const longitudinalOverlap = Math.max(0, 1 - Math.abs(longitudinalGap) / 25);
-        // Compare offsets from the road at each car, so a bend is not mistaken
-        // for lateral separation. Fade quickly between overlapping and clear lanes.
-        const transverseGap =
-          Math.abs(offset - (actorY - roadCenter(actorX))) *
-          Math.cos(roadHeading((x + actorX) / 2));
-        const lateralOverlap = Math.max(0, 1 - transverseGap / 3.2);
-        penalty += 50000 * longitudinalOverlap ** 2 * lateralOverlap ** 2;
+        const gap = trafficSeparation(x, y, actorX, actorY);
+        penalty += trafficCollisionCost(gap.longitudinal, gap.lateral);
       }
     }
     const score = points.at(-1)[0] - ego.x - penalty;
@@ -198,7 +206,7 @@ export function planHighway(bank, ego, traffic) {
     path.score = scorePath(path);
     path.feasible = feasible(path);
   }
-  const elites = paths.toSorted((a, b) => b.score - a.score).slice(0, 16);
+  const elites = paths.toSorted((a, b) => b.score - a.score).slice(0, 64);
   const weightedPath = (weights) => {
     const coefficients = elites[0].coefficients.map((_, i) =>
       elites.reduce((sum, path, j) => sum + weights[j] * path.coefficients[i], 0),
@@ -250,7 +258,8 @@ export function stepHighway(bank, state) {
   });
   const collisions = traffic.flatMap((car) => {
     const observed = trafficPose(car);
-    return Math.abs(x - observed.x) < 4.5 && Math.abs(y - observed.y) < 1.9
+    const gap = trafficSeparation(x, y, observed.x, observed.y);
+    return Math.abs(gap.longitudinal) < 4.5 && Math.abs(gap.lateral) < 1.9
       ? [{ x: (x + observed.x) / 2, y: (y + observed.y) / 2, type: 'traffic' }]
       : [];
   });

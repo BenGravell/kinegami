@@ -11,12 +11,34 @@ import {
   roadHeading,
   speedLimit,
   stepHighway,
+  trafficCollisionCost,
+  trafficSeparation,
 } from './roadPlanner.js';
 import { rolloutCoefficients } from './rollout.js';
 
 const bank = JSON.parse(
   readFileSync(new URL('../../data/models/continuous-speed-bank.json', import.meta.url)),
 );
+
+test('traffic envelope fades smoothly and is zero for a clear pass', () => {
+  assert.equal(trafficCollisionCost(8, 0), 0);
+  assert.equal(trafficCollisionCost(0, 2.3), 0);
+  assert.ok(trafficCollisionCost(7, 0) > 0);
+  assert.ok(trafficCollisionCost(0, 1.9) > 0);
+  assert.ok(trafficCollisionCost(0, 0) > trafficCollisionCost(4, 0));
+});
+
+test('road-aligned separation recognizes lanes through bends', () => {
+  for (const x of [0, 60, 120, 200]) {
+    const actorX = x + 7;
+    const y = roadCenter(x) + 1.7;
+    const sameLane = trafficSeparation(x, y, actorX, roadCenter(actorX) + 1.7);
+    const otherLane = trafficSeparation(x, y, actorX, roadCenter(actorX) - 1.7);
+    assert.ok(Math.abs(sameLane.lateral) < 1e-10);
+    assert.ok(trafficCollisionCost(sameLane.longitudinal, sameLane.lateral) > 0);
+    assert.equal(trafficCollisionCost(otherLane.longitudinal, otherLane.lateral), 0);
+  }
+});
 
 test('road-following baseline tracks bends and corrects a lateral offset', () => {
   for (const x of [0, 60, 120, 200]) {
@@ -87,13 +109,13 @@ test('scores all dictionary actions and advances one step', () => {
     ),
   );
   assert.ok(plan.best.score >= Math.max(...plan.paths.map((path) => path.score)));
-  assert.equal(plan.elites.length, 16);
+  assert.equal(plan.elites.length, 64);
   assert.equal(plan.hybrids.length, 6);
   assert.equal(plan.finalists.length, 8);
   assert.equal(plan.best.score, Math.max(...plan.finalists.map((path) => path.score)));
   assert.ok(plan.elites.every((path, i) => i === 0 || path.score <= plan.elites[i - 1].score));
   for (let i = 0; i < 8; i++) {
-    const mean = plan.elites.reduce((sum, path) => sum + path.coefficients[i], 0) / 16;
+    const mean = plan.elites.reduce((sum, path) => sum + path.coefficients[i], 0) / 64;
     assert.ok(Math.abs(plan.average.coefficients[i] - mean) < 1e-10);
   }
   const next = stepHighway(bank, state);
@@ -103,7 +125,7 @@ test('scores all dictionary actions and advances one step', () => {
 });
 
 test('elite temperatures span intermediate weight concentrations, including score ties', () => {
-  const elites = Array.from({ length: 16 }, (_, i) => ({ score: i < 2 ? 0 : -(i ** 2) }));
+  const elites = Array.from({ length: 64 }, (_, i) => ({ score: i < 2 ? 0 : -(i ** 2) }));
   const sets = eliteWeightSets(elites);
   let previousEffective = 2;
   for (const { temperature, weights } of sets) {
@@ -112,11 +134,11 @@ test('elite temperatures span intermediate weight concentrations, including scor
     const effective = Math.exp(
       -weights.reduce((sum, weight) => sum + (weight ? weight * Math.log(weight) : 0), 0),
     );
-    assert.ok(effective > previousEffective && effective < 16);
+    assert.ok(effective > previousEffective && effective < 64);
     previousEffective = effective;
   }
   const tied = eliteWeightSets(elites.map(() => ({ score: 0 })));
-  assert.ok(tied.every(({ weights }) => weights.every((weight) => weight === 1 / 16)));
+  assert.ok(tied.every(({ weights }) => weights.every((weight) => weight === 1 / 64)));
 });
 
 test('predicts constant acceleration and curvature with bounded speed', () => {
@@ -160,6 +182,21 @@ test('continues the default simulation through collisions', () => {
     state = stepHighway(bank, state);
   }
   assert.ok(state.ego.x > 20);
+});
+
+test('passes a slow vehicle in a clear lane without colliding', () => {
+  let state = initialHighway();
+  state.traffic = [{ x: 40, lane: 1, speed: 5 }];
+  let passed = false;
+  for (let i = 0; i < 100; i++) {
+    state = stepHighway(bank, state);
+    assert.equal(state.collision, false, `collision at step ${i}`);
+    if (state.ego.x > state.traffic[0].x + 5) {
+      passed = true;
+      break;
+    }
+  }
+  assert.ok(passed);
 });
 
 test('reports collision areas and keeps advancing after a collision', () => {

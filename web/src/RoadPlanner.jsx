@@ -191,7 +191,7 @@ function Simulation({ bank }) {
           ))}
         </svg>
         <figcaption>
-          Orange car and line: ego and selected path. The 16 best candidates and six weighted
+          Orange car and line: ego and selected path. The 64 best candidates and six weighted
           hybrids use the Ocean color scale, from dark blue for lower cost to pale green for higher
           cost. Colors blend cost percentile and log-scaled cost distance from the best candidate.
           Dashed lines predict traffic using constant acceleration and curvature. Red circles mark
