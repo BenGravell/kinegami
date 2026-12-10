@@ -17,7 +17,7 @@ import { cubicBeats, cubicSlots } from './cubicBeats.js';
 const CorpusExplorer = lazy(() => import('./CorpusExplorer.jsx'));
 const PrimitiveExplorer = lazy(() => import('./PrimitiveExplorer.jsx'));
 const RolloutDictionary = lazy(() => import('./RolloutDictionary.jsx'));
-const HighwayPlanner = lazy(() => import('./HighwayPlanner.jsx'));
+const HighwayPlanner = lazy(() => import('./RoadPlanner.jsx'));
 
 const datasetPhases = {
   'Organizing paths': [0, 0.4],

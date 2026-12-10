@@ -45,10 +45,9 @@ export function predictTraffic(car, frames, rate) {
 }
 
 // Fit a feedback road-following rollout in the bank's four curvature modes.
-export function roadFollowingCoefficients(bank, ego) {
+export function roadFollowingCoefficients(bank, ego, lane) {
   const { modes, offset } = bank.decoder;
   const limit = bank.speed_model.curvature_limit_per_m ?? Infinity;
-  const lane = ego.y - roadCenter(ego.x) < 0 ? -1 : 1;
   const lookahead = Math.max(12, ego.speed * 1.5);
   const normal = Array.from({ length: 4 }, () => Array(5).fill(0));
   let { x, y, heading } = ego;
@@ -102,8 +101,11 @@ function limitCombinedCurvature(bank, coefficients) {
 }
 
 export function planHighway(bank, ego, traffic) {
-  const rows = continuousSpeedCoefficients(bank, ego.speed, 256);
-  const baseline = roadFollowingCoefficients(bank, ego);
+  const rows = continuousSpeedCoefficients(bank, ego.speed, 64);
+  const baselines = [-1, 1].map((lane) => ({
+    lane,
+    coefficients: roadFollowingCoefficients(bank, ego, lane),
+  }));
   const predictions = traffic.map((car) =>
     predictTraffic(trafficPose(car), bank.frames, bank.sample_rate_hz),
   );
@@ -117,14 +119,17 @@ export function planHighway(bank, ego, traffic) {
     ]);
     return { points, rollout, coefficients };
   };
-  const candidates = rows.flatMap((row) =>
-    [1, -1].map((sign) =>
-      makePath(
-        limitCombinedCurvature(
-          bank,
-          row.map((value, i) => (i < 4 ? value : baseline[i] + sign * value)),
+  const candidates = baselines.flatMap(({ lane, coefficients: baseline }) =>
+    rows.flatMap((row) =>
+      [1, -1].map((sign) => ({
+        ...makePath(
+          limitCombinedCurvature(
+            bank,
+            row.map((value, i) => (i < 4 ? value : baseline[i] + sign * value)),
+          ),
         ),
-      ),
+        lane,
+      })),
     ),
   );
   const feasible = ({ points }) =>
@@ -177,7 +182,7 @@ export function planHighway(bank, ego, traffic) {
   nominalPath.score = scorePath(nominalPath);
   nominalPath.feasible = feasible(nominalPath);
   const best = nominalPath.score >= sampledBest.score ? nominalPath : sampledBest;
-  return { paths, best, predictions, nominal, baseline };
+  return { paths, best, predictions, nominal, baselines };
 }
 
 export function initialHighway() {

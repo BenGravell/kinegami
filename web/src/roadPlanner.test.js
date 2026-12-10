@@ -10,7 +10,7 @@ import {
   roadHeading,
   speedLimit,
   stepHighway,
-} from './highwayPlanner.js';
+} from './roadPlanner.js';
 import { rolloutCoefficients } from './rollout.js';
 
 const bank = JSON.parse(
@@ -20,7 +20,7 @@ const bank = JSON.parse(
 test('road-following baseline tracks bends and corrects a lateral offset', () => {
   for (const x of [0, 60, 120, 200]) {
     const ego = { x, y: roadCenter(x) + 2.2, heading: roadHeading(x), speed: 10 };
-    const coefficients = roadFollowingCoefficients(bank, ego);
+    const coefficients = roadFollowingCoefficients(bank, ego, 1);
     assert.deepEqual(coefficients.slice(0, 4), [0, 0, 0, 0]);
     const rollout = rolloutCoefficients(bank, coefficients, ego.speed, speedLimit);
     const [localX, localY] = rollout.points.at(-1);
@@ -30,15 +30,41 @@ test('road-following baseline tracks bends and corrects a lateral offset', () =>
   }
 });
 
-test('candidate actions include a mirrored deviation from the road baseline', () => {
-  const state = initialHighway();
-  const { paths, baseline } = planHighway(bank, state.ego, []);
-  assert.ok(baseline.slice(4).some((value) => Math.abs(value) > 1e-4));
-  assert.deepEqual(paths[0].coefficients.slice(0, 4), paths[1].coefficients.slice(0, 4));
-  for (let i = 4; i < 8; i++) {
-    assert.ok(
-      Math.abs((paths[0].coefficients[i] + paths[1].coefficients[i]) / 2 - baseline[i]) < 1e-9,
+test('lane baselines steer toward their respective lane centers', () => {
+  const ego = { x: 60, y: roadCenter(60), heading: roadHeading(60), speed: 10 };
+  const offsets = [-1, 1].map((lane) => {
+    const rollout = rolloutCoefficients(
+      bank,
+      roadFollowingCoefficients(bank, ego, lane),
+      ego.speed,
+      speedLimit,
     );
+    const [dx, dy] = rollout.points.at(-1);
+    const x = ego.x + dx * Math.cos(ego.heading) - dy * Math.sin(ego.heading);
+    const y = ego.y + dx * Math.sin(ego.heading) + dy * Math.cos(ego.heading);
+    return y - roadCenter(x);
+  });
+  assert.ok(offsets[0] < -1 && offsets[1] > 1);
+});
+
+test('candidate actions include mirrored deviations around both lane baselines', () => {
+  const state = initialHighway();
+  const { paths, baselines } = planHighway(bank, state.ego, []);
+  assert.deepEqual(
+    baselines.map(({ lane }) => lane),
+    [-1, 1],
+  );
+  assert.notDeepEqual(baselines[0].coefficients, baselines[1].coefficients);
+  for (const [index, { lane, coefficients: baseline }] of baselines.entries()) {
+    const first = paths[index * 128];
+    const mirror = paths[index * 128 + 1];
+    assert.equal(first.lane, lane);
+    assert.deepEqual(first.coefficients.slice(0, 4), mirror.coefficients.slice(0, 4));
+    for (let i = 4; i < 8; i++) {
+      assert.ok(
+        Math.abs((first.coefficients[i] + mirror.coefficients[i]) / 2 - baseline[i]) < 1e-9,
+      );
+    }
   }
 });
 
@@ -46,7 +72,9 @@ test('scores all dictionary actions and advances one step', () => {
   const state = initialHighway();
   assert.ok(state.traffic.every((car) => car.speed >= 0 && car.speed <= speedLimit));
   const plan = planHighway(bank, state.ego, state.traffic);
-  assert.equal(plan.paths.length, 512);
+  assert.equal(plan.paths.length, 256);
+  assert.equal(plan.paths.filter((path) => path.lane === -1).length, 128);
+  assert.equal(plan.paths.filter((path) => path.lane === 1).length, 128);
   assert.ok(plan.paths.some((path) => !path.feasible));
   assert.ok(plan.paths.every((path) => Number.isFinite(path.score)));
   assert.ok(
@@ -128,7 +156,7 @@ test('scores off-road candidates instead of filtering them out', () => {
   state.ego.y = roadCenter(state.ego.x) + 4;
   state.ego.speed = 0;
   const plan = planHighway(bank, state.ego, state.traffic);
-  assert.equal(plan.paths.length, 512);
+  assert.equal(plan.paths.length, 256);
   assert.ok(plan.paths.every((path) => !path.feasible && Number.isFinite(path.score)));
 });
 
@@ -136,7 +164,7 @@ test('predicted collisions reduce candidate scores without excluding them', () =
   const state = initialHighway();
   const clear = planHighway(bank, state.ego, []);
   const blocked = planHighway(bank, state.ego, [{ x: 0, lane: 1, speed: 0 }]);
-  assert.equal(blocked.paths.length, 512);
+  assert.equal(blocked.paths.length, 256);
   assert.ok(blocked.paths.every((path, i) => path.score < clear.paths[i].score));
 });
 

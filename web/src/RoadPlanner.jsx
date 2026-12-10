@@ -10,7 +10,7 @@ import {
   speedLimit,
   stepHighway,
   trafficPose,
-} from './highwayPlanner.js';
+} from './roadPlanner.js';
 
 function Simulation({ bank }) {
   const [state, setState] = useState(initialHighway);
@@ -190,16 +190,16 @@ function Simulation({ bank }) {
           ))}
         </svg>
         <figcaption>
-          Orange car and line: ego and selected path. The 512 candidate trajectories use the Ocean
+          Orange car and line: ego and selected path. The 256 candidate trajectories use the Ocean
           color scale, from dark blue for lower cost to pale green for higher cost. Colors blend
           cost percentile and log-scaled cost distance from the best candidate. Dashed lines predict
           traffic using constant acceleration and curvature. Red circles mark current collisions.
         </figcaption>
       </figure>
       <p className="highway-cost">
-        Dictionary actions are added to a road-following baseline, then scored with penalties for
-        predicted collisions and leaving the road. Their scores weight a nominal action; the better
-        of it and the best candidate is selected.
+        Dictionary actions are added to a road-following baseline for each lane, then scored with
+        penalties for predicted collisions and leaving the road. Their scores weight a nominal
+        action; the better of it and the best candidate is selected.
       </p>
     </section>
   );
