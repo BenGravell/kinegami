@@ -205,9 +205,9 @@ test('scores all dictionary actions and advances one step', () => {
   const state = initialHighway();
   assert.ok(state.traffic.every((car) => car.speed >= 0 && car.speed <= speedLimit));
   const plan = planHighway(bank, state.ego, state.traffic);
-  assert.equal(plan.paths.length, 260);
-  assert.equal(plan.paths.filter((path) => path.lane === -1).length, 130);
-  assert.equal(plan.paths.filter((path) => path.lane === 1).length, 130);
+  assert.equal(plan.paths.length, 262);
+  assert.equal(plan.paths.filter((path) => path.lane === -1).length, 131);
+  assert.equal(plan.paths.filter((path) => path.lane === 1).length, 131);
   assert.ok(plan.paths.every((path) => Number.isFinite(path.score)));
   assert.ok(
     plan.paths.every(
@@ -345,7 +345,7 @@ test('scores off-road candidates instead of filtering them out', () => {
   state.ego.y = roadCenter(state.ego.x) + 4;
   state.ego.speed = 0;
   const plan = planHighway(bank, state.ego, state.traffic);
-  assert.equal(plan.paths.length, 260);
+  assert.equal(plan.paths.length, 262);
   assert.ok(plan.paths.every((path) => Number.isFinite(path.score)));
 });
 
@@ -353,7 +353,7 @@ test('predicted collisions reduce candidate scores without excluding them', () =
   const state = initialHighway();
   const clear = planHighway(bank, state.ego, []);
   const blocked = planHighway(bank, state.ego, [{ x: 0, lane: 1, speed: 0 }]);
-  assert.equal(blocked.paths.length, 260);
+  assert.equal(blocked.paths.length, 262);
   assert.ok(blocked.paths.every((path, i) => path.score < clear.paths[i].score));
 });
 
@@ -395,4 +395,39 @@ test('speed limit is a soft cost for candidate and selected trajectories', () =>
   }
   const below = planHighway(bank, initialHighway().ego, []);
   assert.ok(below.paths.some((path) => path.costTerms.speedLimitPenalty === 0));
+});
+
+test('straight-road progress does not reward speeding', () => {
+  let state = initialHighway();
+  state.road = { straight: true };
+  state.traffic = [];
+  state.ego = { x: 0, y: 1.7, heading: 0, speed: speedLimit };
+  const plan = planHighway(bank, state.ego, [], state.road);
+  const straight = plan.paths.filter((path) => path.costTerms.roadPenalty < 1e-8);
+  const legal = straight.filter((path) => path.costTerms.speedLimitPenalty === 0);
+  const speeding = straight.filter((path) => path.costTerms.speedLimitPenalty > 0);
+  assert.ok(legal.length && speeding.length);
+  assert.ok(
+    Math.max(...legal.map((path) => path.score)) > Math.max(...speeding.map((path) => path.score)),
+  );
+  for (let i = 0; i < 100; i++) {
+    state = stepHighway(bank, state);
+    assert.ok(state.ego.speed <= speedLimit + 1e-6, `speed ${state.ego.speed} at step ${i}`);
+  }
+  assert.ok(state.ego.speed > speedLimit - 1);
+});
+
+test('accelerates to a stable speed near the limit on an empty straight road', () => {
+  let state = initialHighway();
+  state.road = { straight: true };
+  state.traffic = [];
+  state.ego = { x: 0, y: 1.7, heading: 0, speed: 10 };
+  const steadySpeeds = [];
+  for (let i = 0; i < 180; i++) {
+    state = stepHighway(bank, state);
+    if (i >= 80) steadySpeeds.push(state.ego.speed);
+  }
+  assert.ok(Math.min(...steadySpeeds) > speedLimit - 0.5);
+  assert.ok(Math.max(...steadySpeeds) <= speedLimit + 0.1);
+  assert.ok(Math.max(...steadySpeeds) - Math.min(...steadySpeeds) < 0.1);
 });

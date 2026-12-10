@@ -7,13 +7,16 @@ export const speedLimit = 20;
 
 // Superimposed long and short bends form a continuous neighborhood route.
 export function roadCenter(x, road = { phase: 0 }) {
+  if (road.straight) return 0;
   return 9 * Math.sin((x + road.phase) / 65) + 4 * Math.sin((x + road.phase) / 27);
 }
 export function roadHeading(x, road = { phase: 0 }) {
+  if (road.straight) return 0;
   x += road.phase;
   return Math.atan((9 / 65) * Math.cos(x / 65) + (4 / 27) * Math.cos(x / 27));
 }
 export function roadCurvature(x, road = { phase: 0 }) {
+  if (road.straight) return 0;
   x += road.phase;
   const slope = (9 / 65) * Math.cos(x / 65) + (4 / 27) * Math.cos(x / 27);
   const second = (-9 / 65 ** 2) * Math.sin(x / 65) - (4 / 27 ** 2) * Math.sin(x / 27);
@@ -287,8 +290,9 @@ export function planHighway(bank, ego, traffic, road) {
       })),
     ),
   );
-  // Keep controllable braking options even when the learned actions lack them.
+  // Include constant-speed and braking options even when learned actions lack them.
   for (const { lane, coefficients: baseline } of baselines) {
+    candidates.push({ ...makePath(limitCombinedCurvature(bank, baseline)), lane });
     for (const deceleration of [3, 6]) {
       const coefficients = baseline.slice();
       coefficients[0] = -deceleration / bank.decoder.modes[0][0];
@@ -315,9 +319,15 @@ export function planHighway(bank, ego, traffic, road) {
       }
     }
     const progress = points.at(-1)[0] - ego.x;
+    // Each meter traveled above the limit costs twice the maximum progress it can earn.
+    const speeds = path.rollout.speeds;
     const speedLimitPenalty =
       (2 / bank.sample_rate_hz) *
-      path.rollout.speeds.reduce((sum, speed) => sum + Math.max(0, speed - speedLimit) ** 2, 0);
+      speeds.reduce(
+        (sum, speed, i) =>
+          sum + (i === 0 || i === speeds.length - 1 ? 0.5 : 1) * Math.max(0, speed - speedLimit),
+        0,
+      );
     path.costTerms = { progress, roadPenalty, trafficPenalty, speedLimitPenalty };
     return progress - roadPenalty - trafficPenalty - speedLimitPenalty;
   };
