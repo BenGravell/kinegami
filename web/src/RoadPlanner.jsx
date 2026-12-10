@@ -43,6 +43,32 @@ function Car({ pose, highlighted = false }) {
   );
 }
 
+function predictionRibbon(points, heading) {
+  if (!points.length) return '';
+  const first = points[0];
+  const last = points.at(-1);
+  const direction = (from, to) => {
+    const dx = to[0] - from[0];
+    const dy = to[1] - from[1];
+    const length = Math.hypot(dx, dy);
+    return length > 1e-6 ? [dx / length, dy / length] : [Math.cos(heading), Math.sin(heading)];
+  };
+  const next =
+    points.find((point) => Math.hypot(point[0] - first[0], point[1] - first[1]) > 1e-6) ?? first;
+  const previous =
+    points.findLast((point) => Math.hypot(point[0] - last[0], point[1] - last[1]) > 1e-6) ?? last;
+  const startDirection = direction(first, next);
+  const endDirection = direction(previous, last);
+  const extension = (carLength - carWidth) / 2;
+  return [
+    [first[0] - startDirection[0] * extension, first[1] - startDirection[1] * extension],
+    ...points,
+    [last[0] + endDirection[0] * extension, last[1] + endDirection[1] * extension],
+  ]
+    .map((point) => point.join(','))
+    .join(' ');
+}
+
 function Simulation({ bank }) {
   const [state, setState] = useState(initialHighway);
   const [viewWidth, setViewWidth] = useState(80);
@@ -210,6 +236,18 @@ function Simulation({ bank }) {
                 strokeWidth="0.12"
               />
             ))}
+            {plan?.predictions.map((points, index) => (
+              <polyline
+                key={index}
+                points={predictionRibbon(points, trafficPose(traffic[index], road).heading)}
+                fill="none"
+                stroke="var(--color-text-secondary)"
+                strokeWidth={carWidth}
+                strokeLinecap="square"
+                strokeLinejoin="round"
+                opacity="0.16"
+              />
+            ))}
             {visiblePaths.map((path, index) => (
               <polyline
                 key={index}
@@ -228,16 +266,6 @@ function Simulation({ bank }) {
                 strokeWidth="0.3"
               />
             )}
-            {plan?.predictions.map((points, index) => (
-              <polyline
-                key={index}
-                points={points.map((point) => point.join(',')).join(' ')}
-                fill="none"
-                stroke="var(--color-text-secondary)"
-                strokeWidth="0.25"
-                strokeDasharray="1 1"
-              />
-            ))}
             {traffic.map((actor, index) => (
               <Car key={index} pose={trafficPose(actor, road)} />
             ))}

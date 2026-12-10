@@ -12,8 +12,8 @@ export default function HighwayAbout({ introduction }) {
         </p>
         <p>
           The orange car and line show the ego and its selected path. Candidate paths use the Ocean
-          color scale, from dark blue for lower cost to pale green for higher cost; dashed lines
-          show predicted traffic, and red circles mark current collisions.
+          color scale, from dark blue for lower cost to pale green for higher cost; light grey bands
+          show predicted traffic footprints, and red circles mark current collisions.
         </p>
       </Collapsible>
       <Collapsible
