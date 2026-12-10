@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   initialHighway,
+  advanceTraffic,
   eliteWeightSets,
   planHighway,
   predictTraffic,
@@ -13,12 +14,51 @@ import {
   stepHighway,
   trafficCollisionCost,
   trafficSeparation,
+  trafficPose,
 } from './roadPlanner.js';
 import { rolloutCoefficients } from './rollout.js';
 
 const bank = JSON.parse(
   readFileSync(new URL('../../data/models/continuous-speed-bank.json', import.meta.url)),
 );
+
+test('traffic speeds span 10 to 18 m/s', () => {
+  assert.deepEqual(
+    initialHighway().traffic.map((car) => car.speed),
+    [10, 12, 14, 16, 18],
+  );
+});
+
+test('lane changes are smooth and predicted consistently', () => {
+  let car = { x: 50, lane: 1, speed: 12, laneChange: { from: 1, to: -1, elapsed: 0, duration: 4 } };
+  const prediction = predictTraffic(trafficPose(car), 41, 10);
+  let previousOffset = trafficPose(car).y - roadCenter(car.x);
+  for (let i = 1; i <= 40; i++) {
+    car = advanceTraffic(car, 0.1);
+    const pose = trafficPose(car);
+    const offset = pose.y - roadCenter(car.x);
+    assert.ok(offset <= previousOffset + 1e-10);
+    assert.ok(Math.abs(offset - previousOffset) < 0.2);
+    assert.ok(Math.abs(pose.x - prediction[i][0]) < 1e-9);
+    assert.ok(Math.abs(pose.y - prediction[i][1]) < 1e-9);
+    previousOffset = offset;
+  }
+  assert.equal(car.lane, -1);
+  assert.ok(Math.abs(previousOffset + 1.7) < 1e-9);
+});
+
+test('scheduled lane changes wait for a clear target lane', () => {
+  const state = initialHighway();
+  state.traffic = [
+    { x: 60, lane: 1, speed: 12, nextChange: 0, changeInterval: 30 },
+    { x: 65, lane: -1, speed: 12 },
+  ];
+  const blocked = stepHighway(bank, state);
+  assert.ok(!blocked.traffic[0].laneChange);
+  state.traffic[1].x = 100;
+  const clear = stepHighway(bank, state);
+  assert.ok(clear.traffic[0].laneChange);
+});
 
 test('traffic envelope fades smoothly and is zero for a clear pass', () => {
   assert.equal(trafficCollisionCost(8, 0), 0);

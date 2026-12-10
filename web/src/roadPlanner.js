@@ -33,17 +33,47 @@ export function trafficCollisionCost(longitudinal, lateral) {
   return 50000 * Math.max(0, 1 - distance) ** 2;
 }
 export function trafficPose(car) {
+  const change = car.laneChange;
+  const progress = change ? Math.min(1, change.elapsed / change.duration) : 0;
+  const blend = progress * progress * (3 - 2 * progress);
+  const lane = change ? change.from + (change.to - change.from) * blend : car.lane;
+  const lateralSpeed = change
+    ? ((change.to - change.from) * laneWidth * 3 * progress * (1 - progress)) / change.duration
+    : 0;
   return {
     ...car,
-    y: roadCenter(car.x) + (car.lane * laneWidth) / 2,
-    heading: roadHeading(car.x),
+    y: roadCenter(car.x) + (lane * laneWidth) / 2,
+    heading: roadHeading(car.x) + Math.atan2(lateralSpeed, Math.max(car.speed, 0.01)),
     curvature: roadCurvature(car.x),
     acceleration: car.acceleration ?? 0,
   };
 }
 
+// Advance a scheduled maneuver without starting new ones during prediction.
+export function advanceTraffic(car, dt) {
+  const moved = { ...car, x: car.x + car.speed * Math.cos(roadHeading(car.x)) * dt };
+  if (car.laneChange) {
+    const elapsed = Math.min(car.laneChange.duration, car.laneChange.elapsed + dt);
+    if (elapsed >= car.laneChange.duration - 1e-9) {
+      moved.lane = car.laneChange.to;
+      moved.laneChange = null;
+    } else moved.laneChange = { ...car.laneChange, elapsed };
+  }
+  return moved;
+}
+
 // Kinematic bicycle propagation with constant acceleration and curvature over the horizon.
 export function predictTraffic(car, frames, rate) {
+  if (car.laneChange) {
+    let future = car;
+    const points = [[car.x, car.y]];
+    for (let i = 1; i < frames; i++) {
+      future = advanceTraffic(future, 1 / rate);
+      const pose = trafficPose(future);
+      points.push([pose.x, pose.y]);
+    }
+    return points;
+  }
   let { x, y, heading, speed } = car;
   const points = [[x, y]];
   for (let i = 1; i < frames; i++) {
@@ -239,11 +269,11 @@ export function initialHighway() {
   return {
     ego: { x: 0, y: laneWidth / 2, heading: roadHeading(0), speed: 10 },
     traffic: [
-      { x: 55, lane: 1, speed: 8 },
-      { x: 90, lane: -1, speed: 6 },
-      { x: 130, lane: 1, speed: 10 },
-      { x: 175, lane: -1, speed: 7 },
-      { x: 220, lane: 1, speed: 9 },
+      { x: 55, lane: 1, speed: 10, nextChange: 9, changeInterval: 27 },
+      { x: 90, lane: -1, speed: 12, nextChange: 16, changeInterval: 31 },
+      { x: 130, lane: 1, speed: 14, nextChange: 23, changeInterval: 29 },
+      { x: 175, lane: -1, speed: 16, nextChange: 30, changeInterval: 33 },
+      { x: 220, lane: 1, speed: 18, nextChange: 37, changeInterval: 35 },
     ],
     distance: 0,
     collision: false,
@@ -259,8 +289,28 @@ export function stepHighway(bank, state) {
   const heading = state.ego.heading + 2 * Math.atan2(localY, localX);
   const ego = { x, y, heading, speed: rollout.speeds[1] };
   const dt = 1 / bank.sample_rate_hz;
-  const traffic = state.traffic.map((car) => {
-    const moved = { ...car, x: car.x + car.speed * Math.cos(roadHeading(car.x)) * dt };
+  const traffic = state.traffic.map((car, index) => {
+    let scheduled = car;
+    if (!car.laneChange && car.nextChange !== undefined) {
+      const nextChange = car.nextChange - dt;
+      const target = -car.lane;
+      const clear = [...state.traffic.filter((_, i) => i !== index), state.ego].every((other) => {
+        const pose = other === state.ego ? other : trafficPose(other);
+        return (
+          Math.abs(pose.x - car.x) >= 25 ||
+          Math.abs(pose.y - (roadCenter(pose.x) + (target * laneWidth) / 2)) >= laneWidth * 0.8
+        );
+      });
+      scheduled = { ...car, nextChange };
+      if (nextChange <= 0 && clear) {
+        scheduled = {
+          ...scheduled,
+          laneChange: { from: car.lane, to: target, elapsed: 0, duration: 4 },
+          nextChange: car.changeInterval,
+        };
+      }
+    }
+    const moved = advanceTraffic(scheduled, dt);
     if (moved.x < ego.x - 25) moved.x += 250;
     return moved;
   });

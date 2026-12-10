@@ -95,7 +95,7 @@ const chapters = [
     label: 'Neighborhood planner',
     title: 'The Little Planner Engine That Could',
     introduction:
-      'At every step, roll out all 256 actions and their mirrored counterparts, then pick a path that makes progress, follows the winding street, and avoids predicted traffic. Other cars continue with their current acceleration and curvature over the prediction horizon.',
+      'At every step, roll out candidate actions, then pick a path that makes progress, follows the winding street, and avoids predicted traffic. Other cars travel at different speeds and sometimes change lanes.',
   },
 ];
 
@@ -361,7 +361,7 @@ export default function App() {
         </section>
       ) : (
         <section
-          className={`story-spread${dataset ? ' story-paths' : cubicScene ? ' story-cubics' : ''}`}
+          className={`story-spread${dataset ? ' story-paths' : cubicScene ? ' story-cubics' : page === 'highway' ? ' story-road' : ''}`}
           aria-labelledby="chapter-title"
         >
           <header className="story-intro">
@@ -378,17 +378,19 @@ export default function App() {
                 ))}
               </section>
             )}
-            <section className="story-prose" aria-label="Chapter prose" ref={prose}>
-              {cubicScene ? (
-                cubicSlots(cubicScene.id).map((scene) => (
-                  <p className="story-lead" key={scene.id} aria-hidden={!scene.active}>
-                    {scene.introduction}
-                  </p>
-                ))
-              ) : (
-                <p className="story-lead">{chapter.introduction}</p>
-              )}
-            </section>
+            {page !== 'highway' && (
+              <section className="story-prose" aria-label="Chapter prose" ref={prose}>
+                {cubicScene ? (
+                  cubicSlots(cubicScene.id).map((scene) => (
+                    <p className="story-lead" key={scene.id} aria-hidden={!scene.active}>
+                      {scene.introduction}
+                    </p>
+                  ))
+                ) : (
+                  <p className="story-lead">{chapter.introduction}</p>
+                )}
+              </section>
+            )}
           </header>
           <section className="story-evidence" aria-label={`${chapter.label} interactive figure`}>
             <FigureBoundary key={page}>
@@ -414,7 +416,7 @@ export default function App() {
                   />
                 )}
                 {page === 'planning' && <RolloutDictionary />}
-                {page === 'highway' && <HighwayPlanner />}
+                {page === 'highway' && <HighwayPlanner introduction={chapter.introduction} />}
               </Suspense>
             </FigureBoundary>
           </section>
