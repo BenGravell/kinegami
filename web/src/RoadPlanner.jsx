@@ -24,9 +24,10 @@ function Simulation({ bank }) {
   }, [bank, running]);
 
   const { ego, traffic, plan } = state;
+  const visiblePaths = plan ? [...plan.elites, ...plan.hybrids] : [];
   const costColors = new Map();
-  if (plan) {
-    const scores = plan.paths.map((path) => path.score).sort((a, b) => b - a);
+  if (visiblePaths.length) {
+    const scores = visiblePaths.map((path) => path.score).sort((a, b) => b - a);
     const bestScore = scores[0];
     const logRange = Math.log1p(bestScore - scores.at(-1));
     for (let first = 0; first < scores.length;) {
@@ -124,7 +125,7 @@ function Simulation({ bank }) {
               strokeWidth="0.12"
             />
           ))}
-          {plan?.paths.map((path, index) => (
+          {visiblePaths.map((path, index) => (
             <polyline
               key={index}
               points={path.points.map((point) => point.join(',')).join(' ')}
@@ -190,16 +191,17 @@ function Simulation({ bank }) {
           ))}
         </svg>
         <figcaption>
-          Orange car and line: ego and selected path. The 256 candidate trajectories use the Ocean
-          color scale, from dark blue for lower cost to pale green for higher cost. Colors blend
-          cost percentile and log-scaled cost distance from the best candidate. Dashed lines predict
-          traffic using constant acceleration and curvature. Red circles mark current collisions.
+          Orange car and line: ego and selected path. The 16 best candidates and six weighted
+          hybrids use the Ocean color scale, from dark blue for lower cost to pale green for higher
+          cost. Colors blend cost percentile and log-scaled cost distance from the best candidate.
+          Dashed lines predict traffic using constant acceleration and curvature. Red circles mark
+          current collisions.
         </figcaption>
       </figure>
       <p className="highway-cost">
-        Dictionary actions are added to a road-following baseline for each lane, then scored with
-        penalties for predicted collisions and leaving the road. Their scores weight a nominal
-        action; the better of it and the best candidate is selected.
+        Dictionary actions are added to a road-following baseline for each lane and scored. The best
+        candidate, six weighted combinations and the elite average are scored again; the
+        highest-scoring action is selected.
       </p>
     </section>
   );

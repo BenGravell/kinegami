@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   initialHighway,
+  eliteWeightSets,
   planHighway,
   predictTraffic,
   roadCenter,
@@ -86,11 +87,36 @@ test('scores all dictionary actions and advances one step', () => {
     ),
   );
   assert.ok(plan.best.score >= Math.max(...plan.paths.map((path) => path.score)));
-  assert.equal(plan.nominal.length, 8);
+  assert.equal(plan.elites.length, 16);
+  assert.equal(plan.hybrids.length, 6);
+  assert.equal(plan.finalists.length, 8);
+  assert.equal(plan.best.score, Math.max(...plan.finalists.map((path) => path.score)));
+  assert.ok(plan.elites.every((path, i) => i === 0 || path.score <= plan.elites[i - 1].score));
+  for (let i = 0; i < 8; i++) {
+    const mean = plan.elites.reduce((sum, path) => sum + path.coefficients[i], 0) / 16;
+    assert.ok(Math.abs(plan.average.coefficients[i] - mean) < 1e-10);
+  }
   const next = stepHighway(bank, state);
   assert.ok(next.ego.x > state.ego.x);
   assert.ok(next.traffic[0].x > state.traffic[0].x);
   assert.equal(state.ego.x, 0);
+});
+
+test('elite temperatures span intermediate weight concentrations, including score ties', () => {
+  const elites = Array.from({ length: 16 }, (_, i) => ({ score: i < 2 ? 0 : -(i ** 2) }));
+  const sets = eliteWeightSets(elites);
+  let previousEffective = 2;
+  for (const { temperature, weights } of sets) {
+    assert.ok(Number.isFinite(temperature) && temperature > 0);
+    assert.ok(Math.abs(weights.reduce((a, b) => a + b, 0) - 1) < 1e-12);
+    const effective = Math.exp(
+      -weights.reduce((sum, weight) => sum + (weight ? weight * Math.log(weight) : 0), 0),
+    );
+    assert.ok(effective > previousEffective && effective < 16);
+    previousEffective = effective;
+  }
+  const tied = eliteWeightSets(elites.map(() => ({ score: 0 })));
+  assert.ok(tied.every(({ weights }) => weights.every((weight) => weight === 1 / 16)));
 });
 
 test('predicts constant acceleration and curvature with bounded speed', () => {

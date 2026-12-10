@@ -100,6 +100,35 @@ function limitCombinedCurvature(bank, coefficients) {
   return coefficients.map((value, i) => (i < 4 ? value : value * scale));
 }
 
+// Spread temperatures by effective number of weighted elites, not raw cost units.
+export function eliteWeightSets(elites) {
+  const best = elites[0].score;
+  const gaps = elites.map((path) => best - path.score);
+  const bestCount = gaps.filter((gap) => gap === 0).length;
+  const spread = Math.max(...gaps);
+  const weightsAt = (inverseTemperature) => {
+    const weights = gaps.map((gap) => Math.exp(-gap * inverseTemperature));
+    const total = weights.reduce((sum, weight) => sum + weight, 0);
+    return weights.map((weight) => weight / total);
+  };
+  const effectiveCount = (weights) =>
+    Math.exp(-weights.reduce((sum, weight) => sum + (weight ? weight * Math.log(weight) : 0), 0));
+  return Array.from({ length: 6 }, (_, index) => {
+    if (!spread) return { temperature: Infinity, weights: weightsAt(0) };
+    const target = bestCount + ((elites.length - bestCount) * (index + 1)) / 7;
+    let low = 0;
+    let high = 1 / spread;
+    while (effectiveCount(weightsAt(high)) > target) high *= 2;
+    for (let i = 0; i < 50; i++) {
+      const mid = (low + high) / 2;
+      if (effectiveCount(weightsAt(mid)) > target) low = mid;
+      else high = mid;
+    }
+    const inverseTemperature = (low + high) / 2;
+    return { temperature: 1 / inverseTemperature, weights: weightsAt(inverseTemperature) };
+  });
+}
+
 export function planHighway(bank, ego, traffic) {
   const rows = continuousSpeedCoefficients(bank, ego.speed, 64);
   const baselines = [-1, 1].map((lane) => ({
@@ -169,20 +198,25 @@ export function planHighway(bank, ego, traffic) {
     path.score = scorePath(path);
     path.feasible = feasible(path);
   }
-  const sampledBest = paths.reduce((best, path) => (path.score > best.score ? path : best));
-  // Subtract the best score before exponentiation for numerical stability.
-  const temperature = 10;
-  const weights = paths.map((path) => Math.exp((path.score - sampledBest.score) / temperature));
-  const weightSum = weights.reduce((sum, weight) => sum + weight, 0);
-  const nominal = sampledBest.coefficients.map(
-    (_, i) =>
-      paths.reduce((sum, path, j) => sum + weights[j] * path.coefficients[i], 0) / weightSum,
-  );
-  const nominalPath = makePath(nominal);
-  nominalPath.score = scorePath(nominalPath);
-  nominalPath.feasible = feasible(nominalPath);
-  const best = nominalPath.score >= sampledBest.score ? nominalPath : sampledBest;
-  return { paths, best, predictions, nominal, baselines };
+  const elites = paths.toSorted((a, b) => b.score - a.score).slice(0, 16);
+  const weightedPath = (weights) => {
+    const coefficients = elites[0].coefficients.map((_, i) =>
+      elites.reduce((sum, path, j) => sum + weights[j] * path.coefficients[i], 0),
+    );
+    const path = makePath(coefficients);
+    path.score = scorePath(path);
+    path.feasible = feasible(path);
+    return path;
+  };
+  const hybrids = eliteWeightSets(elites).map(({ weights, temperature }) => ({
+    ...weightedPath(weights),
+    temperature,
+    weights,
+  }));
+  const average = weightedPath(elites.map(() => 1 / elites.length));
+  const finalists = [elites[0], ...hybrids, average];
+  const best = finalists.reduce((current, path) => (path.score > current.score ? path : current));
+  return { paths, elites, hybrids, average, finalists, best, predictions, baselines };
 }
 
 export function initialHighway() {
