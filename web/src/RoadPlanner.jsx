@@ -7,6 +7,7 @@ import { Pause, Play, RotateCcw, Route } from 'lucide-react';
 import bankUrl from '../../data/models/continuous-speed-bank.json?url';
 import { loadStoryJson } from './preloadStory.js';
 import { oceanColor } from './ocean.js';
+import { carLength, carSprite, carWidth, sceneGridSpacing } from './carSprite.js';
 import {
   initialHighway,
   randomHighway,
@@ -16,6 +17,32 @@ import {
   stepHighway,
   trafficPose,
 } from './roadPlanner.js';
+
+function Car({ pose, highlighted = false }) {
+  const sx = carLength / carSprite.width;
+  const sy = carWidth / carSprite.height;
+  return (
+    <g transform={`translate(${pose.x} ${pose.y}) rotate(${(pose.heading * 180) / Math.PI})`}>
+      <rect
+        x={-carLength / 2}
+        y={-carWidth / 2}
+        width={carLength}
+        height={carWidth}
+        rx={carSprite.bodyRadius * sx}
+        fill={highlighted ? 'var(--color-text-accent)' : 'var(--color-text-secondary)'}
+      />
+      <rect
+        x={-carLength / 2 + carSprite.windowX * sx}
+        y={-carWidth / 2 + carSprite.windowY * sy}
+        width={carSprite.windowWidth * sx}
+        height={carSprite.windowHeight * sy}
+        rx={carSprite.windowRadius * sx}
+        fill="white"
+        fillOpacity="0.65"
+      />
+    </g>
+  );
+}
 
 function Simulation({ bank, introduction }) {
   const [state, setState] = useState(initialHighway);
@@ -68,7 +95,7 @@ function Simulation({ bank, introduction }) {
       return `${x},${roadCenter(x, road)}`;
     }).join(' ');
   });
-  const gridSpacing = 10;
+  const gridSpacing = sceneGridSpacing;
   const gridX = Math.floor(left / gridSpacing) * gridSpacing;
   const gridY = Math.floor((roadY - viewWidth / 2) / gridSpacing) * gridSpacing;
   function reset() {
@@ -142,7 +169,7 @@ function Simulation({ bank, introduction }) {
               fill="var(--color-background-muted)"
             />
             <g stroke="var(--color-text-secondary)" strokeWidth="0.06" opacity="0.18">
-              {Array.from({ length: 13 }, (_, index) => (
+              {Array.from({ length: Math.ceil(110 / gridSpacing) + 2 }, (_, index) => (
                 <line
                   key={`x${index}`}
                   x1={gridX + index * gridSpacing}
@@ -212,30 +239,10 @@ function Simulation({ bank, introduction }) {
                 strokeDasharray="1 1"
               />
             ))}
-            {traffic.map((actor, index) => {
-              const car = trafficPose(actor, road);
-              return (
-                <rect
-                  key={index}
-                  x={car.x - 2.2}
-                  y={car.y - 0.9}
-                  width="4.4"
-                  height="1.8"
-                  rx="0.5"
-                  fill="var(--color-text-secondary)"
-                  transform={`rotate(${(car.heading * 180) / Math.PI} ${car.x} ${car.y})`}
-                />
-              );
-            })}
-            <rect
-              x={ego.x - 2.2}
-              y={ego.y - 0.9}
-              width="4.4"
-              height="1.8"
-              rx="0.5"
-              fill="var(--color-text-accent)"
-              transform={`rotate(${(ego.heading * 180) / Math.PI} ${ego.x} ${ego.y})`}
-            />
+            {traffic.map((actor, index) => (
+              <Car key={index} pose={trafficPose(actor, road)} />
+            ))}
+            <Car pose={ego} highlighted />
             {state.collisions?.map((collision, index) => (
               <circle
                 key={index}

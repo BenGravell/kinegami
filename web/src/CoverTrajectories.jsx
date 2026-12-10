@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef } from 'react';
 import continuousUrl from '../../data/models/continuous-speed-bank.json?url';
 import { continuousSpeedCoefficients, rescaleSpeedCoefficients } from './continuousSpeed.js';
 import { rolloutCoefficients } from './rollout.js';
-import { carLength, carSprite, carWidth } from './carSprite.js';
+import { carLength, carSprite, carWidth, sceneGridSpacing } from './carSprite.js';
 
 const width = 960;
 const height = 1040;
@@ -295,17 +295,18 @@ function drawParticles(context, bank, dictionary, weights, time, particles, spri
 }
 
 function drawBackdrop(context, colors) {
+  const gridSpacing = sceneGridSpacing * scale;
   context.fillStyle = colors.panel;
   context.fillRect(0, 0, width, height);
   context.strokeStyle = colors.grid;
   context.lineWidth = 1;
   context.globalAlpha = 0.2;
   context.beginPath();
-  for (let x = origin[0] % 40; x < width; x += 40) {
+  for (let x = origin[0] % gridSpacing; x < width; x += gridSpacing) {
     context.moveTo(x + 0.5, 0);
     context.lineTo(x + 0.5, height);
   }
-  for (let y = origin[1] % 40; y < height; y += 40) {
+  for (let y = origin[1] % gridSpacing; y < height; y += gridSpacing) {
     context.moveTo(0, y + 0.5);
     context.lineTo(width, y + 0.5);
   }

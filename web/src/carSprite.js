@@ -12,3 +12,6 @@ export const carSprite = {
 
 export const carLength = 4.5;
 export const carWidth = 1.8;
+
+// Cover grid spacing in the same world units as vehicles and trajectories.
+export const sceneGridSpacing = 40 / 7.5;
