@@ -261,6 +261,9 @@ export function planHighway(bank, ego, traffic, road) {
   const predictions = traffic.map((car) =>
     predictTraffic(trafficPose(car, road), bank.frames, bank.sample_rate_hz, road),
   );
+  const predictionCenters = predictions.map((prediction) =>
+    prediction.map(([x]) => roadCenter(x, road)),
+  );
   const cos = Math.cos(ego.heading);
   const sin = Math.sin(ego.heading);
   const makePath = (coefficients) => {
@@ -292,27 +295,20 @@ export function planHighway(bank, ego, traffic, road) {
       candidates.push({ ...makePath(limitCombinedCurvature(bank, coefficients)), lane });
     }
   }
-  const feasible = ({ points }) =>
-    points.every(
-      ([x, y], i) =>
-        Math.abs(y - roadCenter(x, road)) <= roadHalfWidth - 1 &&
-        predictions.every((prediction) => {
-          const [actorX, actorY] = prediction[i];
-          const gap = trafficSeparation(x, y, actorX, actorY, road);
-          return Math.abs(gap.longitudinal) >= 4.5 || Math.abs(gap.lateral) >= 1.9;
-        }),
-    );
   const paths = candidates;
   const scorePath = (path) => {
     const { points } = path;
     let penalty = 0;
     for (const [i, [x, y]] of points.entries()) {
-      const offset = y - roadCenter(x, road);
+      const center = roadCenter(x, road);
+      const offset = y - center;
       penalty += 25000 * Math.max(0, Math.abs(offset) - (roadHalfWidth - 1.5)) ** 2;
-      for (const prediction of predictions) {
-        const [actorX, actorY] = prediction[i];
-        const gap = trafficSeparation(x, y, actorX, actorY, road);
-        penalty += trafficCollisionCost(gap.longitudinal, gap.lateral);
+      for (let actor = 0; actor < predictions.length; actor++) {
+        const [actorX, actorY] = predictions[actor][i];
+        const cosine = Math.cos(roadHeading((x + actorX) / 2, road));
+        const longitudinal = (actorX - x) / cosine;
+        const lateral = (actorY - predictionCenters[actor][i] - (y - center)) * cosine;
+        penalty += trafficCollisionCost(longitudinal, lateral);
       }
     }
     const score = points.at(-1)[0] - ego.x - penalty;
@@ -320,7 +316,6 @@ export function planHighway(bank, ego, traffic, road) {
   };
   for (const path of paths) {
     path.score = scorePath(path);
-    path.feasible = feasible(path);
   }
   const elites = paths.toSorted((a, b) => b.score - a.score).slice(0, 64);
   const weightedPath = (weights) => {
@@ -329,7 +324,6 @@ export function planHighway(bank, ego, traffic, road) {
     );
     const path = makePath(coefficients);
     path.score = scorePath(path);
-    path.feasible = feasible(path);
     return path;
   };
   const hybrids = eliteWeightSets(elites).map(({ weights, temperature }) => ({

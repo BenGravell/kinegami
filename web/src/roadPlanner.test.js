@@ -209,7 +209,6 @@ test('scores all dictionary actions and advances one step', () => {
   assert.equal(plan.paths.length, 260);
   assert.equal(plan.paths.filter((path) => path.lane === -1).length, 130);
   assert.equal(plan.paths.filter((path) => path.lane === 1).length, 130);
-  assert.ok(plan.paths.some((path) => !path.feasible));
   assert.ok(plan.paths.every((path) => Number.isFinite(path.score)));
   assert.ok(
     plan.paths.every(
@@ -347,7 +346,7 @@ test('scores off-road candidates instead of filtering them out', () => {
   state.ego.speed = 0;
   const plan = planHighway(bank, state.ego, state.traffic);
   assert.equal(plan.paths.length, 260);
-  assert.ok(plan.paths.every((path) => !path.feasible && Number.isFinite(path.score)));
+  assert.ok(plan.paths.every((path) => Number.isFinite(path.score)));
 });
 
 test('predicted collisions reduce candidate scores without excluding them', () => {
