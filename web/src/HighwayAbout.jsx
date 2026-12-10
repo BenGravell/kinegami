@@ -1,61 +1,82 @@
 import { Collapsible } from '@astryxdesign/core/Collapsible';
+import { List, ListItem } from '@astryxdesign/core/List';
+import { Text } from '@astryxdesign/core/Text';
 
-export default function HighwayAbout({ introduction }) {
+export default function HighwayAbout() {
   return (
     <section id="highway-about" className="highway-about" aria-label="About the planner">
       <Collapsible trigger="About the simulator" defaultIsOpen={false} className="highway-details">
-        <p>{introduction}</p>
-        <p>
+        <Text as="p" type="body">
           The road has two 3.4 m lanes and a centerline made from two overlapping bends. The speed
           limit is 20 m/s. The ego car follows a kinematic model: acceleration changes its speed and
-          curvature changes its heading. The simulator replans and advances one step at a time.
-        </p>
-        <p>
+          curvature changes its heading.
+        </Text>
+        <Text as="p" type="body">
           The orange car and line show the ego and its selected path. Candidate paths use the Ocean
           color scale, from dark blue for lower cost to pale green for higher cost; light grey bands
           show predicted traffic footprints, and red circles mark current collisions.
-        </p>
+        </Text>
       </Collapsible>
       <Collapsible
         trigger="About the ego planner"
         defaultIsOpen={false}
         className="highway-details"
       >
-        <p>
+        <Text as="p" type="body">
           The planner rolls out actions from a speed-dependent action dictionary around a
           road-following baseline for each lane, including mirrored steering and braking options. It
           scores the resulting paths, then scores the best candidate, six weighted combinations of
           the 64 best candidates, and their average before selecting a path.
-        </p>
-        <p>
+        </Text>
+        <Text as="p" type="body">
           Other actors are predicted using their current acceleration and curvature. A lane change
           already underway is projected to completion, but new lane changes are not predicted. The
           ego executes the first step of its selected path and replans.
-        </p>
+        </Text>
       </Collapsible>
       <Collapsible
         trigger="About the cost function"
         defaultIsOpen={false}
         className="highway-details"
       >
-        <p>The planner selects the path with the highest score, combining three terms:</p>
-        <ul>
-          <li>Forward progress rewards distance along the road’s x direction.</li>
-          <li>
-            Road boundary penalty grows quadratically when a path approaches or crosses the edge.
-          </li>
-          <li>
-            Traffic penalty grows quadratically as predicted separation from another car shrinks.
-          </li>
-        </ul>
-        <p>Boundary and traffic penalties are summed across the rollout.</p>
+        <Text as="p" type="body">
+          The score combines three terms:
+        </Text>
+        <List listStyle="disc" density="compact">
+          <ListItem
+            label={
+              <Text type="body">
+                Forward progress rewards distance along the road’s x direction.
+              </Text>
+            }
+          />
+          <ListItem
+            label={
+              <Text type="body">
+                Road boundary penalty grows quadratically when a path approaches or crosses the
+                edge.
+              </Text>
+            }
+          />
+          <ListItem
+            label={
+              <Text type="body">
+                Traffic penalty grows quadratically as predicted separation from another car
+                shrinks.
+              </Text>
+            }
+          />
+        </List>
+        <Text as="p" type="body">
+          Boundary and traffic penalties are summed across the rollout.
+        </Text>
       </Collapsible>
       <Collapsible trigger="About the actors" defaultIsOpen={false} className="highway-details">
-        <p>
+        <Text as="p" type="body">
           Traffic cars follow the Intelligent Driver Model, adjusting acceleration for their desired
           speed, following gap, and relative speed to the car ahead. They periodically attempt a
           lane change when the target lane has enough space; a change takes four seconds.
-        </p>
+        </Text>
       </Collapsible>
     </section>
   );

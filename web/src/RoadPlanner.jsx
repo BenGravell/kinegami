@@ -234,14 +234,6 @@ function Simulation({ bank }) {
           </Card>
           <PlannerMetrics ego={ego} terms={plan?.best.costTerms} />
         </div>
-        <div className="highway-buttons">
-          <Button
-            label={running ? 'Pause' : 'Play'}
-            icon={running ? <Pause size={18} /> : <Play size={18} />}
-            onClick={() => setRunning(!running)}
-          />
-          <Button label="Restart" icon={<RotateCcw size={18} />} onClick={reset} />
-        </div>
         <span className="highway-collision-status" role="status">
           {state.collision ? 'Collision' : ''}
         </span>
@@ -352,6 +344,14 @@ function Simulation({ bank }) {
           </g>
         </svg>
       </figure>
+      <div className="highway-buttons">
+        <Button
+          label={running ? 'Pause' : 'Play'}
+          icon={running ? <Pause size={18} /> : <Play size={18} />}
+          onClick={() => setRunning(!running)}
+        />
+        <Button label="Restart" icon={<RotateCcw size={18} />} onClick={reset} />
+      </div>
     </section>
   );
 }

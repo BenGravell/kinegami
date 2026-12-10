@@ -6,6 +6,7 @@ import {
 } from './storyClock.js';
 import { Button } from '@astryxdesign/core/Button';
 import { Icon } from '@astryxdesign/core/Icon';
+import { Popover } from '@astryxdesign/core/Popover';
 import { TopNav, TopNavItem } from '@astryxdesign/core/TopNav';
 import { ArrowLeft, ArrowRight, Info, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
@@ -370,21 +371,24 @@ export default function App() {
             <h1 id="chapter-title" tabIndex={-1} ref={heading}>
               {chapter.title}
               {page === 'highway' && (
-                <button
-                  className="highway-info-button"
-                  type="button"
-                  aria-label="About the planner"
-                  aria-expanded={showHighwayAbout}
-                  aria-controls="highway-about"
-                  onClick={() => setShowHighwayAbout((open) => !open)}
+                <Popover
+                  label="About the planner"
+                  isOpen={showHighwayAbout}
+                  onOpenChange={setShowHighwayAbout}
+                  width="36rem"
+                  content={<HighwayAbout />}
                 >
-                  <Info size={20} aria-hidden="true" />
-                </button>
+                  <Button
+                    className="highway-info-button"
+                    label="About the planner"
+                    variant="ghost"
+                    size="sm"
+                    isIconOnly
+                    icon={<Info size={20} aria-hidden="true" />}
+                  />
+                </Popover>
               )}
             </h1>
-            {page === 'highway' && showHighwayAbout && (
-              <HighwayAbout introduction={chapter.introduction} />
-            )}
             {cubicScene && (
               <section className="fit-scene-heading" aria-label="Action model">
                 {cubicSlots(cubicScene.id).map((scene) => (
