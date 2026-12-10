@@ -176,6 +176,14 @@ export function planHighway(bank, ego, traffic) {
       })),
     ),
   );
+  // Keep controllable braking options even when the learned actions lack them.
+  for (const { lane, coefficients: baseline } of baselines) {
+    for (const deceleration of [3, 6]) {
+      const coefficients = baseline.slice();
+      coefficients[0] = -deceleration / bank.decoder.modes[0][0];
+      candidates.push({ ...makePath(limitCombinedCurvature(bank, coefficients)), lane });
+    }
+  }
   const feasible = ({ points }) =>
     points.every(
       ([x, y], i) =>

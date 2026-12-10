@@ -95,9 +95,9 @@ test('scores all dictionary actions and advances one step', () => {
   const state = initialHighway();
   assert.ok(state.traffic.every((car) => car.speed >= 0 && car.speed <= speedLimit));
   const plan = planHighway(bank, state.ego, state.traffic);
-  assert.equal(plan.paths.length, 256);
-  assert.equal(plan.paths.filter((path) => path.lane === -1).length, 128);
-  assert.equal(plan.paths.filter((path) => path.lane === 1).length, 128);
+  assert.equal(plan.paths.length, 260);
+  assert.equal(plan.paths.filter((path) => path.lane === -1).length, 130);
+  assert.equal(plan.paths.filter((path) => path.lane === 1).length, 130);
   assert.ok(plan.paths.some((path) => !path.feasible));
   assert.ok(plan.paths.every((path) => Number.isFinite(path.score)));
   assert.ok(
@@ -199,6 +199,22 @@ test('passes a slow vehicle in a clear lane without colliding', () => {
   assert.ok(passed);
 });
 
+test('brakes for vehicles blocking both lanes', () => {
+  for (const speed of [0, 5]) {
+    let state = initialHighway();
+    state.traffic = [
+      { x: 40, lane: 1, speed },
+      { x: 40, lane: -1, speed },
+    ];
+    for (let i = 0; i < 200; i++) {
+      state = stepHighway(bank, state);
+      assert.equal(state.collision, false, `lead speed ${speed}, step ${i}`);
+      assert.ok(state.ego.x < state.traffic[0].x - 4.5);
+    }
+    assert.ok(state.ego.speed <= speed + 1);
+  }
+});
+
 test('reports collision areas and keeps advancing after a collision', () => {
   const state = initialHighway();
   state.traffic = [{ x: 0, lane: 1, speed: 0 }];
@@ -219,7 +235,7 @@ test('scores off-road candidates instead of filtering them out', () => {
   state.ego.y = roadCenter(state.ego.x) + 4;
   state.ego.speed = 0;
   const plan = planHighway(bank, state.ego, state.traffic);
-  assert.equal(plan.paths.length, 256);
+  assert.equal(plan.paths.length, 260);
   assert.ok(plan.paths.every((path) => !path.feasible && Number.isFinite(path.score)));
 });
 
@@ -227,7 +243,7 @@ test('predicted collisions reduce candidate scores without excluding them', () =
   const state = initialHighway();
   const clear = planHighway(bank, state.ego, []);
   const blocked = planHighway(bank, state.ego, [{ x: 0, lane: 1, speed: 0 }]);
-  assert.equal(blocked.paths.length, 256);
+  assert.equal(blocked.paths.length, 260);
   assert.ok(blocked.paths.every((path, i) => path.score < clear.paths[i].score));
 });
 

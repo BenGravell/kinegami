@@ -199,9 +199,9 @@ function Simulation({ bank }) {
         </figcaption>
       </figure>
       <p className="highway-cost">
-        Dictionary actions are added to a road-following baseline for each lane and scored. The best
-        candidate, six weighted combinations and the elite average are scored again; the
-        highest-scoring action is selected.
+        Dictionary actions and braking options are added to a road-following baseline for each lane
+        and scored. The best candidate, six weighted combinations and the elite average are scored
+        again; the highest-scoring action is selected.
       </p>
     </section>
   );
