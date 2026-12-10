@@ -29,9 +29,9 @@ export default function HighwayAbout() {
           the 64 best candidates, and their average before selecting a path.
         </Text>
         <Text as="p" type="body">
-          Other actors are predicted using their current acceleration and curvature. A lane change
-          already underway is projected to completion, but new lane changes are not predicted. The
-          ego executes the first step of its selected path and replans.
+          Other actors are predicted toward their target lane five seconds ahead at their current
+          speed. An actor changing lanes targets its destination lane; otherwise it targets its
+          current lane. The ego executes the first step of its selected path and replans.
         </Text>
       </Collapsible>
       <Collapsible

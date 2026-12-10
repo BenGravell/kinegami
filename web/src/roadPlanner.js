@@ -54,7 +54,7 @@ export function trafficPose(car, road) {
   };
 }
 
-// Advance a scheduled maneuver without starting new ones during prediction.
+// Advance a scheduled traffic maneuver.
 export function advanceTraffic(car, dt, road) {
   const speed = Math.max(0, car.speed + (car.acceleration ?? 0) * dt);
   const moved = {
@@ -143,31 +143,37 @@ export function stepTraffic(traffic, dt, ego, road) {
   return next;
 }
 
-// Kinematic bicycle propagation with constant acceleration and curvature over the horizon.
+// Cubic Hermite interpolation matches the current and target positions and velocities.
 export function predictTraffic(car, frames, rate, road) {
-  if (car.laneChange) {
-    let future = car;
-    const points = [[car.x, car.y]];
-    for (let i = 1; i < frames; i++) {
-      future = advanceTraffic(future, 1 / rate, road);
-      const pose = trafficPose(future, road);
-      points.push([pose.x, pose.y]);
-    }
-    return points;
-  }
-  let { x, y, heading, speed } = car;
-  const points = [[x, y]];
-  for (let i = 1; i < frames; i++) {
-    const nextSpeed = Math.max(0, speed + car.acceleration / rate);
-    const distance = (speed + nextSpeed) / (2 * rate);
-    const turn = distance * car.curvature;
-    x += distance * Math.cos(heading + turn / 2);
-    y += distance * Math.sin(heading + turn / 2);
-    heading += turn;
-    speed = nextSpeed;
-    points.push([x, y]);
-  }
-  return points;
+  const horizon = 5;
+  if (car.speed < 0.01) return Array.from({ length: frames }, () => [car.x, car.y]);
+  const targetLane = car.laneChange?.to ?? car.lane;
+  // Midpoint approximation of five seconds of road-aligned travel at current speed.
+  const midpointX = car.x + (car.speed * horizon * Math.cos(roadHeading(car.x, road))) / 2;
+  const targetX = car.x + car.speed * horizon * Math.cos(roadHeading(midpointX, road));
+  const targetY = roadCenter(targetX, road) + (targetLane * laneWidth) / 2;
+  const targetHeading = roadHeading(targetX, road);
+  const startVelocity = [car.speed * Math.cos(car.heading), car.speed * Math.sin(car.heading)];
+  const endVelocity = [car.speed * Math.cos(targetHeading), car.speed * Math.sin(targetHeading)];
+  return Array.from({ length: frames }, (_, i) => {
+    const t = i / (rate * horizon);
+    const t2 = t * t;
+    const t3 = t2 * t;
+    const h00 = 2 * t3 - 3 * t2 + 1;
+    const h10 = t3 - 2 * t2 + t;
+    const h01 = -2 * t3 + 3 * t2;
+    const h11 = t3 - t2;
+    return [
+      h00 * car.x +
+        h10 * horizon * startVelocity[0] +
+        h01 * targetX +
+        h11 * horizon * endVelocity[0],
+      h00 * car.y +
+        h10 * horizon * startVelocity[1] +
+        h01 * targetY +
+        h11 * horizon * endVelocity[1],
+    ];
+  });
 }
 
 // Fit a feedback road-following rollout in the bank's four curvature modes.

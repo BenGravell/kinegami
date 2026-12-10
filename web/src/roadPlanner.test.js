@@ -100,9 +100,13 @@ test('traffic recycling waits until its destination is clear', () => {
   assert.ok(next.traffic[1].x - next.traffic[0].x > 200);
 });
 
-test('lane changes are smooth and predicted consistently', () => {
+test('lane changes are smooth and predictions target the destination lane', () => {
   let car = { x: 50, lane: 1, speed: 12, laneChange: { from: 1, to: -1, elapsed: 0, duration: 4 } };
-  const prediction = predictTraffic(trafficPose(car), 41, 10);
+  const pose = trafficPose({ ...car, laneChange: { ...car.laneChange, elapsed: 1 } });
+  const prediction = predictTraffic(pose, 51, 10, { straight: true });
+  const keeping = predictTraffic({ ...pose, laneChange: null }, 51, 10, { straight: true });
+  assert.ok(Math.abs(prediction.at(-1)[1] + 1.7) < 0.01);
+  assert.ok(Math.abs(keeping.at(-1)[1] - 1.7) < 0.01);
   let previousOffset = trafficPose(car).y - roadCenter(car.x);
   for (let i = 1; i <= 40; i++) {
     car = advanceTraffic(car, 0.1);
@@ -110,8 +114,6 @@ test('lane changes are smooth and predicted consistently', () => {
     const offset = pose.y - roadCenter(car.x);
     assert.ok(offset <= previousOffset + 1e-10);
     assert.ok(Math.abs(offset - previousOffset) < 0.2);
-    assert.ok(Math.abs(pose.x - prediction[i][0]) < 1e-9);
-    assert.ok(Math.abs(pose.y - prediction[i][1]) < 1e-9);
     previousOffset = offset;
   }
   assert.equal(car.lane, -1);
@@ -250,31 +252,21 @@ test('elite temperatures span intermediate weight concentrations, including scor
   assert.ok(tied.every(({ weights }) => weights.every((weight) => weight === 1 / 64)));
 });
 
-test('predicts constant acceleration and curvature without a speed limit clamp', () => {
-  const straight = predictTraffic(
-    { x: 0, y: 0, heading: 0, speed: 2, acceleration: 2, curvature: 0 },
-    3,
-    1,
-  );
-  assert.deepEqual(straight, [
-    [0, 0],
-    [3, 0],
-    [8, 0],
-  ]);
-  const turning = predictTraffic(
-    { x: 0, y: 0, heading: 0, speed: 10, acceleration: 0, curvature: 0.1 },
-    3,
-    1,
-  );
-  assert.ok(turning[2][1] > turning[1][1]);
-  assert.ok(turning[2][0] < 20);
-  const speeding = predictTraffic(
-    { x: 0, y: 0, heading: 0, speed: 20, acceleration: 5, curvature: 0 },
-    2,
-    1,
-  );
-  assert.equal(speeding[1][0], 22.5);
-  assert.equal(advanceTraffic({ x: 0, speed: 20, acceleration: 5 }, 1).speed, 25);
+test('predicts the current lane at the five-second constant-speed target', () => {
+  const road = { straight: true };
+  const car = trafficPose({ x: 0, lane: 1, speed: 10, acceleration: 2 }, road);
+  const prediction = predictTraffic(car, 51, 10, road);
+  assert.ok(Math.abs(prediction.at(-1)[0] - 50) < 0.01);
+  assert.ok(Math.abs(prediction.at(-1)[1] - 1.7) < 0.01);
+  const stopped = trafficPose({ x: 2, lane: -1, speed: 0 }, road);
+  assert.deepEqual(predictTraffic(stopped, 51, 10, road).at(-1), [2, -1.7]);
+  const curved = trafficPose({ x: 50, lane: -1, speed: 12 });
+  const curvedPrediction = predictTraffic(curved, 51, 10);
+  const [targetX, targetY] = curvedPrediction.at(-1);
+  assert.ok(Math.abs(targetY - (roadCenter(targetX) - 1.7)) < 0.02);
+  const previous = curvedPrediction.at(-2);
+  const finalHeading = Math.atan2(targetY - previous[1], targetX - previous[0]);
+  assert.ok(Math.abs(finalHeading - roadHeading(targetX)) < 0.02);
 });
 
 test('scores candidates against moving traffic at the matching future time', () => {
