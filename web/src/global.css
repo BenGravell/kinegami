@@ -1424,17 +1424,20 @@ footer a {
   flex-wrap: wrap;
   gap: var(--spacing-3);
 }
-.highway-metrics,
+.highway-buttons button {
+  width: 100%;
+  height: 100%;
+}
 .highway-buttons {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-2);
+  min-width: 0;
 }
 .highway-kpi {
   display: flex;
   align-items: center;
   gap: var(--spacing-2);
-  min-width: 9.5rem;
+  min-width: 0;
+  color: var(--color-text-primary);
+  border: var(--border-width) solid var(--color-border);
 }
 .highway-speed-gauge,
 .highway-kpi-icon {

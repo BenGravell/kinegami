@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { Collapsible } from '@astryxdesign/core/Collapsible';
+import { Grid } from '@astryxdesign/core/Grid';
 import { Pause, Play, RotateCcw, Route } from 'lucide-react';
 import bankUrl from '../../data/models/continuous-speed-bank.json?url';
 import { loadStoryJson } from './preloadStory.js';
@@ -76,8 +77,8 @@ function Simulation({ bank, introduction }) {
   return (
     <section className="highway-panel" aria-label="Neighborhood driving simulation">
       <header className="highway-controls">
-        <div className="highway-metrics">
-          <Card className="highway-kpi" padding={2}>
+        <Grid className="highway-metrics" columns={{ minWidth: 130, max: 4 }} gap={2} width="100%">
+          <Card className="highway-kpi" variant="muted" padding={2}>
             <svg className="highway-speed-gauge" viewBox="0 0 48 48" aria-hidden="true">
               <circle className="highway-speed-track" cx="24" cy="24" r="19" pathLength="100" />
               <circle
@@ -98,7 +99,7 @@ function Simulation({ bank, introduction }) {
               <span className="highway-kpi-note">Limit {speedLimit} m/s</span>
             </div>
           </Card>
-          <Card className="highway-kpi" padding={2}>
+          <Card className="highway-kpi" variant="muted" padding={2}>
             <span className="highway-kpi-icon" aria-hidden="true">
               <Route size={21} />
             </span>
@@ -110,15 +111,17 @@ function Simulation({ bank, introduction }) {
               <span className="highway-kpi-note">Travelled</span>
             </div>
           </Card>
-        </div>
-        <div className="highway-buttons">
-          <Button
-            label={running ? 'Pause' : 'Play'}
-            icon={running ? <Pause size={18} /> : <Play size={18} />}
-            onClick={() => setRunning(!running)}
-          />
-          <Button label="Restart" icon={<RotateCcw size={18} />} onClick={reset} />
-        </div>
+          <div className="highway-buttons">
+            <Button
+              label={running ? 'Pause' : 'Play'}
+              icon={running ? <Pause size={18} /> : <Play size={18} />}
+              onClick={() => setRunning(!running)}
+            />
+          </div>
+          <div className="highway-buttons">
+            <Button label="Restart" icon={<RotateCcw size={18} />} onClick={reset} />
+          </div>
+        </Grid>
         <span className="highway-collision-status" role="status">
           {state.collision ? 'Collision' : ''}
         </span>
