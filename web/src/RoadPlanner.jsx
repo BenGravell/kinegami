@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
-import { Grid } from '@astryxdesign/core/Grid';
 import { Pause, Play, RotateCcw, Route } from 'lucide-react';
 import bankUrl from '../../data/models/continuous-speed-bank.json?url';
 import { loadStoryJson } from './preloadStory.js';
@@ -71,50 +70,44 @@ function predictionRibbon(points, heading) {
 
 function PlannerMetrics({ ego, terms }) {
   const rows = [
-    ['Progress reward', terms?.progress, 100],
-    ['Road penalty', terms?.roadPenalty, 50000],
-    ['Traffic penalty', terms?.trafficPenalty, 50000],
+    ['Progress', terms?.progress, 100],
+    ['Road', terms?.roadPenalty, 50000],
+    ['Traffic', terms?.trafficPenalty, 50000],
   ];
   const longitudinal = (ego.longitudinalAcceleration ?? 0) / 9.81;
   const lateral = (ego.lateralAcceleration ?? 0) / 9.81;
   const clamp = (value) => Math.max(-1, Math.min(1, value));
   return (
-    <Grid
-      className="highway-extra-metrics"
-      columns={{ minWidth: 220, max: 2 }}
-      gap={2}
-      width="100%"
-    >
-      <Card variant="muted" padding={2}>
+    <>
+      <Card className="highway-chart-card" variant="muted" padding={2}>
         <strong>Selected trajectory score terms</strong>
         <svg
           className="highway-cost-chart"
-          viewBox="0 0 300 92"
+          viewBox="0 0 210 120"
           role="img"
           aria-label="Selected trajectory score terms; fixed limits are 100 for progress and 50,000 for each penalty"
         >
           {rows.map(([label, value, limit], index) => (
-            <g key={label} transform={`translate(0 ${index * 29})`}>
-              <text x="0" y="11">
-                {label}
+            <g key={label} transform={`translate(${index * 70} 0)`}>
+              <text x="35" y="10" textAnchor="middle">
+                {value == null ? '—' : Math.round(value).toLocaleString()}
               </text>
-              <rect x="110" y="2" width="125" height="12" fill="var(--color-border)" />
+              <rect x="23" y="16" width="24" height="80" fill="var(--color-border)" />
               <rect
-                x="110"
-                y="2"
-                width={125 * Math.max(0, Math.min(1, (value ?? 0) / limit))}
-                height="12"
+                x="23"
+                y={96 - 80 * Math.max(0, Math.min(1, (value ?? 0) / limit))}
+                width="24"
+                height={80 * Math.max(0, Math.min(1, (value ?? 0) / limit))}
                 fill="var(--color-text-accent)"
               />
-              <text x="240" y="11">
-                {value == null ? '—' : Math.round(value).toLocaleString()}
+              <text x="35" y="110" textAnchor="middle">
+                {label}
               </text>
             </g>
           ))}
         </svg>
-        <small>Fixed scales: 100 progress, 50k penalties</small>
       </Card>
-      <Card variant="muted" padding={2}>
+      <Card className="highway-chart-card" variant="muted" padding={2}>
         <strong>Acceleration · g-g</strong>
         <svg
           className="highway-gg-chart"
@@ -141,11 +134,8 @@ function PlannerMetrics({ ego, terms }) {
             ±1 g
           </text>
         </svg>
-        <small>
-          Lon {longitudinal.toFixed(2)} g · Lat {lateral.toFixed(2)} g
-        </small>
       </Card>
-    </Grid>
+    </>
   );
 }
 
@@ -210,7 +200,7 @@ function Simulation({ bank }) {
   return (
     <section className="highway-panel" aria-label="Neighborhood driving simulation">
       <header className="highway-controls">
-        <Grid className="highway-metrics" columns={{ minWidth: 130, max: 4 }} gap={2} width="100%">
+        <div className="highway-metrics">
           <Card className="highway-kpi" variant="muted" padding={2}>
             <svg className="highway-speed-gauge" viewBox="0 0 48 48" aria-hidden="true">
               <circle className="highway-speed-track" cx="24" cy="24" r="19" pathLength="100" />
@@ -229,7 +219,6 @@ function Simulation({ bank }) {
               <strong>
                 {Math.round(ego.speed)} <small>m/s</small>
               </strong>
-              <span className="highway-kpi-note">Limit {speedLimit} m/s</span>
             </div>
           </Card>
           <Card className="highway-kpi" variant="muted" padding={2}>
@@ -237,25 +226,22 @@ function Simulation({ bank }) {
               <Route size={21} />
             </span>
             <div className="highway-kpi-copy">
-              <span className="highway-kpi-label">Distance</span>
+              <span className="highway-kpi-label">Distance Travelled</span>
               <strong>
                 {Math.round(state.distance).toLocaleString()} <small>m</small>
               </strong>
-              <span className="highway-kpi-note">Travelled</span>
             </div>
           </Card>
-          <div className="highway-buttons">
-            <Button
-              label={running ? 'Pause' : 'Play'}
-              icon={running ? <Pause size={18} /> : <Play size={18} />}
-              onClick={() => setRunning(!running)}
-            />
-          </div>
-          <div className="highway-buttons">
-            <Button label="Restart" icon={<RotateCcw size={18} />} onClick={reset} />
-          </div>
-        </Grid>
-        <PlannerMetrics ego={ego} terms={plan?.best.costTerms} />
+          <PlannerMetrics ego={ego} terms={plan?.best.costTerms} />
+        </div>
+        <div className="highway-buttons">
+          <Button
+            label={running ? 'Pause' : 'Play'}
+            icon={running ? <Pause size={18} /> : <Play size={18} />}
+            onClick={() => setRunning(!running)}
+          />
+          <Button label="Restart" icon={<RotateCcw size={18} />} onClick={reset} />
+        </div>
         <span className="highway-collision-status" role="status">
           {state.collision ? 'Collision' : ''}
         </span>
