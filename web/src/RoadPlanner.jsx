@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
-import { Collapsible } from '@astryxdesign/core/Collapsible';
 import { Grid } from '@astryxdesign/core/Grid';
 import { Pause, Play, RotateCcw, Route } from 'lucide-react';
 import bankUrl from '../../data/models/continuous-speed-bank.json?url';
@@ -44,7 +43,7 @@ function Car({ pose, highlighted = false }) {
   );
 }
 
-function Simulation({ bank, introduction }) {
+function Simulation({ bank }) {
   const [state, setState] = useState(initialHighway);
   const [viewWidth, setViewWidth] = useState(80);
   const figure = useRef(null);
@@ -258,27 +257,11 @@ function Simulation({ bank, introduction }) {
           </g>
         </svg>
       </figure>
-      <Collapsible trigger="About the simulation" defaultIsOpen={false} className="highway-details">
-        <p>{introduction}</p>
-        <p>
-          Orange car and line: ego and selected path. The 64 best candidates and six weighted
-          hybrids use the Ocean color scale, from dark blue for lower cost to pale green for higher
-          cost. Colors blend cost percentile and log-scaled cost distance from the best candidate.
-          Dashed lines predict traffic, including lane changes already underway. Red circles mark
-          current collisions.
-        </p>
-        <p>
-          Dictionary actions and braking options are added to a road-following baseline for each
-          lane and scored. The best candidate, six weighted combinations and the elite average are
-          scored again; the highest-scoring action is selected. Traffic actors use the Intelligent
-          Driver Model to follow vehicles and return to their desired speeds when the road clears.
-        </p>
-      </Collapsible>
     </section>
   );
 }
 
-export default function HighwayPlanner({ introduction }) {
+export default function HighwayPlanner() {
   const [bank, setBank] = useState(null);
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -297,5 +280,5 @@ export default function HighwayPlanner({ introduction }) {
   if (error)
     return <p role="alert">Couldn’t load the action dictionary. Please reload the page.</p>;
   if (!bank) return <p role="status">Loading the action dictionary…</p>;
-  return <Simulation bank={bank} introduction={introduction} />;
+  return <Simulation bank={bank} />;
 }

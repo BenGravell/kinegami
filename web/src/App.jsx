@@ -7,9 +7,10 @@ import {
 import { Button } from '@astryxdesign/core/Button';
 import { Icon } from '@astryxdesign/core/Icon';
 import { TopNav, TopNavItem } from '@astryxdesign/core/TopNav';
-import { ArrowLeft, ArrowRight, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Info, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import CoverTrajectories from './CoverTrajectories.jsx';
+import HighwayAbout from './HighwayAbout.jsx';
 import useStoryCorpus from './useStoryCorpus.js';
 import { preloadStory } from './preloadStory.js';
 import { cubicBeats, cubicSlots } from './cubicBeats.js';
@@ -126,6 +127,7 @@ export default function App() {
   const stopActiveProgress = useRef(null);
   const [playbackComplete, setPlaybackComplete] = useState(true);
   const [playing, setPlaying] = useState(false);
+  const [showHighwayAbout, setShowHighwayAbout] = useState(false);
   const [playbackRun, setPlaybackRun] = useState(0);
   const index = chapters.findIndex(({ id }) => id === page);
   const chapter = chapters[index];
@@ -367,7 +369,22 @@ export default function App() {
           <header className="story-intro">
             <h1 id="chapter-title" tabIndex={-1} ref={heading}>
               {chapter.title}
+              {page === 'highway' && (
+                <button
+                  className="highway-info-button"
+                  type="button"
+                  aria-label="About the planner"
+                  aria-expanded={showHighwayAbout}
+                  aria-controls="highway-about"
+                  onClick={() => setShowHighwayAbout((open) => !open)}
+                >
+                  <Info size={20} aria-hidden="true" />
+                </button>
+              )}
             </h1>
+            {page === 'highway' && showHighwayAbout && (
+              <HighwayAbout introduction={chapter.introduction} />
+            )}
             {cubicScene && (
               <section className="fit-scene-heading" aria-label="Action model">
                 {cubicSlots(cubicScene.id).map((scene) => (
@@ -416,7 +433,7 @@ export default function App() {
                   />
                 )}
                 {page === 'planning' && <RolloutDictionary />}
-                {page === 'highway' && <HighwayPlanner introduction={chapter.introduction} />}
+                {page === 'highway' && <HighwayPlanner />}
               </Suspense>
             </FigureBoundary>
           </section>
