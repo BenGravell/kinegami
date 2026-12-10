@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   initialHighway,
+  randomHighway,
   advanceTraffic,
   eliteWeightSets,
   planHighway,
@@ -23,6 +24,19 @@ import { rolloutCoefficients } from './rollout.js';
 const bank = JSON.parse(
   readFileSync(new URL('../../data/models/continuous-speed-bank.json', import.meta.url)),
 );
+
+test('randomized scenes are reproducible, distinct, and persist while stepping', () => {
+  const scene = randomHighway(() => 0.25);
+  const other = randomHighway(() => 0.75);
+  assert.notEqual(scene.road.phase, other.road.phase);
+  assert.notEqual(roadCenter(0, scene.road), roadCenter(0, other.road));
+  assert.notDeepEqual(scene.traffic, other.traffic);
+  assert.equal(scene.ego.y, roadCenter(0, scene.road) + 1.7);
+  assert.ok(scene.traffic.every((car) => car.speed >= 10 && car.speed <= 18));
+  const next = stepHighway(bank, scene);
+  assert.deepEqual(next.road, scene.road);
+  assert.ok(next.ego.x > scene.ego.x);
+});
 
 test('traffic speeds span 10 to 18 m/s', () => {
   assert.deepEqual(

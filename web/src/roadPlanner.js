@@ -6,25 +6,27 @@ export const roadHalfWidth = laneWidth;
 export const speedLimit = 20;
 
 // Superimposed long and short bends form a continuous neighborhood route.
-export function roadCenter(x) {
-  return 9 * Math.sin(x / 65) + 4 * Math.sin(x / 27);
+export function roadCenter(x, road = { phase: 0 }) {
+  return 9 * Math.sin((x + road.phase) / 65) + 4 * Math.sin((x + road.phase) / 27);
 }
-export function roadHeading(x) {
+export function roadHeading(x, road = { phase: 0 }) {
+  x += road.phase;
   return Math.atan((9 / 65) * Math.cos(x / 65) + (4 / 27) * Math.cos(x / 27));
 }
-export function roadCurvature(x) {
+export function roadCurvature(x, road = { phase: 0 }) {
+  x += road.phase;
   const slope = (9 / 65) * Math.cos(x / 65) + (4 / 27) * Math.cos(x / 27);
   const second = (-9 / 65 ** 2) * Math.sin(x / 65) - (4 / 27 ** 2) * Math.sin(x / 27);
   return second / (1 + slope ** 2) ** 1.5;
 }
 
 // Approximate road-aligned separation using the centerline at each position.
-export function trafficSeparation(x, y, actorX, actorY) {
-  const heading = roadHeading((x + actorX) / 2);
+export function trafficSeparation(x, y, actorX, actorY, road) {
+  const heading = roadHeading((x + actorX) / 2, road);
   const cosine = Math.cos(heading);
   return {
     longitudinal: (actorX - x) / cosine,
-    lateral: (actorY - roadCenter(actorX) - (y - roadCenter(x))) * cosine,
+    lateral: (actorY - roadCenter(actorX, road) - (y - roadCenter(x, road))) * cosine,
   };
 }
 
@@ -32,7 +34,7 @@ export function trafficCollisionCost(longitudinal, lateral) {
   const distance = Math.max(Math.abs(longitudinal) / 8, Math.abs(lateral) / 2.3);
   return 50000 * Math.max(0, 1 - distance) ** 2;
 }
-export function trafficPose(car) {
+export function trafficPose(car, road) {
   const change = car.laneChange;
   const progress = change ? Math.min(1, change.elapsed / change.duration) : 0;
   const blend = progress * progress * (3 - 2 * progress);
@@ -42,20 +44,20 @@ export function trafficPose(car) {
     : 0;
   return {
     ...car,
-    y: roadCenter(car.x) + (lane * laneWidth) / 2,
-    heading: roadHeading(car.x) + Math.atan2(lateralSpeed, Math.max(car.speed, 0.01)),
-    curvature: roadCurvature(car.x),
+    y: roadCenter(car.x, road) + (lane * laneWidth) / 2,
+    heading: roadHeading(car.x, road) + Math.atan2(lateralSpeed, Math.max(car.speed, 0.01)),
+    curvature: roadCurvature(car.x, road),
     acceleration: car.acceleration ?? 0,
   };
 }
 
 // Advance a scheduled maneuver without starting new ones during prediction.
-export function advanceTraffic(car, dt) {
+export function advanceTraffic(car, dt, road) {
   const speed = Math.max(0, Math.min(speedLimit, car.speed + (car.acceleration ?? 0) * dt));
   const moved = {
     ...car,
     speed,
-    x: car.x + ((car.speed + speed) / 2) * Math.cos(roadHeading(car.x)) * dt,
+    x: car.x + ((car.speed + speed) / 2) * Math.cos(roadHeading(car.x, road)) * dt,
   };
   if (car.laneChange) {
     const elapsed = Math.min(car.laneChange.duration, car.laneChange.elapsed + dt);
@@ -89,7 +91,7 @@ export function idmAcceleration(car, leader) {
   return Math.max(-12, acceleration * (freeRoad - (desiredGap / gap) ** 2));
 }
 
-export function stepTraffic(traffic, dt, ego) {
+export function stepTraffic(traffic, dt, ego, road) {
   const scheduled = traffic.map((car) => ({ ...car }));
   for (let index = 0; index < scheduled.length; index++) {
     const car = scheduled[index];
@@ -101,7 +103,8 @@ export function stepTraffic(traffic, dt, ego) {
       (other) => {
         const occupiesTarget =
           other.lane === undefined
-            ? Math.abs(other.y - (roadCenter(other.x) + (target * laneWidth) / 2)) < laneWidth * 0.8
+            ? Math.abs(other.y - (roadCenter(other.x, road) + (target * laneWidth) / 2)) <
+              laneWidth * 0.8
             : occupiedLanes(other).includes(target);
         return (
           !occupiesTarget || Math.abs(other.x - car.x) >= 25 + Math.abs(other.speed - car.speed) * 4
@@ -126,7 +129,7 @@ export function stepTraffic(traffic, dt, ego) {
     const leaderIndex = leaders.at(-1);
     const leader = leaderIndex === undefined ? null : scheduled[leaderIndex];
     const acceleration = idmAcceleration(car, leader);
-    const moved = advanceTraffic({ ...car, acceleration }, dt);
+    const moved = advanceTraffic({ ...car, acceleration }, dt, road);
     if (leader && moved.x > next[leaderIndex].x - 5) {
       moved.x = Math.max(car.x, next[leaderIndex].x - 5);
       moved.speed = Math.min(moved.speed, next[leaderIndex].speed);
@@ -138,13 +141,13 @@ export function stepTraffic(traffic, dt, ego) {
 }
 
 // Kinematic bicycle propagation with constant acceleration and curvature over the horizon.
-export function predictTraffic(car, frames, rate) {
+export function predictTraffic(car, frames, rate, road) {
   if (car.laneChange) {
     let future = car;
     const points = [[car.x, car.y]];
     for (let i = 1; i < frames; i++) {
-      future = advanceTraffic(future, 1 / rate);
-      const pose = trafficPose(future);
+      future = advanceTraffic(future, 1 / rate, road);
+      const pose = trafficPose(future, road);
       points.push([pose.x, pose.y]);
     }
     return points;
@@ -165,22 +168,22 @@ export function predictTraffic(car, frames, rate) {
 }
 
 // Fit a feedback road-following rollout in the bank's four curvature modes.
-export function roadFollowingCoefficients(bank, ego, lane) {
+export function roadFollowingCoefficients(bank, ego, lane, road) {
   const { modes, offset } = bank.decoder;
   const limit = bank.speed_model.curvature_limit_per_m ?? Infinity;
   const lookahead = Math.max(12, ego.speed * 1.5);
   const normal = Array.from({ length: 4 }, () => Array(5).fill(0));
   let { x, y, heading } = ego;
   for (let t = 0; t < bank.frames - 1; t++) {
-    const lateralError = y - roadCenter(x) - (lane * laneWidth) / 2;
-    const desiredHeading = roadHeading(x) - Math.atan2(lateralError, lookahead);
+    const lateralError = y - roadCenter(x, road) - (lane * laneWidth) / 2;
+    const desiredHeading = roadHeading(x, road) - Math.atan2(lateralError, lookahead);
     const headingError = Math.atan2(
       Math.sin(desiredHeading - heading),
       Math.cos(desiredHeading - heading),
     );
     const curvature = Math.max(
       -limit,
-      Math.min(limit, roadCurvature(x) + (2 * Math.sin(headingError)) / lookahead),
+      Math.min(limit, roadCurvature(x, road) + (2 * Math.sin(headingError)) / lookahead),
     );
     const basis = modes.slice(4, 8).map((mode) => mode[2 * t + 1]);
     for (let i = 0; i < 4; i++) {
@@ -249,14 +252,14 @@ export function eliteWeightSets(elites) {
   });
 }
 
-export function planHighway(bank, ego, traffic) {
+export function planHighway(bank, ego, traffic, road) {
   const rows = continuousSpeedCoefficients(bank, ego.speed, 64);
   const baselines = [-1, 1].map((lane) => ({
     lane,
-    coefficients: roadFollowingCoefficients(bank, ego, lane),
+    coefficients: roadFollowingCoefficients(bank, ego, lane, road),
   }));
   const predictions = traffic.map((car) =>
-    predictTraffic(trafficPose(car), bank.frames, bank.sample_rate_hz),
+    predictTraffic(trafficPose(car, road), bank.frames, bank.sample_rate_hz, road),
   );
   const cos = Math.cos(ego.heading);
   const sin = Math.sin(ego.heading);
@@ -292,10 +295,10 @@ export function planHighway(bank, ego, traffic) {
   const feasible = ({ points }) =>
     points.every(
       ([x, y], i) =>
-        Math.abs(y - roadCenter(x)) <= roadHalfWidth - 1 &&
+        Math.abs(y - roadCenter(x, road)) <= roadHalfWidth - 1 &&
         predictions.every((prediction) => {
           const [actorX, actorY] = prediction[i];
-          const gap = trafficSeparation(x, y, actorX, actorY);
+          const gap = trafficSeparation(x, y, actorX, actorY, road);
           return Math.abs(gap.longitudinal) >= 4.5 || Math.abs(gap.lateral) >= 1.9;
         }),
     );
@@ -304,11 +307,11 @@ export function planHighway(bank, ego, traffic) {
     const { points } = path;
     let penalty = 0;
     for (const [i, [x, y]] of points.entries()) {
-      const offset = y - roadCenter(x);
+      const offset = y - roadCenter(x, road);
       penalty += 25000 * Math.max(0, Math.abs(offset) - (roadHalfWidth - 1.5)) ** 2;
       for (const prediction of predictions) {
         const [actorX, actorY] = prediction[i];
-        const gap = trafficSeparation(x, y, actorX, actorY);
+        const gap = trafficSeparation(x, y, actorX, actorY, road);
         penalty += trafficCollisionCost(gap.longitudinal, gap.lateral);
       }
     }
@@ -355,8 +358,31 @@ export function initialHighway() {
   };
 }
 
+export function randomHighway(random = Math.random) {
+  const road = { phase: random() * 2000 };
+  const traffic = Array.from({ length: 5 }, (_, i) => {
+    const speed = 10 + Math.floor(random() * 9);
+    return {
+      x: 55 + i * 40 + random() * 15,
+      lane: random() < 0.5 ? -1 : 1,
+      speed,
+      targetSpeed: speed,
+      nextChange: 8 + random() * 30,
+      changeInterval: 25 + random() * 15,
+    };
+  });
+  return {
+    road,
+    ego: { x: 0, y: roadCenter(0, road) + laneWidth / 2, heading: roadHeading(0, road), speed: 10 },
+    traffic,
+    distance: 0,
+    collision: false,
+  };
+}
+
 export function stepHighway(bank, state) {
-  const plan = planHighway(bank, state.ego, state.traffic);
+  const { road } = state;
+  const plan = planHighway(bank, state.ego, state.traffic, road);
   const { points, rollout } = plan.best;
   const [x, y] = points[1];
   const [localX, localY] = rollout.points[1];
@@ -364,7 +390,7 @@ export function stepHighway(bank, state) {
   const heading = state.ego.heading + 2 * Math.atan2(localY, localX);
   const ego = { x, y, heading, speed: rollout.speeds[1] };
   const dt = 1 / bank.sample_rate_hz;
-  const traffic = stepTraffic(state.traffic, dt, state.ego);
+  const traffic = stepTraffic(state.traffic, dt, state.ego, road);
   for (const [index, car] of traffic.entries()) {
     const newX = car.x + 250;
     if (
@@ -376,22 +402,23 @@ export function stepHighway(bank, state) {
     }
   }
   const collisions = traffic.flatMap((car) => {
-    const observed = trafficPose(car);
-    const gap = trafficSeparation(x, y, observed.x, observed.y);
+    const observed = trafficPose(car, road);
+    const gap = trafficSeparation(x, y, observed.x, observed.y, road);
     return Math.abs(gap.longitudinal) < 4.5 && Math.abs(gap.lateral) < 1.9
       ? [{ x: (x + observed.x) / 2, y: (y + observed.y) / 2, type: 'traffic' }]
       : [];
   });
-  const offset = y - roadCenter(x);
+  const offset = y - roadCenter(x, road);
   if (Math.abs(offset) > roadHalfWidth - 1) {
     collisions.push({
       x,
-      y: roadCenter(x) + Math.sign(offset) * roadHalfWidth,
+      y: roadCenter(x, road) + Math.sign(offset) * roadHalfWidth,
       type: 'road boundary',
     });
   }
   return {
     ego,
+    road,
     traffic,
     distance: Math.max(0, x),
     collision: collisions.length > 0,

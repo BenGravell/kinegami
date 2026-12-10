@@ -9,6 +9,7 @@ import { loadStoryJson } from './preloadStory.js';
 import { oceanColor } from './ocean.js';
 import {
   initialHighway,
+  randomHighway,
   roadCenter,
   roadHalfWidth,
   speedLimit,
@@ -37,7 +38,7 @@ function Simulation({ bank, introduction }) {
     return () => observer.disconnect();
   }, []);
 
-  const { ego, traffic, plan } = state;
+  const { ego, traffic, plan, road } = state;
   const visiblePaths = plan ? [...plan.elites, ...plan.hybrids] : [];
   const costColors = new Map();
   if (visiblePaths.length) {
@@ -54,24 +55,24 @@ function Simulation({ bank, introduction }) {
     }
   }
   const left = ego.x - 20;
-  const roadY = roadCenter(ego.x);
+  const roadY = roadCenter(ego.x, road);
   const roadPoints = Array.from({ length: 151 }, (_, index) => {
     const x = left + index;
-    return `${x},${roadCenter(x)}`;
+    return `${x},${roadCenter(x, road)}`;
   }).join(' ');
   const firstDash = Math.floor(left / 4) * 4;
   const laneDashes = Array.from({ length: 29 }, (_, index) => {
     const start = firstDash + index * 4;
     return Array.from({ length: 5 }, (_, point) => {
       const x = start + point * 0.5;
-      return `${x},${roadCenter(x)}`;
+      return `${x},${roadCenter(x, road)}`;
     }).join(' ');
   });
   const gridSpacing = 10;
   const gridX = Math.floor(left / gridSpacing) * gridSpacing;
   const gridY = Math.floor((roadY - viewWidth / 2) / gridSpacing) * gridSpacing;
   function reset() {
-    setState(initialHighway());
+    setState(randomHighway());
     setRunning(true);
   }
   return (
@@ -212,7 +213,7 @@ function Simulation({ bank, introduction }) {
               />
             ))}
             {traffic.map((actor, index) => {
-              const car = trafficPose(actor);
+              const car = trafficPose(actor, road);
               return (
                 <rect
                   key={index}
