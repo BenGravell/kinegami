@@ -51,7 +51,12 @@ export function trafficPose(car) {
 
 // Advance a scheduled maneuver without starting new ones during prediction.
 export function advanceTraffic(car, dt) {
-  const moved = { ...car, x: car.x + car.speed * Math.cos(roadHeading(car.x)) * dt };
+  const speed = Math.max(0, Math.min(speedLimit, car.speed + (car.acceleration ?? 0) * dt));
+  const moved = {
+    ...car,
+    speed,
+    x: car.x + ((car.speed + speed) / 2) * Math.cos(roadHeading(car.x)) * dt,
+  };
   if (car.laneChange) {
     const elapsed = Math.min(car.laneChange.duration, car.laneChange.elapsed + dt);
     if (elapsed >= car.laneChange.duration - 1e-9) {
@@ -60,6 +65,76 @@ export function advanceTraffic(car, dt) {
     } else moved.laneChange = { ...car.laneChange, elapsed };
   }
   return moved;
+}
+
+const occupiedLanes = (car) =>
+  car.laneChange ? [car.laneChange.from, car.laneChange.to] : [car.lane];
+
+// IDM: desired speed, time headway, relative speed, and bumper gap determine acceleration.
+export function idmAcceleration(car, leader) {
+  const acceleration = 1.5;
+  const comfortableBraking = 2;
+  const desiredSpeed = car.targetSpeed ?? car.speed;
+  const freeRoad = desiredSpeed > 0 ? 1 - (car.speed / desiredSpeed) ** 4 : -1;
+  if (!leader) return acceleration * freeRoad;
+  const gap = Math.max(0.1, leader.x - car.x - 4.5);
+  const closingSpeed = car.speed - leader.speed;
+  const desiredGap =
+    2 +
+    Math.max(
+      0,
+      car.speed * 1.5 +
+        (car.speed * closingSpeed) / (2 * Math.sqrt(acceleration * comfortableBraking)),
+    );
+  return Math.max(-12, acceleration * (freeRoad - (desiredGap / gap) ** 2));
+}
+
+export function stepTraffic(traffic, dt, ego) {
+  const scheduled = traffic.map((car) => ({ ...car }));
+  for (let index = 0; index < scheduled.length; index++) {
+    const car = scheduled[index];
+    if (car.laneChange || car.nextChange === undefined) continue;
+    car.nextChange -= dt;
+    if (car.nextChange > 0) continue;
+    const target = -car.lane;
+    const clear = [...scheduled.filter((_, i) => i !== index), ...(ego ? [ego] : [])].every(
+      (other) => {
+        const occupiesTarget =
+          other.lane === undefined
+            ? Math.abs(other.y - (roadCenter(other.x) + (target * laneWidth) / 2)) < laneWidth * 0.8
+            : occupiedLanes(other).includes(target);
+        return (
+          !occupiesTarget || Math.abs(other.x - car.x) >= 25 + Math.abs(other.speed - car.speed) * 4
+        );
+      },
+    );
+    if (clear) {
+      car.laneChange = { from: car.lane, to: target, elapsed: 0, duration: 4 };
+      car.nextChange = car.changeInterval;
+    }
+  }
+  const next = Array(scheduled.length);
+  const order = scheduled.map((_, index) => index).sort((a, b) => scheduled[b].x - scheduled[a].x);
+  for (const index of order) {
+    const car = scheduled[index];
+    const lanes = occupiedLanes(car);
+    const leaders = order.filter(
+      (other) =>
+        scheduled[other].x > car.x &&
+        occupiedLanes(scheduled[other]).some((lane) => lanes.includes(lane)),
+    );
+    const leaderIndex = leaders.at(-1);
+    const leader = leaderIndex === undefined ? null : scheduled[leaderIndex];
+    const acceleration = idmAcceleration(car, leader);
+    const moved = advanceTraffic({ ...car, acceleration }, dt);
+    if (leader && moved.x > next[leaderIndex].x - 5) {
+      moved.x = Math.max(car.x, next[leaderIndex].x - 5);
+      moved.speed = Math.min(moved.speed, next[leaderIndex].speed);
+      moved.acceleration = (moved.speed - car.speed) / dt;
+    }
+    next[index] = moved;
+  }
+  return next;
 }
 
 // Kinematic bicycle propagation with constant acceleration and curvature over the horizon.
@@ -269,11 +344,11 @@ export function initialHighway() {
   return {
     ego: { x: 0, y: laneWidth / 2, heading: roadHeading(0), speed: 10 },
     traffic: [
-      { x: 55, lane: 1, speed: 10, nextChange: 9, changeInterval: 27 },
-      { x: 90, lane: -1, speed: 12, nextChange: 16, changeInterval: 31 },
-      { x: 130, lane: 1, speed: 14, nextChange: 23, changeInterval: 29 },
-      { x: 175, lane: -1, speed: 16, nextChange: 30, changeInterval: 33 },
-      { x: 220, lane: 1, speed: 18, nextChange: 37, changeInterval: 35 },
+      { x: 55, lane: 1, speed: 10, targetSpeed: 10, nextChange: 9, changeInterval: 27 },
+      { x: 90, lane: -1, speed: 12, targetSpeed: 12, nextChange: 16, changeInterval: 31 },
+      { x: 130, lane: 1, speed: 14, targetSpeed: 14, nextChange: 23, changeInterval: 29 },
+      { x: 175, lane: -1, speed: 16, targetSpeed: 16, nextChange: 30, changeInterval: 33 },
+      { x: 220, lane: 1, speed: 18, targetSpeed: 18, nextChange: 37, changeInterval: 35 },
     ],
     distance: 0,
     collision: false,
@@ -289,31 +364,17 @@ export function stepHighway(bank, state) {
   const heading = state.ego.heading + 2 * Math.atan2(localY, localX);
   const ego = { x, y, heading, speed: rollout.speeds[1] };
   const dt = 1 / bank.sample_rate_hz;
-  const traffic = state.traffic.map((car, index) => {
-    let scheduled = car;
-    if (!car.laneChange && car.nextChange !== undefined) {
-      const nextChange = car.nextChange - dt;
-      const target = -car.lane;
-      const clear = [...state.traffic.filter((_, i) => i !== index), state.ego].every((other) => {
-        const pose = other === state.ego ? other : trafficPose(other);
-        return (
-          Math.abs(pose.x - car.x) >= 25 ||
-          Math.abs(pose.y - (roadCenter(pose.x) + (target * laneWidth) / 2)) >= laneWidth * 0.8
-        );
-      });
-      scheduled = { ...car, nextChange };
-      if (nextChange <= 0 && clear) {
-        scheduled = {
-          ...scheduled,
-          laneChange: { from: car.lane, to: target, elapsed: 0, duration: 4 },
-          nextChange: car.changeInterval,
-        };
-      }
+  const traffic = stepTraffic(state.traffic, dt, state.ego);
+  for (const [index, car] of traffic.entries()) {
+    const newX = car.x + 250;
+    if (
+      car.x < ego.x - 25 &&
+      Math.abs(newX - ego.x) >= 25 &&
+      traffic.every((other, i) => i === index || Math.abs(other.x - newX) >= 25)
+    ) {
+      car.x = newX;
     }
-    const moved = advanceTraffic(scheduled, dt);
-    if (moved.x < ego.x - 25) moved.x += 250;
-    return moved;
-  });
+  }
   const collisions = traffic.flatMap((car) => {
     const observed = trafficPose(car);
     const gap = trafficSeparation(x, y, observed.x, observed.y);

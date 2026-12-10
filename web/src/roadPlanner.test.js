@@ -12,6 +12,8 @@ import {
   roadHeading,
   speedLimit,
   stepHighway,
+  stepTraffic,
+  idmAcceleration,
   trafficCollisionCost,
   trafficSeparation,
   trafficPose,
@@ -27,6 +29,61 @@ test('traffic speeds span 10 to 18 m/s', () => {
     initialHighway().traffic.map((car) => car.speed),
     [10, 12, 14, 16, 18],
   );
+});
+
+test('IDM slows for a lead vehicle and accelerates toward its target speed', () => {
+  const car = { x: 0, lane: 1, speed: 15, targetSpeed: 18 };
+  assert.ok(idmAcceleration(car, null) > 0);
+  assert.ok(idmAcceleration(car, { x: 20, speed: 8 }) < 0);
+  assert.ok(idmAcceleration({ ...car, speed: 18 }, null) === 0);
+});
+
+test('traffic actors follow without overlapping and recover their desired speed', () => {
+  let cars = [
+    { x: 0, lane: 1, speed: 18, targetSpeed: 18 },
+    { x: 35, lane: 1, speed: 10, targetSpeed: 10 },
+  ];
+  for (let i = 0; i < 400; i++) {
+    cars = stepTraffic(cars, 0.1);
+    assert.ok(cars[1].x - cars[0].x >= 5 - 1e-9, `step ${i}`);
+  }
+  assert.ok(cars[0].speed < 11);
+  const slowed = cars[0].speed;
+  cars = [cars[0]];
+  for (let i = 0; i < 200; i++) cars = stepTraffic(cars, 0.1);
+  assert.ok(cars[0].speed > slowed + 2);
+  assert.ok(cars[0].speed <= cars[0].targetSpeed);
+});
+
+test('traffic keeps actors separated through repeated lane changes', () => {
+  let cars = initialHighway().traffic;
+  let changes = 0;
+  for (let i = 0; i < 5000; i++) {
+    const previous = cars;
+    cars = stepTraffic(cars, 0.1);
+    changes += cars.filter((car, index) => car.laneChange && !previous[index].laneChange).length;
+    for (let a = 0; a < cars.length; a++) {
+      for (let b = a + 1; b < cars.length; b++) {
+        const first = trafficPose(cars[a]);
+        const second = trafficPose(cars[b]);
+        const gap = trafficSeparation(first.x, first.y, second.x, second.y);
+        assert.ok(Math.abs(gap.longitudinal) >= 4.5 || Math.abs(gap.lateral) >= 1.9);
+      }
+    }
+  }
+  assert.ok(changes > 0);
+});
+
+test('traffic recycling waits until its destination is clear', () => {
+  const state = initialHighway();
+  state.ego = { x: 300, y: roadCenter(300) + 1.7, heading: roadHeading(300), speed: 10 };
+  state.traffic = [
+    { x: 260, lane: 1, speed: 10 },
+    { x: 510, lane: 1, speed: 10 },
+  ];
+  const next = stepHighway(bank, state);
+  assert.ok(next.traffic[0].x < 300);
+  assert.ok(next.traffic[1].x - next.traffic[0].x > 200);
 });
 
 test('lane changes are smooth and predicted consistently', () => {

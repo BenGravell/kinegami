@@ -259,7 +259,8 @@ function Simulation({ bank, introduction }) {
         <p>
           Dictionary actions and braking options are added to a road-following baseline for each
           lane and scored. The best candidate, six weighted combinations and the elite average are
-          scored again; the highest-scoring action is selected.
+          scored again; the highest-scoring action is selected. Traffic actors use the Intelligent
+          Driver Model to follow vehicles and return to their desired speeds when the road clears.
         </p>
       </Collapsible>
     </section>
