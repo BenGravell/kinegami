@@ -305,6 +305,8 @@ export function planHighway(bank, ego, traffic, road) {
       penalty += 25000 * Math.max(0, Math.abs(offset) - (roadHalfWidth - 1.5)) ** 2;
       for (let actor = 0; actor < predictions.length; actor++) {
         const [actorX, actorY] = predictions[actor][i];
+        // Longitudinal separation is at least the absolute x separation.
+        if (Math.abs(actorX - x) >= 8) continue;
         const cosine = Math.cos(roadHeading((x + actorX) / 2, road));
         const longitudinal = (actorX - x) / cosine;
         const lateral = (actorY - predictionCenters[actor][i] - (y - center)) * cosine;

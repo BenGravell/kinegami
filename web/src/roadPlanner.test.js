@@ -357,6 +357,18 @@ test('predicted collisions reduce candidate scores without excluding them', () =
   assert.ok(blocked.paths.every((path, i) => path.score < clear.paths[i].score));
 });
 
+test('distant traffic ahead and behind does not change candidate scores', () => {
+  const state = initialHighway();
+  const clear = planHighway(bank, state.ego, []);
+  for (const x of [-1000, 1000]) {
+    const distant = planHighway(bank, state.ego, [{ x, lane: 1, speed: 0 }]);
+    assert.deepEqual(
+      distant.paths.map((path) => path.score),
+      clear.paths.map((path) => path.score),
+    );
+  }
+});
+
 test('follows a winding road without traffic while keeping rollout speeds within the limit', () => {
   let state = initialHighway();
   state.traffic = [];
