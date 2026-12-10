@@ -1349,13 +1349,15 @@ footer a {
 
 .highway-panel {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) 10rem;
+  grid-template-rows: auto minmax(0, 1fr);
   gap: var(--spacing-2);
   height: 100%;
   min-height: 0;
   padding: var(--spacing-2);
 }
 .highway-controls {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -1464,16 +1466,40 @@ footer a {
     height: 2rem;
   }
 }
+@media (max-width: 40rem) {
+  .highway-panel {
+    grid-template-columns: minmax(0, 1fr) 8rem;
+  }
+}
 .highway-visibility {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   gap: var(--spacing-2);
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
 }
+.highway-visibility-toggle {
+  width: 100%;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: 999px;
+  color: var(--color-text-secondary);
+}
+.highway-visibility-toggle[aria-pressed='true'] {
+  border-color: var(--color-text-accent);
+  background-color: color-mix(
+    in srgb,
+    var(--color-text-accent) 15%,
+    var(--color-background-surface)
+  );
+  color: var(--color-text-accent);
+}
 .highway-figure {
   margin: 0;
+  min-width: 0;
   min-height: 0;
 }
 .highway-figure svg {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Card } from '@astryxdesign/core/Card';
 import { ToggleButton, ToggleButtonGroup } from '@astryxdesign/core/ToggleButton';
-import { Route } from 'lucide-react';
+import { Eye, EyeOff, Route } from 'lucide-react';
 import bankUrl from '../../data/models/continuous-speed-bank.json?url';
 import { loadStoryJson } from './preloadStory.js';
 import { oceanColor } from './ocean.js';
@@ -70,6 +70,7 @@ function predictionRibbon(points, heading) {
 
 const simulationIntervalMs = 100;
 const accelerationTrailSamples = 2500 / simulationIntervalMs;
+const speedGaugeMax = speedLimit * 1.25;
 
 function PlannerMetrics({ ego, terms, candidates, trail }) {
   const rows = [
@@ -152,14 +153,13 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
                 height={80 * (terms ? costBarFraction(terms[term], term, limit) : 0)}
                 fill="var(--color-text-accent)"
               />
-              <rect x="46" y="16" width="8" height="80" fill="var(--color-border)" />
               {candidates.map((path, candidateIndex) => {
                 const y = 96 - 80 * costBarFraction(path.costTerms[term], term, limit);
                 return (
                   <line
                     key={candidateIndex}
-                    x1="46"
-                    x2="54"
+                    x1="19"
+                    x2="43"
                     y1={y}
                     y2={y}
                     stroke="black"
@@ -167,16 +167,6 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
                   />
                 );
               })}
-              {terms && (
-                <line
-                  x1="46"
-                  x2="54"
-                  y1={96 - 80 * costBarFraction(terms[term], term, limit)}
-                  y2={96 - 80 * costBarFraction(terms[term], term, limit)}
-                  stroke="var(--color-text-accent)"
-                  strokeWidth="1"
-                />
-              )}
               <text x="35" y="110" textAnchor="middle">
                 {label}
               </text>
@@ -275,7 +265,7 @@ function Simulation({ bank, running, randomized }) {
                 cy="24"
                 r="19"
                 pathLength="100"
-                strokeDasharray={`${Math.max(0, Math.min(1, ego.speed / speedLimit)) * 75} 100`}
+                strokeDasharray={`${Math.max(0, Math.min(1, ego.speed / speedGaugeMax)) * 75} 100`}
               />
               <circle cx="24" cy="24" r="2" fill="currentColor" />
             </svg>
@@ -427,6 +417,7 @@ function Simulation({ bank, running, randomized }) {
         <ToggleButtonGroup
           label="Scene visibility"
           type="multiple"
+          orientation="vertical"
           size="sm"
           value={Object.keys(visibility).filter((key) => visibility[key])}
           onChange={(selected) =>
@@ -445,7 +436,14 @@ function Simulation({ bank, running, randomized }) {
             ['grid', 'Grid'],
             ['collisions', 'Collisions'],
           ].map(([key, label]) => (
-            <ToggleButton key={key} value={key} label={label} />
+            <ToggleButton
+              key={key}
+              className="highway-visibility-toggle"
+              value={key}
+              label={label}
+              icon={<EyeOff size={15} />}
+              pressedIcon={<Eye size={15} />}
+            />
           ))}
         </ToggleButtonGroup>
       </div>
