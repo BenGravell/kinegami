@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createTrajectoryDive } from './trajectoryDive.js';
 
-const follow = { orbit: 0, tilt: 0, distance: 1 };
-const clampDistance = (distance) => Math.max(0.85, Math.min(2.5, distance));
+const follow = { orbit: 0, tilt: 0, distance: null };
+const clampDistance = (distance) => Math.max(0.5, Math.min(500, distance));
 
 export default function TrajectoryDive({
   tracks,
@@ -72,7 +72,10 @@ export default function TrajectoryDive({
       event.preventDefault();
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientHeight : 1;
       const scale = Math.exp(event.deltaY * unit * 0.002);
-      setControls((view) => ({ ...view, distance: clampDistance(view.distance * scale) }));
+      setControls((view) => ({
+        ...view,
+        distance: clampDistance((view.distance ?? scene.current?.getDistance() ?? 14) * scale),
+      }));
     }
 
     element.addEventListener('wheel', zoom, { passive: false });
@@ -111,7 +114,9 @@ export default function TrajectoryDive({
       if (before > 0 && after > 0) {
         setControls((view) => ({
           ...view,
-          distance: clampDistance((view.distance * before) / after),
+          distance: clampDistance(
+            ((view.distance ?? scene.current?.getDistance() ?? 14) * before) / after,
+          ),
         }));
       }
       return;

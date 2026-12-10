@@ -52,10 +52,12 @@ export function cameraFor(poses, bounds, width, height, descent, playback, contr
   });
   const fit = Math.hypot(...fits.map((distance) => distance ** 8)) ** 0.125;
   const orbitDistance = (14 ** 8 + fit ** 8) ** 0.125;
-  const approach = mix(mapDistance, orbitDistance * controls.distance, descent);
+  const approach = mix(mapDistance, orbitDistance, descent);
   const shortfall = Math.max(...fits) - approach;
   const cushion = Math.max(0, 1 - Math.abs(shortfall) / 4) ** 2;
-  const distance = approach + ease(0, 0.15, descent) * (Math.max(0, shortfall) + cushion);
+  const automaticDistance = approach + ease(0, 0.15, descent) * (Math.max(0, shortfall) + cushion);
+  const distance =
+    controls.distance == null ? automaticDistance : mix(mapDistance, controls.distance, descent);
   const eye = target.map((value, i) => value - forward[i] * distance);
-  return { eye, forward, right, up, lens };
+  return { eye, forward, right, up, lens, distance };
 }

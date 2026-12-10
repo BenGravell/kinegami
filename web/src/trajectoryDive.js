@@ -319,13 +319,16 @@ export function createTrajectoryDive(canvas, tracks, bounds, hull) {
     gl.drawArrays(mode, 0, data.count);
   }
 
+  let cameraDistance;
   return {
+    getDistance: () => cameraDistance,
     render(frame, descent, controls) {
       const { width, height } = canvas;
       if (!width || !height || !cars.length) return;
       const poses = cars.map(({ path, headings }) => trajectoryPose(path, headings, frame));
       const playback = frame / Math.max(1, cars[0].path.length - 1);
       const camera = cameraFor(poses, bounds, width, height, descent, playback, controls);
+      cameraDistance = camera.distance;
       gl.viewport(0, 0, width, height);
       gl.clearColor(0, 0, 0, 0);
       gl.depthMask(true);

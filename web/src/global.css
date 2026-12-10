@@ -946,64 +946,6 @@ footer a {
   transition: opacity 180ms ease 650ms;
 }
 
-.data-knife {
-  position: absolute;
-  inset: 33% auto auto 76%;
-  inline-size: clamp(4.4rem, 24%, 10rem);
-  aspect-ratio: 4.1;
-  translate: 0 -100%;
-  rotate: 37deg;
-  transform: scaleX(-1);
-  opacity: 0;
-  transform-origin: left bottom;
-  filter: drop-shadow(0.13rem 0.26rem 0.19rem rgb(37 34 32 / 22%));
-  pointer-events: none;
-}
-
-.data-gash {
-  overflow: visible;
-  pointer-events: none;
-}
-
-.data-gash path:first-child {
-  fill: color-mix(in srgb, var(--color-text-primary) 75%, transparent);
-  filter: drop-shadow(0 0.2rem 0.15rem rgb(0 0 0 / 35%));
-}
-
-.data-gash path:last-child {
-  fill: none;
-  stroke: var(--color-background-surface);
-  stroke-width: 1.5;
-  opacity: 0.8;
-}
-
-.data-knife-blade {
-  position: absolute;
-  inset: 0 33% 0 0;
-  clip-path: polygon(0 100%, 15% 50%, 32% 22%, 56% 12%, 100% 12%, 100% 83%, 82% 98%);
-  background: linear-gradient(
-    175deg,
-    var(--color-text-secondary) 12%,
-    var(--color-background-surface) 50%,
-    color-mix(in srgb, var(--color-text-secondary) 55%, var(--color-background-surface)) 72%,
-    var(--color-background-surface) 88%
-  );
-}
-
-.data-knife-handle {
-  position: absolute;
-  inset: 12% 0 40% 62%;
-  border-radius: 0.14rem 0.45rem 0.38rem 0.14rem;
-  background:
-    radial-gradient(circle at 34% 50%, var(--color-background-surface) 0 6%, transparent 8%),
-    radial-gradient(circle at 72% 50%, var(--color-background-surface) 0 6%, transparent 8%),
-    linear-gradient(
-      165deg,
-      color-mix(in srgb, var(--color-text-primary) 78%, var(--color-story-action)),
-      var(--color-text-primary) 68%
-    );
-}
-
 .data-pieces {
   visibility: hidden;
   pointer-events: none;

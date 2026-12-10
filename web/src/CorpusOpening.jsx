@@ -15,8 +15,6 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
     backdrop = useRef(null),
     raster = useRef(null),
     vectors = useRef(null),
-    gash = useRef(null),
-    knife = useRef(null),
     captions = useRef([]);
   const visibleCount = clusters.reduce((total, group) => total + group.members.length, 0);
   const matchesRaster =
@@ -55,7 +53,6 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
       const svg = vectors.current;
       svg.replaceChildren();
       svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-      gash.current.setAttribute('viewBox', `0 0 ${width} ${height}`);
       svg.style.opacity = '0';
       const colors = exemplarColors(clusters.map((_, index) => index));
       const sampled = [],
@@ -114,41 +111,9 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
           duration = 5700;
         let currentCaption = 0;
         setCaptionPhase(0);
-        const right = x0 - frame.min[1] * scale;
-        const left = x0 - frame.max[1] * scale;
-        const cutStart = y0 - (frame.max[0] - frame.min[0]) * scale * 0.44;
         stopProgress = startPhaseProgress('Organizing paths', duration, start);
         function animate(now) {
           const time = now - start;
-          const turn = ease(1200, 1500, time),
-            plunge = ease(1500, 1680, time),
-            cut = ease(1680, 2250, time),
-            lift = ease(2250, 2500, time),
-            x = right + (left - right) * cut,
-            y = cutStart + (y0 - cutStart) * cut,
-            dx = x - right,
-            dy = y - cutStart,
-            length = Math.hypot(dx, dy) || 1,
-            gap = Math.min(7, length * 0.025),
-            nx = (-dy / length) * gap,
-            ny = (dx / length) * gap;
-          const depth = plunge * (1 - lift) * 0.12;
-          const penetration = knife.current.offsetWidth * depth;
-          knife.current.style.left = `${x - penetration * Math.sin(Math.PI / 9)}px`;
-          knife.current.style.top = `${y + penetration * Math.cos(Math.PI / 9) - lift * 25}px`;
-          knife.current.style.rotate = `${37 + 73 * turn - 30 * lift}deg`;
-          knife.current.style.clipPath = `inset(0 0 0 ${depth * 100}%)`;
-          knife.current.style.opacity = String(ease(1200, 1300, time) * (1 - lift));
-          const wound = gash.current;
-          wound.style.opacity = String(1 - ease(2300, 3100, time));
-          wound.firstChild.setAttribute(
-            'd',
-            `M${right},${cutStart} L${x + nx},${y + ny} L${x},${y} L${x - nx},${y - ny} Z`,
-          );
-          wound.lastChild.setAttribute(
-            'd',
-            `M${right},${cutStart} L${x + nx},${y + ny} L${x},${y}`,
-          );
           const fade = ease(2300, 3200, time),
             amount = ease(3900, 5000, time);
           captions.current[0].style.opacity = String(1 - fade);
@@ -240,14 +205,6 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
       <canvas className="data-cloud" ref={backdrop} aria-hidden="true" />
       <canvas className="data-cloud" ref={raster} aria-hidden="true" />
       <svg className="data-cloud" ref={vectors} aria-hidden="true" />
-      <svg className="data-cloud data-gash" ref={gash} aria-hidden="true">
-        <path />
-        <path />
-      </svg>
-      <bdi className="data-knife" ref={knife} aria-hidden="true">
-        <i className="data-knife-blade" />
-        <i className="data-knife-handle" />
-      </bdi>
       <figcaption className="data-figure-caption">
         {[
           [(rasterAvailable ? 160990 : visibleCount).toLocaleString(), 'Five-second windows'],
