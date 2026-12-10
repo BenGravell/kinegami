@@ -225,7 +225,7 @@ footer a {
 }
 .rollout-coverage-axis {
   fill: var(--color-text-secondary);
-  font-size: var(--font-size-sm);
+  font-size: 14px;
 }
 .rollout-coverage-matched {
   fill: var(--color-text-accent);
@@ -237,7 +237,7 @@ footer a {
   opacity: 0.4;
 }
 .rollout-coverage-legend {
-  font-size: var(--font-size-sm);
+  font-size: 14px;
   fill: var(--color-text-secondary);
 }
 .rollout-coverage-legend rect {

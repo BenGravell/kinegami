@@ -83,7 +83,7 @@ def render(endpoints, matches, path):
     pixels = np.zeros((HEIGHT, WIDTH, 4), dtype=np.uint8)
     cx = np.rint((38 + endpoints[:, 0] * 4.5) * SCALE).astype(int)
     cy = np.rint((169 - endpoints[:, 1] * 4.5) * SCALE).astype(int)
-    radius = 1.75 * SCALE
+    radius = 1.1 * SCALE
     # Draw misses first so that matches retain the same visual priority as the SVG chart.
     for mask, color in ((~matches, (82, 82, 82, 102)), (matches, (236, 66, 1, 255))):
         x, y = cx[mask], cy[mask]

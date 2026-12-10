@@ -102,13 +102,13 @@ export default function RolloutCoverage({ size, score, errorThreshold }) {
             Left (m)
           </text>
         </g>
-        <g className="rollout-coverage-legend" transform="translate(356 20)">
-          <rect width="83" height="42" rx="3" />
-          <circle className="rollout-coverage-hit-key" cx="10" cy="13" r="3" />
+        <g className="rollout-coverage-legend" transform="translate(346 20)">
+          <rect width="93" height="42" rx="3" />
+          <circle className="rollout-coverage-hit-key" cx="10" cy="13" r="2" />
           <text x="19" y="13" dominantBaseline="middle">
             Match
           </text>
-          <circle className="rollout-coverage-miss-key" cx="10" cy="30" r="3" />
+          <circle className="rollout-coverage-miss-key" cx="10" cy="30" r="2" />
           <text x="19" y="30" dominantBaseline="middle">
             No match
           </text>
