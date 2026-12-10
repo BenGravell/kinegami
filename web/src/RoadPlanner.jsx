@@ -66,7 +66,10 @@ function predictionRibbon(points, heading) {
     .join(' ');
 }
 
-function PlannerMetrics({ ego, terms, candidates, trail, sampleRate }) {
+const simulationIntervalMs = 100;
+const accelerationTrailSamples = 2500 / simulationIntervalMs;
+
+function PlannerMetrics({ ego, terms, candidates, trail }) {
   const rows = [
     ['Progress', 'progress', 100],
     ['Road Safety', 'roadPenalty', 50000],
@@ -94,8 +97,8 @@ function PlannerMetrics({ ego, terms, candidates, trail, sampleRate }) {
               cx={105 + clamp(point.lateral) * 50}
               cy={55 - clamp(point.longitudinal) * 50}
               r="3"
-              fill="var(--color-text-accent)"
-              opacity={1 - (trail.length - index) / (5 * sampleRate)}
+              fill="var(--color-text-secondary)"
+              opacity={1 - (trail.length - index) / accelerationTrailSamples}
             />
           ))}
           <circle
@@ -194,9 +197,9 @@ function Simulation({ bank, running }) {
               longitudinal: (current.ego.longitudinalAcceleration ?? 0) / 9.81,
               lateral: (current.ego.lateralAcceleration ?? 0) / 9.81,
             },
-          ].slice(-Math.max(0, Math.ceil(5 * bank.sample_rate_hz) - 1)),
+          ].slice(-(accelerationTrailSamples - 1)),
         })),
-      100,
+      simulationIntervalMs,
     );
     return () => window.clearInterval(timer);
   }, [bank, running]);
@@ -282,7 +285,6 @@ function Simulation({ bank, running }) {
             terms={plan?.best.costTerms}
             candidates={visiblePaths}
             trail={state.accelerationTrail ?? []}
-            sampleRate={bank.sample_rate_hz}
           />
         </div>
         <span className="highway-collision-status" role="status">
