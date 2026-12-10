@@ -406,7 +406,7 @@ footer a {
 }
 
 .story-header {
-  --story-actions-width: calc(5 * var(--story-action-size) + 4 * var(--spacing-1));
+  --story-actions-width: calc(6 * var(--story-action-size) + 5 * var(--spacing-1));
   position: relative;
   flex: none;
   z-index: 5;

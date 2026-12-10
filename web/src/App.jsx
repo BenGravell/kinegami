@@ -8,7 +8,16 @@ import { Button } from '@astryxdesign/core/Button';
 import { Icon } from '@astryxdesign/core/Icon';
 import { Popover } from '@astryxdesign/core/Popover';
 import { TopNav, TopNavItem } from '@astryxdesign/core/TopNav';
-import { ArrowLeft, ArrowRight, Info, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Info,
+  Pause,
+  Play,
+  RotateCcw,
+  SkipBack,
+  SkipForward,
+} from 'lucide-react';
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import CoverTrajectories from './CoverTrajectories.jsx';
 import HighwayAbout from './HighwayAbout.jsx';
@@ -238,7 +247,31 @@ export default function App() {
     if (playbackComplete) setPlaying(false);
   }, [playbackComplete]);
 
+  useEffect(() => {
+    if (page === 'highway') {
+      setPlaying(!window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    }
+  }, [page]);
+
+  function restartChapter() {
+    setStoryPaused(false);
+    setPlaybackRun((run) => run + 1);
+    const animated = ['dataset', 'cubics', 'highway'].includes(page);
+    setPlaybackComplete(!animated);
+    setPlaying(animated);
+    if (page === 'cubics') {
+      window.history.replaceState(window.history.state, '', '#cubics');
+      setRoute({ ...readRoute(), autoplay: true });
+    } else {
+      setRoute((route) => ({ ...route, autoplay: true }));
+    }
+  }
+
   function toggleStoryPlayback() {
+    if (page === 'highway') {
+      setPlaying((current) => !current);
+      return;
+    }
     if (playing) {
       setStoryPaused(true);
       setPlaying(false);
@@ -305,7 +338,7 @@ export default function App() {
             isIconOnly
             variant="primary"
             size="lg"
-            isDisabled={!['dataset', 'cubics'].includes(page)}
+            isDisabled={!['dataset', 'cubics', 'highway'].includes(page)}
             onClick={toggleStoryPlayback}
             icon={<Icon icon={playing ? Pause : Play} color="inherit" />}
           />
@@ -328,6 +361,14 @@ export default function App() {
             href={nextRoute ? `#${chapters.at(-1).id}` : undefined}
             isDisabled={!nextRoute}
             icon={<Icon icon={SkipForward} color="inherit" />}
+          />
+          <Button
+            label="Restart chapter"
+            isIconOnly
+            variant="primary"
+            size="lg"
+            onClick={restartChapter}
+            icon={<Icon icon={RotateCcw} color="inherit" />}
           />
         </nav>
         <section className="story-phase-meter">
@@ -360,7 +401,7 @@ export default function App() {
             </h1>
             <p className="story-lead">{chapter.introduction}</p>
           </header>
-          <CoverTrajectories />
+          <CoverTrajectories key={playbackRun} />
         </section>
       ) : (
         <section
@@ -436,8 +477,8 @@ export default function App() {
                     startPhaseProgress={startPhaseProgress}
                   />
                 )}
-                {page === 'planning' && <RolloutDictionary />}
-                {page === 'highway' && <HighwayPlanner />}
+                {page === 'planning' && <RolloutDictionary key={playbackRun} />}
+                {page === 'highway' && <HighwayPlanner key={playbackRun} running={playing} />}
               </Suspense>
             </FigureBoundary>
           </section>

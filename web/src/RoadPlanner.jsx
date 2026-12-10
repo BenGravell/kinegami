@@ -1,14 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
-import { Pause, Play, RotateCcw, Route } from 'lucide-react';
+import { Route } from 'lucide-react';
 import bankUrl from '../../data/models/continuous-speed-bank.json?url';
 import { loadStoryJson } from './preloadStory.js';
 import { oceanColor } from './ocean.js';
 import { carLength, carSprite, carWidth, sceneGridSpacing } from './carSprite.js';
 import {
   initialHighway,
-  randomHighway,
   roadCenter,
   roadHalfWidth,
   speedLimit,
@@ -68,11 +66,11 @@ function predictionRibbon(points, heading) {
     .join(' ');
 }
 
-function PlannerMetrics({ ego, terms }) {
+function PlannerMetrics({ ego, terms, candidates, trail, sampleRate }) {
   const rows = [
-    ['Progress', terms?.progress, 100],
-    ['Road', terms?.roadPenalty, 50000],
-    ['Traffic', terms?.trafficPenalty, 50000],
+    ['Progress', 'progress', 100],
+    ['Road Safety', 'roadPenalty', 50000],
+    ['Traffic Safety', 'trafficPenalty', 50000],
   ];
   const longitudinal = (ego.longitudinalAcceleration ?? 0) / 9.81;
   const lateral = (ego.lateralAcceleration ?? 0) / 9.81;
@@ -80,35 +78,7 @@ function PlannerMetrics({ ego, terms }) {
   return (
     <>
       <Card className="highway-chart-card" variant="muted" padding={2}>
-        <strong>Selected trajectory score terms</strong>
-        <svg
-          className="highway-cost-chart"
-          viewBox="0 0 210 120"
-          role="img"
-          aria-label="Selected trajectory score terms; fixed limits are 100 for progress and 50,000 for each penalty"
-        >
-          {rows.map(([label, value, limit], index) => (
-            <g key={label} transform={`translate(${index * 70} 0)`}>
-              <text x="35" y="10" textAnchor="middle">
-                {value == null ? '—' : Math.round(value).toLocaleString()}
-              </text>
-              <rect x="23" y="16" width="24" height="80" fill="var(--color-border)" />
-              <rect
-                x="23"
-                y={96 - 80 * Math.max(0, Math.min(1, (value ?? 0) / limit))}
-                width="24"
-                height={80 * Math.max(0, Math.min(1, (value ?? 0) / limit))}
-                fill="var(--color-text-accent)"
-              />
-              <text x="35" y="110" textAnchor="middle">
-                {label}
-              </text>
-            </g>
-          ))}
-        </svg>
-      </Card>
-      <Card className="highway-chart-card" variant="muted" padding={2}>
-        <strong>Acceleration · g-g</strong>
+        <strong>Acceleration</strong>
         <svg
           className="highway-gg-chart"
           viewBox="0 0 210 120"
@@ -118,6 +88,16 @@ function PlannerMetrics({ ego, terms }) {
           <rect x="55" y="5" width="100" height="100" fill="none" stroke="var(--color-border)" />
           <circle cx="105" cy="55" r="50" fill="none" stroke="var(--color-border)" />
           <path d="M55 55h100 M105 5v100" stroke="var(--color-border)" />
+          {trail.map((point, index) => (
+            <circle
+              key={index}
+              cx={105 + clamp(point.lateral) * 50}
+              cy={55 - clamp(point.longitudinal) * 50}
+              r="3"
+              fill="var(--color-text-accent)"
+              opacity={1 - (trail.length - index) / (5 * sampleRate)}
+            />
+          ))}
           <circle
             cx={105 + clamp(lateral) * 50}
             cy={55 - clamp(longitudinal) * 50}
@@ -125,30 +105,99 @@ function PlannerMetrics({ ego, terms }) {
             fill="var(--color-text-accent)"
           />
           <text x="105" y="118" textAnchor="middle">
-            Lateral ±1 g
+            Lateral (g)
           </text>
-          <text x="2" y="48">
-            Lon.
+          <text x="15" y="55" textAnchor="middle" transform="rotate(-90 15 55)">
+            Longitudinal (g)
           </text>
-          <text x="2" y="62">
-            ±1 g
+          <text x="49" y="9" textAnchor="end">
+            1
           </text>
+          <text x="49" y="105" textAnchor="end">
+            −1
+          </text>
+          <text x="55" y="115" textAnchor="middle">
+            −1
+          </text>
+          <text x="155" y="115" textAnchor="middle">
+            1
+          </text>
+        </svg>
+      </Card>
+      <Card className="highway-chart-card" variant="muted" padding={2}>
+        <strong>Cost Terms</strong>
+        <svg
+          className="highway-cost-chart"
+          viewBox="0 0 210 120"
+          role="img"
+          aria-label="Cost terms for the selected trajectory and candidate trajectories; fixed limits are 100 for progress and 50,000 for each penalty"
+        >
+          {rows.map(([label, term, limit], index) => (
+            <g key={label} transform={`translate(${index * 70} 0)`}>
+              <rect x="19" y="16" width="24" height="80" fill="var(--color-border)" />
+              <rect
+                x="19"
+                y={96 - 80 * Math.max(0, Math.min(1, (terms?.[term] ?? 0) / limit))}
+                width="24"
+                height={80 * Math.max(0, Math.min(1, (terms?.[term] ?? 0) / limit))}
+                fill="var(--color-text-accent)"
+              />
+              <rect x="46" y="16" width="8" height="80" fill="var(--color-border)" />
+              {candidates.map((path, candidateIndex) => {
+                const y = 96 - 80 * Math.max(0, Math.min(1, path.costTerms[term] / limit));
+                return (
+                  <line
+                    key={candidateIndex}
+                    x1="46"
+                    x2="54"
+                    y1={y}
+                    y2={y}
+                    stroke="black"
+                    strokeWidth="0.5"
+                  />
+                );
+              })}
+              {terms && (
+                <line
+                  x1="46"
+                  x2="54"
+                  y1={96 - 80 * Math.max(0, Math.min(1, terms[term] / limit))}
+                  y2={96 - 80 * Math.max(0, Math.min(1, terms[term] / limit))}
+                  stroke="var(--color-text-accent)"
+                  strokeWidth="1"
+                />
+              )}
+              <text x="35" y="110" textAnchor="middle">
+                {label}
+              </text>
+            </g>
+          ))}
         </svg>
       </Card>
     </>
   );
 }
 
-function Simulation({ bank }) {
+function Simulation({ bank, running }) {
   const [state, setState] = useState(initialHighway);
   const [viewWidth, setViewWidth] = useState(80);
   const figure = useRef(null);
-  const [running, setRunning] = useState(
-    () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-  );
   useEffect(() => {
     if (!running) return undefined;
-    const timer = window.setInterval(() => setState((current) => stepHighway(bank, current)), 100);
+    const timer = window.setInterval(
+      () =>
+        setState((current) => ({
+          ...stepHighway(bank, current),
+          accelerationTrail: [
+            ...(current.accelerationTrail ?? []),
+            {
+              longitudinal: (current.ego.longitudinalAcceleration ?? 0) / 9.81,
+              lateral: (current.ego.lateralAcceleration ?? 0) / 9.81,
+            },
+          ].slice(-Math.max(0, Math.ceil(5 * bank.sample_rate_hz) - 1)),
+        })),
+      100,
+    );
     return () => window.clearInterval(timer);
   }, [bank, running]);
   useEffect(() => {
@@ -193,10 +242,6 @@ function Simulation({ bank }) {
   const gridSpacing = sceneGridSpacing;
   const gridX = Math.floor(left / gridSpacing) * gridSpacing;
   const gridY = Math.floor((roadY - viewWidth / 2) / gridSpacing) * gridSpacing;
-  function reset() {
-    setState(randomHighway());
-    setRunning(true);
-  }
   return (
     <section className="highway-panel" aria-label="Neighborhood driving simulation">
       <header className="highway-controls">
@@ -232,7 +277,13 @@ function Simulation({ bank }) {
               </strong>
             </div>
           </Card>
-          <PlannerMetrics ego={ego} terms={plan?.best.costTerms} />
+          <PlannerMetrics
+            ego={ego}
+            terms={plan?.best.costTerms}
+            candidates={visiblePaths}
+            trail={state.accelerationTrail ?? []}
+            sampleRate={bank.sample_rate_hz}
+          />
         </div>
         <span className="highway-collision-status" role="status">
           {state.collision ? 'Collision' : ''}
@@ -344,19 +395,11 @@ function Simulation({ bank }) {
           </g>
         </svg>
       </figure>
-      <div className="highway-buttons">
-        <Button
-          label={running ? 'Pause' : 'Play'}
-          icon={running ? <Pause size={18} /> : <Play size={18} />}
-          onClick={() => setRunning(!running)}
-        />
-        <Button label="Restart" icon={<RotateCcw size={18} />} onClick={reset} />
-      </div>
     </section>
   );
 }
 
-export default function HighwayPlanner() {
+export default function HighwayPlanner({ running }) {
   const [bank, setBank] = useState(null);
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -375,5 +418,5 @@ export default function HighwayPlanner() {
   if (error)
     return <p role="alert">Couldn’t load the action dictionary. Please reload the page.</p>;
   if (!bank) return <p role="status">Loading the action dictionary…</p>;
-  return <Simulation bank={bank} />;
+  return <Simulation bank={bank} running={running} />;
 }
