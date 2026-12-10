@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Card } from '@astryxdesign/core/Card';
+import { ToggleButton, ToggleButtonGroup } from '@astryxdesign/core/ToggleButton';
 import { Route } from 'lucide-react';
 import bankUrl from '../../data/models/continuous-speed-bank.json?url';
 import { loadStoryJson } from './preloadStory.js';
@@ -190,6 +191,16 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
 function Simulation({ bank, running, randomized }) {
   const [state, setState] = useState(randomized ? randomHighway : initialHighway);
   const [viewWidth, setViewWidth] = useState(80);
+  const [visibility, setVisibility] = useState({
+    grid: true,
+    road: true,
+    predictions: true,
+    candidates: true,
+    selected: true,
+    actors: true,
+    ego: true,
+    collisions: true,
+  });
   const figure = useRef(null);
   useEffect(() => {
     if (!running) return undefined;
@@ -311,72 +322,80 @@ function Simulation({ bank, running, randomized }) {
               height={viewWidth}
               fill="var(--color-background-muted)"
             />
-            <g stroke="var(--color-text-secondary)" strokeWidth="0.06" opacity="0.18">
-              {Array.from({ length: Math.ceil(110 / gridSpacing) + 2 }, (_, index) => (
-                <line
-                  key={`x${index}`}
-                  x1={gridX + index * gridSpacing}
-                  x2={gridX + index * gridSpacing}
-                  y1={roadY - viewWidth / 2}
-                  y2={roadY + viewWidth / 2}
+            {visibility.grid && (
+              <g stroke="var(--color-text-secondary)" strokeWidth="0.06" opacity="0.18">
+                {Array.from({ length: Math.ceil(110 / gridSpacing) + 2 }, (_, index) => (
+                  <line
+                    key={`x${index}`}
+                    x1={gridX + index * gridSpacing}
+                    x2={gridX + index * gridSpacing}
+                    y1={roadY - viewWidth / 2}
+                    y2={roadY + viewWidth / 2}
+                  />
+                ))}
+                {Array.from({ length: Math.ceil(viewWidth / gridSpacing) + 2 }, (_, index) => (
+                  <line
+                    key={`y${index}`}
+                    x1={left}
+                    x2={left + 110}
+                    y1={gridY + index * gridSpacing}
+                    y2={gridY + index * gridSpacing}
+                  />
+                ))}
+              </g>
+            )}
+            {visibility.road && (
+              <>
+                <polyline
+                  points={roadPoints}
+                  fill="none"
+                  stroke="var(--color-border)"
+                  strokeWidth={roadHalfWidth * 2 + 0.5}
+                  strokeLinejoin="round"
+                />
+                <polyline
+                  points={roadPoints}
+                  fill="none"
+                  stroke="var(--color-background-surface)"
+                  strokeWidth={roadHalfWidth * 2}
+                  strokeLinejoin="round"
+                />
+                {laneDashes.map((points, index) => (
+                  <polyline
+                    key={firstDash + index * 4}
+                    points={points}
+                    fill="none"
+                    stroke="var(--color-text-secondary)"
+                    strokeWidth="0.12"
+                  />
+                ))}
+              </>
+            )}
+            {visibility.predictions &&
+              plan?.predictions.map((points, index) => (
+                <polyline
+                  key={index}
+                  points={predictionRibbon(points, trafficPose(traffic[index], road).heading)}
+                  fill="none"
+                  stroke="var(--color-text-secondary)"
+                  strokeWidth={carWidth}
+                  strokeLinecap="square"
+                  strokeLinejoin="round"
+                  opacity="0.16"
                 />
               ))}
-              {Array.from({ length: Math.ceil(viewWidth / gridSpacing) + 2 }, (_, index) => (
-                <line
-                  key={`y${index}`}
-                  x1={left}
-                  x2={left + 110}
-                  y1={gridY + index * gridSpacing}
-                  y2={gridY + index * gridSpacing}
+            {visibility.candidates &&
+              visiblePaths.map((path, index) => (
+                <polyline
+                  key={index}
+                  points={path.points.map((point) => point.join(',')).join(' ')}
+                  fill="none"
+                  stroke={costColors.get(path.score)}
+                  strokeWidth="0.1"
+                  opacity="0.65"
                 />
               ))}
-            </g>
-            <polyline
-              points={roadPoints}
-              fill="none"
-              stroke="var(--color-border)"
-              strokeWidth={roadHalfWidth * 2 + 0.5}
-              strokeLinejoin="round"
-            />
-            <polyline
-              points={roadPoints}
-              fill="none"
-              stroke="var(--color-background-surface)"
-              strokeWidth={roadHalfWidth * 2}
-              strokeLinejoin="round"
-            />
-            {laneDashes.map((points, index) => (
-              <polyline
-                key={firstDash + index * 4}
-                points={points}
-                fill="none"
-                stroke="var(--color-text-secondary)"
-                strokeWidth="0.12"
-              />
-            ))}
-            {plan?.predictions.map((points, index) => (
-              <polyline
-                key={index}
-                points={predictionRibbon(points, trafficPose(traffic[index], road).heading)}
-                fill="none"
-                stroke="var(--color-text-secondary)"
-                strokeWidth={carWidth}
-                strokeLinecap="square"
-                strokeLinejoin="round"
-                opacity="0.16"
-              />
-            ))}
-            {visiblePaths.map((path, index) => (
-              <polyline
-                key={index}
-                points={path.points.map((point) => point.join(',')).join(' ')}
-                fill="none"
-                stroke={costColors.get(path.score)}
-                strokeWidth="0.1"
-                opacity="0.65"
-              />
-            ))}
-            {plan?.best && (
+            {visibility.selected && plan?.best && (
               <polyline
                 points={plan.best.points.map((point) => point.join(',')).join(' ')}
                 fill="none"
@@ -384,25 +403,52 @@ function Simulation({ bank, running, randomized }) {
                 strokeWidth="0.3"
               />
             )}
-            {traffic.map((actor, index) => (
-              <Car key={index} pose={trafficPose(actor, road)} />
-            ))}
-            <Car pose={ego} highlighted />
-            {state.collisions?.map((collision, index) => (
-              <circle
-                key={index}
-                cx={collision.x}
-                cy={collision.y}
-                r="2"
-                fill="#e00000"
-                fillOpacity="0.35"
-                stroke="#e00000"
-                strokeWidth="0.3"
-              />
-            ))}
+            {visibility.actors &&
+              traffic.map((actor, index) => <Car key={index} pose={trafficPose(actor, road)} />)}
+            {visibility.ego && <Car pose={ego} highlighted />}
+            {visibility.collisions &&
+              state.collisions?.map((collision, index) => (
+                <circle
+                  key={index}
+                  cx={collision.x}
+                  cy={collision.y}
+                  r="2"
+                  fill="#e00000"
+                  fillOpacity="0.35"
+                  stroke="#e00000"
+                  strokeWidth="0.3"
+                />
+              ))}
           </g>
         </svg>
       </figure>
+      <div className="highway-visibility">
+        <span>Scene visibility</span>
+        <ToggleButtonGroup
+          label="Scene visibility"
+          type="multiple"
+          size="sm"
+          value={Object.keys(visibility).filter((key) => visibility[key])}
+          onChange={(selected) =>
+            setVisibility((current) =>
+              Object.fromEntries(Object.keys(current).map((key) => [key, selected.includes(key)])),
+            )
+          }
+        >
+          {[
+            ['ego', 'Ego'],
+            ['candidates', 'Candidates'],
+            ['selected', 'Selected path'],
+            ['actors', 'Actors'],
+            ['predictions', 'Actor predictions'],
+            ['road', 'Road'],
+            ['grid', 'Grid'],
+            ['collisions', 'Collisions'],
+          ].map(([key, label]) => (
+            <ToggleButton key={key} value={key} label={label} />
+          ))}
+        </ToggleButtonGroup>
+      </div>
     </section>
   );
 }
