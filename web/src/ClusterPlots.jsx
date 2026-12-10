@@ -87,6 +87,14 @@ export default function ClusterPlots({
         </section>
       )}
       {opening}
+      {!opening && showPlayback && (
+        <div className="data-figure-caption cluster-view-caption" style={{ opacity: reveal }}>
+          <section>
+            <strong>3D</strong>
+            view
+          </section>
+        </div>
+      )}
       <div className="cluster-playback-slot" inert={!showPlayback}>
         {playbackControls}
       </div>

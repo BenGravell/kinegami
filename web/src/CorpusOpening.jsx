@@ -111,7 +111,7 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
         index = 0;
       function startAnimation() {
         const start = storyNow(),
-          duration = 5000;
+          duration = 5700;
         let currentCaption = 0;
         setCaptionPhase(0);
         const right = x0 - frame.min[1] * scale;
@@ -150,7 +150,7 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
             `M${right},${cutStart} L${x + nx},${y + ny} L${x},${y}`,
           );
           const fade = ease(2300, 3200, time),
-            amount = ease(3200, 4300, time);
+            amount = ease(3900, 5000, time);
           captions.current[0].style.opacity = String(1 - fade);
           captions.current[1].style.opacity = String(fade * (1 - amount));
           captions.current[2].style.opacity = String(amount);
