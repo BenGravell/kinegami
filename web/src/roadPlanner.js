@@ -325,10 +325,10 @@ export function planHighway(bank, ego, traffic, road) {
       }
     }
     const progress = points.at(-1)[0] - ego.x;
-    // Each meter traveled above the limit costs twice the maximum progress it can earn.
+    // Strongly discourage sustained speeding while leaving safety penalties dominant.
     const speeds = path.rollout.speeds;
     const speedLimitPenalty =
-      (2 / bank.sample_rate_hz) *
+      (20 / bank.sample_rate_hz) *
       speeds.reduce(
         (sum, speed, i) =>
           sum + (i === 0 || i === speeds.length - 1 ? 0.5 : 1) * Math.max(0, speed - speedLimit),

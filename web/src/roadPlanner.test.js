@@ -389,6 +389,25 @@ test('speed limit is a soft cost for candidate and selected trajectories', () =>
   assert.ok(below.paths.some((path) => path.costTerms.speedLimitPenalty === 0));
 });
 
+test('limits speed on winding roads with moving traffic', () => {
+  for (const seed of [1, 2, 3]) {
+    let value = seed;
+    const random = () => {
+      value = (value * 1664525 + 1013904223) >>> 0;
+      return value / 4294967296;
+    };
+    let state = randomHighway(random);
+    let maxSpeed = 0;
+    for (let i = 0; i < 300; i++) {
+      state = stepHighway(bank, state);
+      maxSpeed = Math.max(maxSpeed, state.ego.speed);
+      assert.equal(state.collision, false, `seed ${seed}, step ${i}`);
+    }
+    assert.ok(maxSpeed <= speedLimit + 1.2, `seed ${seed}, max speed ${maxSpeed}`);
+    assert.ok(state.ego.x > 450, `seed ${seed}, progress ${state.ego.x}`);
+  }
+});
+
 test('straight-road progress does not reward speeding', () => {
   let state = initialHighway();
   state.road = { straight: true };
