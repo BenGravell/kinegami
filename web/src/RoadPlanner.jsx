@@ -98,7 +98,16 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
           aria-label={`Acceleration: longitudinal ${longitudinal.toFixed(2)} g, lateral ${lateral.toFixed(2)} g. Plot limits ±1 g.`}
         >
           <rect x="55" y="5" width="100" height="100" fill="none" stroke="var(--color-border)" />
-          <circle cx="105" cy="55" r="50" fill="none" stroke="var(--color-border)" />
+          {[12.5, 25, 37.5, 50].map((radius) => (
+            <circle
+              key={radius}
+              cx="105"
+              cy="55"
+              r={radius}
+              fill="none"
+              stroke="var(--color-border)"
+            />
+          ))}
           <path d="M55 55h100 M105 5v100" stroke="var(--color-border)" />
           {trail.map((point, index) => (
             <circle
@@ -117,22 +126,22 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
             fill="var(--color-text-accent)"
           />
           <text x="105" y="118" textAnchor="middle">
-            Lateral (g)
+            Lateral
           </text>
           <text x="15" y="55" textAnchor="middle" transform="rotate(-90 15 55)">
-            Longitudinal (g)
+            Longitudinal
           </text>
           <text x="49" y="9" textAnchor="end">
-            1
+            +1g
           </text>
           <text x="49" y="105" textAnchor="end">
-            −1
+            −1g
           </text>
           <text x="55" y="115" textAnchor="middle">
-            −1
+            −1g
           </text>
           <text x="155" y="115" textAnchor="middle">
-            1
+            +1g
           </text>
         </svg>
       </Card>
