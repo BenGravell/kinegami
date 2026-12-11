@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
+import { IconButton } from '@astryxdesign/core/IconButton';
 import { ToggleButton, ToggleButtonGroup } from '@astryxdesign/core/ToggleButton';
-import { Eye, EyeOff, Route, SlidersHorizontal } from 'lucide-react';
+import { Eye, EyeOff, Route, SlidersHorizontal, X } from 'lucide-react';
 import bankUrl from '../../data/models/continuous-speed-bank.json?url';
 import { loadStoryJson } from './preloadStory.js';
 import { oceanColor } from './ocean.js';
@@ -266,6 +267,7 @@ function Simulation({ bank, running, randomized }) {
   const visibilityControls = (
     <div className="highway-visibility">
       <ToggleButtonGroup
+        className="highway-visibility-group"
         label="Scene visibility"
         type="multiple"
         orientation="vertical"
@@ -300,7 +302,10 @@ function Simulation({ bank, running, randomized }) {
     </div>
   );
   return (
-    <section className="highway-panel" aria-label="Neighborhood driving simulation">
+    <section
+      className={`highway-panel${visibilityOpen ? ' visibility-open' : ''}`}
+      aria-label="Neighborhood driving simulation"
+    >
       <header className="highway-controls">
         <div className="highway-metrics">
           <Card className="highway-kpi" variant="muted" padding={2}>
@@ -458,34 +463,39 @@ function Simulation({ bank, running, randomized }) {
               ))}
           </g>
         </svg>
-        <div
-          className="highway-visibility-mobile"
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') setVisibilityOpen(false);
-          }}
-        >
-          <Button
-            className="highway-visibility-trigger"
-            label="Scene visibility"
-            icon={<SlidersHorizontal size={16} />}
-            aria-expanded={visibilityOpen}
-            aria-controls="scene-visibility-panel"
-            onClick={() => setVisibilityOpen((open) => !open)}
-          />
-          <aside
-            id="scene-visibility-panel"
-            className={`highway-visibility-drawer${visibilityOpen ? ' is-open' : ''}`}
-            aria-label="Scene visibility"
-            inert={!visibilityOpen}
-          >
-            <div className="highway-visibility-drawer-header">
-              <strong>Scene visibility</strong>
-              <Button label="Close" size="sm" onClick={() => setVisibilityOpen(false)} />
-            </div>
-            {visibilityControls}
-          </aside>
-        </div>
+        <Button
+          className="highway-visibility-trigger"
+          label="Scene visibility"
+          icon={<SlidersHorizontal size={16} />}
+          aria-expanded={visibilityOpen}
+          aria-controls="scene-visibility-panel"
+          onClick={() => setVisibilityOpen(true)}
+        />
       </figure>
+      <div
+        className="highway-visibility-mobile"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') setVisibilityOpen(false);
+        }}
+      >
+        <aside
+          id="scene-visibility-panel"
+          className="highway-visibility-drawer"
+          aria-label="Scene visibility"
+          inert={!visibilityOpen}
+        >
+          <div className="highway-visibility-drawer-header">
+            <strong>Scene visibility</strong>
+            <IconButton
+              label="Close scene visibility"
+              icon={<X size={16} />}
+              size="sm"
+              onClick={() => setVisibilityOpen(false)}
+            />
+          </div>
+          {visibilityControls}
+        </aside>
+      </div>
       <div className="highway-visibility-desktop">{visibilityControls}</div>
     </section>
   );

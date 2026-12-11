@@ -1476,12 +1476,20 @@ footer a {
   gap: var(--spacing-2);
   min-width: 0;
   min-height: 0;
-  overflow-y: auto;
+  flex: 1;
   color: var(--color-text-secondary);
   font-size: 0.75rem;
 }
+.highway-visibility .highway-visibility-group {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  gap: 2px;
+}
 .highway-visibility .highway-visibility-toggle {
   justify-content: flex-start;
+  flex: 1 1 0;
+  min-height: 0;
   width: 100%;
   font-size: 0.75rem;
   border: var(--border-width) solid var(--color-border);
@@ -1534,12 +1542,22 @@ footer a {
   overflow: auto;
 }
 
-.highway-visibility-mobile {
+.highway-visibility-desktop {
+  display: flex;
+  min-height: 0;
+}
+.highway-visibility-mobile,
+.highway-visibility-trigger {
   display: none;
 }
 @media (max-width: 40rem) {
   .highway-panel {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 0px;
+    column-gap: 0;
+    transition: grid-template-columns 200ms ease;
+  }
+  .highway-panel.visibility-open {
+    grid-template-columns: minmax(0, 1fr) min(18rem, 60vw);
   }
   .highway-figure {
     position: relative;
@@ -1550,42 +1568,43 @@ footer a {
   }
   .highway-visibility-mobile {
     display: block;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
   }
   .highway-visibility-trigger {
+    display: inline-flex;
     position: absolute;
     inset-block-start: var(--spacing-2);
     inset-inline-end: var(--spacing-2);
-    background: var(--color-background-muted);
+    background: white;
+    border: 1px solid black;
+    color: black;
+  }
+  .visibility-open .highway-visibility-trigger {
+    display: none;
   }
   .highway-visibility-drawer {
-    position: absolute;
-    inset-block: 0;
-    inset-inline-end: 0;
-    width: min(18rem, 85%);
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: min(18rem, 60vw);
+    height: 100%;
     padding: var(--spacing-3);
-    overflow-y: auto;
+    overflow: hidden;
     background: var(--color-background-surface);
     border-inline-start: var(--border-width) solid var(--color-border);
-    box-shadow: 0 0 1rem #0002;
-    transform: translateX(100%);
-    visibility: hidden;
-    transition:
-      transform 200ms ease,
-      visibility 200ms;
-  }
-  .highway-visibility-drawer.is-open {
-    transform: translateX(0);
-    visibility: visible;
   }
   .highway-visibility-drawer-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--spacing-2);
-    margin-bottom: var(--spacing-3);
+    flex: none;
+    margin-bottom: var(--spacing-2);
   }
   @media (prefers-reduced-motion: reduce) {
-    .highway-visibility-drawer {
+    .highway-panel {
       transition: none;
     }
   }
