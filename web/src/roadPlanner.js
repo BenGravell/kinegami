@@ -4,6 +4,8 @@ import { rolloutCoefficients } from './rollout.js';
 export const laneWidth = 3.4;
 export const roadHalfWidth = laneWidth;
 export const speedLimit = 20;
+// Five seconds at the speed limit, with clearance for the vehicle's footprint.
+const trafficRecycleDistance = 5 * speedLimit + 20;
 
 // Superimposed long and short bends form a continuous neighborhood route.
 export function roadCenter(x, road = { phase: 0 }) {
@@ -417,10 +419,10 @@ export function stepHighway(bank, state) {
   };
   const traffic = stepTraffic(state.traffic, dt, state.ego, road);
   for (const [index, car] of traffic.entries()) {
-    const newX = car.x + 250;
+    // Keep both ends of a recycle outside the ego's planning window.
+    const newX = Math.max(car.x + 250, ego.x + trafficRecycleDistance);
     if (
-      car.x < ego.x - 25 &&
-      Math.abs(newX - ego.x) >= 25 &&
+      car.x < ego.x - trafficRecycleDistance &&
       traffic.every((other, i) => i === index || Math.abs(other.x - newX) >= 25)
     ) {
       car.x = newX;

@@ -92,12 +92,26 @@ test('traffic recycling waits until its destination is clear', () => {
   const state = initialHighway();
   state.ego = { x: 300, y: roadCenter(300) + 1.7, heading: roadHeading(300), speed: 10 };
   state.traffic = [
-    { x: 260, lane: 1, speed: 10 },
-    { x: 510, lane: 1, speed: 10 },
+    { x: 150, lane: 1, speed: 10 },
+    { x: 420, lane: 1, speed: 10 },
   ];
   const next = stepHighway(bank, state);
   assert.ok(next.traffic[0].x < 300);
   assert.ok(next.traffic[1].x - next.traffic[0].x > 200);
+});
+
+test('traffic recycling stays outside the five-second planning window', () => {
+  const nearby = initialHighway();
+  nearby.ego = { x: 300, y: roadCenter(300) + 1.7, heading: roadHeading(300), speed: 10 };
+  nearby.traffic = [{ x: 220, lane: 1, speed: 10 }];
+  const unchanged = stepHighway(bank, nearby);
+  assert.ok(unchanged.traffic[0].x < unchanged.ego.x);
+
+  const state = initialHighway();
+  state.ego = { x: 300, y: roadCenter(300) + 1.7, heading: roadHeading(300), speed: 10 };
+  state.traffic = [{ x: 100, lane: 1, speed: 10 }];
+  const next = stepHighway(bank, state);
+  assert.ok(next.traffic[0].x >= next.ego.x + 120);
 });
 
 test('lane changes are smooth and predictions target the destination lane', () => {
