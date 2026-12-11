@@ -382,6 +382,7 @@ function Simulation({ bank, running, randomized }) {
       <figure className="highway-figure" ref={figure}>
         <svg
           viewBox={`${roadY - viewWidth / 2} ${-left - 110} ${viewWidth} 110`}
+          preserveAspectRatio="none"
           role="img"
           aria-label="Top-down curving neighborhood street with candidate trajectories, selected trajectory and moving traffic"
         >
