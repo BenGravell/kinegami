@@ -1531,6 +1531,9 @@ footer a {
   max-width: none;
   padding: 0;
 }
+.story-road .story-evidence {
+  border: 0;
+}
 .highway-info-button {
   margin-inline-start: var(--spacing-2);
   vertical-align: middle;
