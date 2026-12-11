@@ -19,6 +19,7 @@ import {
   SkipForward,
 } from 'lucide-react';
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import ActionRepresentationFigure from './ActionRepresentationFigure.jsx';
 import CoverTrajectories from './CoverTrajectories.jsx';
 import HighwayAbout from './HighwayAbout.jsx';
 import useStoryCorpus from './useStoryCorpus.js';
@@ -80,6 +81,10 @@ const chapters = [
         representatives from each group. The gray hull encloses all recorded paths.
       </>
     ),
+  },
+  {
+    id: 'action-representation',
+    title: 'Action Representation',
   },
   {
     id: 'cubics',
@@ -145,6 +150,7 @@ export default function App() {
   const previous = chapters[index - 1];
   const next = chapters[index + 1];
   const cover = page === 'cover';
+  const actionRepresentation = page === 'action-representation';
   const cubicScene = page === 'cubics' ? cubicBeats[beat] : null;
   const nextBeat = cubicScene ? cubicBeats[beat + 1] : null;
   const previousBeat = cubicScene ? cubicBeats[beat - 1] : null;
@@ -369,6 +375,7 @@ export default function App() {
             isIconOnly
             variant="primary"
             size="lg"
+            isDisabled={actionRepresentation}
             onClick={restartChapter}
             icon={<Icon icon={RotateCcw} color="inherit" />}
           />
@@ -404,6 +411,36 @@ export default function App() {
             <p className="story-lead">{chapter.introduction}</p>
           </header>
           <CoverTrajectories key={playbackRun} />
+        </section>
+      ) : actionRepresentation ? (
+        <section
+          className="story-spread story-action-representation"
+          aria-labelledby="chapter-title"
+        >
+          <header className="story-intro">
+            <h1 id="chapter-title" tabIndex={-1} ref={heading}>
+              {chapter.title}
+            </h1>
+          </header>
+          <ActionRepresentationFigure />
+          <section className="action-representation-prose">
+            <section>
+              <h2>Why acceleration and curvature?</h2>
+              <p>
+                Smooth acceleration and curvature give smooth motion. Working in these controls
+                makes it easier to enforce limits on throttle, braking, steering angle, and tire
+                grip.
+              </p>
+            </section>
+            <section>
+              <h2>Why polynomials?</h2>
+              <p>
+                A few coefficients can capture a maneuver like easing off the brake and are cheap to
+                evaluate at any time step. Smooth derivatives help bound jerk and steering rate for
+                comfort and support gradient-based trajectory and policy optimization.
+              </p>
+            </section>
+          </section>
         </section>
       ) : (
         <section

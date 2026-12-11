@@ -1337,6 +1337,142 @@ footer a {
   }
 }
 
+.story-spread.story-action-representation {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 5fr);
+  grid-template-rows: auto auto;
+  grid-template-areas:
+    'title figure'
+    'prose figure';
+  align-content: safe center;
+  align-items: start;
+  gap: var(--spacing-5) var(--spacing-6);
+  max-inline-size: 88rem;
+  padding-block: var(--spacing-6);
+  padding-inline: max(var(--spacing-4), env(safe-area-inset-left))
+    max(var(--spacing-4), env(safe-area-inset-right));
+  overflow: auto;
+}
+
+.story-action-representation .story-intro {
+  grid-area: title;
+  align-self: start;
+  max-block-size: none;
+  padding: 0;
+  border: 0;
+}
+
+.story-action-representation h1 {
+  font-size: clamp(2rem, 4.5vw, 4.65rem);
+  overflow-wrap: anywhere;
+}
+
+.action-representation-prose {
+  grid-area: prose;
+  display: grid;
+  gap: var(--spacing-5);
+}
+
+.action-representation-prose > section {
+  display: grid;
+  gap: var(--spacing-2);
+  padding-block-start: var(--spacing-3);
+  border-block-start: var(--border-width) solid var(--color-border);
+}
+
+.action-representation-prose h2,
+.action-turn h2,
+.action-turn h3 {
+  margin: 0;
+  font-family: var(--font-family-heading);
+  font-size: var(--font-size-lg);
+  line-height: 1.2;
+}
+
+.action-representation-prose p {
+  max-inline-size: 48ch;
+  margin: 0;
+  color: var(--color-text-secondary);
+  line-height: 1.6;
+}
+
+.action-turn {
+  grid-area: figure;
+  align-self: center;
+  display: grid;
+  gap: var(--spacing-3);
+  margin: 0;
+  padding-block: var(--spacing-3);
+  border-block: var(--border-width) solid var(--color-border);
+}
+
+.action-turn :is(p, figcaption) {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+}
+
+.action-turn header p {
+  margin-block-start: var(--spacing-1);
+}
+
+.action-turn-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-1);
+}
+
+.action-turn-controls p {
+  margin-inline-end: var(--spacing-1);
+}
+
+.action-turn-plots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-2);
+}
+
+.action-turn-plots > section {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  row-gap: var(--spacing-2);
+}
+
+.action-turn h3 {
+  align-self: end;
+  font-size: var(--font-size-base);
+}
+
+.action-turn canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  background: color-mix(
+    in srgb,
+    var(--color-background-muted) 50%,
+    var(--color-background-surface)
+  );
+}
+
+.action-turn strong {
+  color: var(--color-text-primary);
+}
+
+@media (max-width: 48rem) {
+  .story-spread.story-action-representation {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    grid-template-areas:
+      'title'
+      'figure'
+      'prose';
+    gap: var(--spacing-5);
+    max-inline-size: 36rem;
+  }
+}
+
 .cluster-map-stage {
   block-size: 100%;
   padding: var(--spacing-3);
