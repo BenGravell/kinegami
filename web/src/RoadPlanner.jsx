@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
-import { Drawer, DrawerHeader } from '@astryxdesign/core/Drawer';
 import { ToggleButton, ToggleButtonGroup } from '@astryxdesign/core/ToggleButton';
 import { Eye, EyeOff, Route, SlidersHorizontal } from 'lucide-react';
 import bankUrl from '../../data/models/continuous-speed-bank.json?url';
@@ -450,24 +449,35 @@ function Simulation({ bank, running, randomized }) {
               ))}
           </g>
         </svg>
+        <div
+          className="highway-visibility-mobile"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') setVisibilityOpen(false);
+          }}
+        >
+          <Button
+            className="highway-visibility-trigger"
+            label="Scene visibility"
+            icon={<SlidersHorizontal size={16} />}
+            aria-expanded={visibilityOpen}
+            aria-controls="scene-visibility-panel"
+            onClick={() => setVisibilityOpen((open) => !open)}
+          />
+          <aside
+            id="scene-visibility-panel"
+            className={`highway-visibility-drawer${visibilityOpen ? ' is-open' : ''}`}
+            aria-label="Scene visibility"
+            inert={!visibilityOpen}
+          >
+            <div className="highway-visibility-drawer-header">
+              <strong>Scene visibility</strong>
+              <Button label="Close" size="sm" onClick={() => setVisibilityOpen(false)} />
+            </div>
+            {visibilityControls}
+          </aside>
+        </div>
       </figure>
       <div className="highway-visibility-desktop">{visibilityControls}</div>
-      <div className="highway-visibility-mobile">
-        <Button
-          label="Scene visibility"
-          icon={<SlidersHorizontal size={16} />}
-          onClick={() => setVisibilityOpen(true)}
-        />
-        <Drawer
-          label="Scene visibility"
-          isOpen={visibilityOpen}
-          onOpenChange={setVisibilityOpen}
-          width="18rem"
-        >
-          <DrawerHeader title="Scene visibility" onOpenChange={setVisibilityOpen} />
-          {visibilityControls}
-        </Drawer>
-      </div>
     </section>
   );
 }
