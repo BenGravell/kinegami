@@ -89,7 +89,7 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
   return (
     <>
       <Card className="highway-chart-card" variant="muted" padding={2}>
-        <strong>Acceleration</strong>
+        <span className="highway-metric-label">Acceleration</span>
         <svg
           className="highway-gg-chart"
           viewBox="0 0 210 120"
@@ -136,7 +136,7 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
         </svg>
       </Card>
       <Card className="highway-chart-card" variant="muted" padding={2}>
-        <strong>Cost Terms</strong>
+        <span className="highway-metric-label">Cost Terms</span>
         <svg
           className="highway-cost-chart"
           viewBox="0 0 280 120"
@@ -270,7 +270,7 @@ function Simulation({ bank, running, randomized }) {
               <circle cx="24" cy="24" r="2" fill="currentColor" />
             </svg>
             <div className="highway-kpi-copy">
-              <span className="highway-kpi-label">Speed</span>
+              <span className="highway-metric-label">Speed</span>
               <strong>
                 {Math.round(ego.speed)} <small>m/s</small>
               </strong>
@@ -281,7 +281,7 @@ function Simulation({ bank, running, randomized }) {
               <Route size={21} />
             </span>
             <div className="highway-kpi-copy">
-              <span className="highway-kpi-label">Distance Travelled</span>
+              <span className="highway-metric-label">Distance Travelled</span>
               <strong>
                 {Math.round(state.distance).toLocaleString()} <small>m</small>
               </strong>

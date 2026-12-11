@@ -1441,10 +1441,13 @@ footer a {
   font-size: var(--font-size-sm);
   font-weight: normal;
 }
-.highway-kpi-label,
+.highway-metric-label,
 .highway-kpi-note {
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
+}
+.highway-metric-label {
+  line-height: 1.15;
 }
 .highway-collision-status {
   color: var(--color-text-danger, #c42b2b);
