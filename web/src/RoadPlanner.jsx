@@ -145,11 +145,11 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
         >
           {rows.map(([label, term, limit], index) => (
             <g key={label} transform={`translate(${index * 70} 0)`}>
-              <rect x="19" y="16" width="24" height="80" fill="var(--color-border)" />
+              <rect x="2" y="16" width="66" height="80" fill="var(--color-border)" />
               <rect
-                x="19"
+                x="2"
                 y={96 - 80 * (terms ? costBarFraction(terms[term], term, limit) : 0)}
-                width="24"
+                width="66"
                 height={80 * (terms ? costBarFraction(terms[term], term, limit) : 0)}
                 fill="var(--color-text-accent)"
               />
@@ -158,8 +158,8 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
                 return (
                   <line
                     key={candidateIndex}
-                    x1="19"
-                    x2="43"
+                    x1="35"
+                    x2="68"
                     y1={y}
                     y2={y}
                     stroke="black"
