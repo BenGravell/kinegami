@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
+import { Drawer, DrawerHeader } from '@astryxdesign/core/Drawer';
 import { ToggleButton, ToggleButtonGroup } from '@astryxdesign/core/ToggleButton';
-import { Eye, EyeOff, Route } from 'lucide-react';
+import { Eye, EyeOff, Route, SlidersHorizontal } from 'lucide-react';
 import bankUrl from '../../data/models/continuous-speed-bank.json?url';
 import { loadStoryJson } from './preloadStory.js';
 import { oceanColor } from './ocean.js';
@@ -181,6 +183,7 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
 function Simulation({ bank, running, randomized }) {
   const [state, setState] = useState(randomized ? randomHighway : initialHighway);
   const [viewWidth, setViewWidth] = useState(80);
+  const [visibilityOpen, setVisibilityOpen] = useState(false);
   const [visibility, setVisibility] = useState({
     grid: true,
     road: true,
@@ -252,6 +255,42 @@ function Simulation({ bank, running, randomized }) {
   const gridSpacing = sceneGridSpacing;
   const gridX = Math.floor(left / gridSpacing) * gridSpacing;
   const gridY = Math.floor((roadY - viewWidth / 2) / gridSpacing) * gridSpacing;
+  const visibilityControls = (
+    <div className="highway-visibility">
+      <ToggleButtonGroup
+        label="Scene visibility"
+        type="multiple"
+        orientation="vertical"
+        size="sm"
+        value={Object.keys(visibility).filter((key) => visibility[key])}
+        onChange={(selected) =>
+          setVisibility((current) =>
+            Object.fromEntries(Object.keys(current).map((key) => [key, selected.includes(key)])),
+          )
+        }
+      >
+        {[
+          ['ego', 'Ego'],
+          ['candidates', 'Candidates'],
+          ['selected', 'Selected path'],
+          ['actors', 'Actors'],
+          ['predictions', 'Actor predictions'],
+          ['road', 'Road'],
+          ['grid', 'Grid'],
+          ['collisions', 'Collisions'],
+        ].map(([key, label]) => (
+          <ToggleButton
+            key={key}
+            className="highway-visibility-toggle"
+            value={key}
+            label={label}
+            icon={<EyeOff size={15} />}
+            pressedIcon={<Eye size={15} />}
+          />
+        ))}
+      </ToggleButtonGroup>
+    </div>
+  );
   return (
     <section className="highway-panel" aria-label="Neighborhood driving simulation">
       <header className="highway-controls">
@@ -412,39 +451,22 @@ function Simulation({ bank, running, randomized }) {
           </g>
         </svg>
       </figure>
-      <div className="highway-visibility">
-        <ToggleButtonGroup
+      <div className="highway-visibility-desktop">{visibilityControls}</div>
+      <div className="highway-visibility-mobile">
+        <Button
           label="Scene visibility"
-          type="multiple"
-          orientation="vertical"
-          size="sm"
-          value={Object.keys(visibility).filter((key) => visibility[key])}
-          onChange={(selected) =>
-            setVisibility((current) =>
-              Object.fromEntries(Object.keys(current).map((key) => [key, selected.includes(key)])),
-            )
-          }
+          icon={<SlidersHorizontal size={16} />}
+          onClick={() => setVisibilityOpen(true)}
+        />
+        <Drawer
+          label="Scene visibility"
+          isOpen={visibilityOpen}
+          onOpenChange={setVisibilityOpen}
+          width="18rem"
         >
-          {[
-            ['ego', 'Ego'],
-            ['candidates', 'Candidates'],
-            ['selected', 'Selected path'],
-            ['actors', 'Actors'],
-            ['predictions', 'Actor predictions'],
-            ['road', 'Road'],
-            ['grid', 'Grid'],
-            ['collisions', 'Collisions'],
-          ].map(([key, label]) => (
-            <ToggleButton
-              key={key}
-              className="highway-visibility-toggle"
-              value={key}
-              label={label}
-              icon={<EyeOff size={15} />}
-              pressedIcon={<Eye size={15} />}
-            />
-          ))}
-        </ToggleButtonGroup>
+          <DrawerHeader title="Scene visibility" onOpenChange={setVisibilityOpen} />
+          {visibilityControls}
+        </Drawer>
       </div>
     </section>
   );
