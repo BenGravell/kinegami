@@ -129,7 +129,7 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
           <text x="105" y="118" textAnchor="middle">
             Lateral
           </text>
-          <text x="15" y="55" textAnchor="middle" transform="rotate(-90 15 55)">
+          <text x="45" y="55" textAnchor="middle" transform="rotate(-90 45 55)">
             Longitudinal
           </text>
           <text x="49" y="9" textAnchor="end">
@@ -236,6 +236,8 @@ function Simulation({ bank, running, randomized }) {
   }, []);
 
   const { ego, traffic, plan, road } = state;
+  const speedFraction = Math.max(0, Math.min(1, ego.speed / speedGaugeMax));
+  const speedAngle = ((135 + speedFraction * 270) * Math.PI) / 180;
   const visiblePaths = plan ? [...plan.elites, ...plan.hybrids] : [];
   const costColors = new Map();
   if (visiblePaths.length) {
@@ -321,7 +323,29 @@ function Simulation({ bank, running, randomized }) {
                 cy="24"
                 r="19"
                 pathLength="100"
-                strokeDasharray={`${Math.max(0, Math.min(1, ego.speed / speedGaugeMax)) * 75} 100`}
+                strokeDasharray={`${speedFraction * 75} 100`}
+              />
+              {Array.from({ length: Math.floor(speedGaugeMax / 5) + 1 }, (_, index) => {
+                const angle = ((135 + ((index * 5) / speedGaugeMax) * 270) * Math.PI) / 180;
+                return (
+                  <line
+                    key={index}
+                    x1={24 + 14 * Math.cos(angle)}
+                    y1={24 + 14 * Math.sin(angle)}
+                    x2={24 + 16 * Math.cos(angle)}
+                    y2={24 + 16 * Math.sin(angle)}
+                    stroke="currentColor"
+                    strokeWidth="1"
+                  />
+                );
+              })}
+              <line
+                x1="24"
+                y1="24"
+                x2={24 + 19 * Math.cos(speedAngle)}
+                y2={24 + 19 * Math.sin(speedAngle)}
+                stroke="currentColor"
+                strokeWidth="1.5"
               />
               <circle cx="24" cy="24" r="2" fill="currentColor" />
             </svg>
