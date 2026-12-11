@@ -287,8 +287,8 @@ function Simulation({ bank, running, randomized }) {
       >
         {[
           ['ego', 'Ego'],
-          ['candidates', 'Candidates'],
-          ['selected', 'Selected path'],
+          ['selected', 'Planned trajectory'],
+          ['candidates', 'Candidate trajectories'],
           ['actors', 'Actors'],
           ['predictions', 'Actor predictions'],
           ['road', 'Road'],

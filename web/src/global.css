@@ -1484,13 +1484,13 @@ footer a {
 }
 .highway-visibility .highway-visibility-group {
   display: flex;
-  flex: 1;
+  flex: none;
   min-height: 0;
   gap: 2px;
 }
 .highway-visibility .highway-visibility-toggle {
   justify-content: flex-start;
-  flex: 1 1 0;
+  flex: none;
   min-height: 0;
   width: 100%;
   font-size: 0.75rem;
@@ -1589,7 +1589,7 @@ footer a {
     width: min(18rem, 60vw);
     height: 100%;
     padding: var(--spacing-3);
-    overflow: hidden;
+    overflow: auto;
     background: var(--color-background-surface);
     border-inline-start: var(--border-width) solid var(--color-border);
   }
