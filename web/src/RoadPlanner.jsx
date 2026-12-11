@@ -178,8 +178,12 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
                   />
                 );
               })}
-              <text x="35" y="110" textAnchor="middle">
-                {label}
+              <text x="35" y="105" textAnchor="middle">
+                {label.split(' ').map((word, wordIndex) => (
+                  <tspan key={word} x="35" dy={wordIndex === 0 ? 0 : 11}>
+                    {word}
+                  </tspan>
+                ))}
               </text>
             </g>
           ))}

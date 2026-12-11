@@ -1529,10 +1529,6 @@ footer a {
   max-width: none;
   padding: 0;
 }
-.story-road .story-intro h1 {
-  font-size: clamp(1.25rem, 3vmin, 2rem);
-}
-
 .highway-info-button {
   margin-inline-start: var(--spacing-2);
   vertical-align: middle;
