@@ -413,7 +413,6 @@ function Simulation({ bank, running, randomized }) {
         </svg>
       </figure>
       <div className="highway-visibility">
-        <span>Scene visibility</span>
         <ToggleButtonGroup
           label="Scene visibility"
           type="multiple"
