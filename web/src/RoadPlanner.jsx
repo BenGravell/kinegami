@@ -98,7 +98,7 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
           role="img"
           aria-label={`Acceleration: longitudinal ${longitudinal.toFixed(2)} g, lateral ${lateral.toFixed(2)} g. Plot limits ±1 g.`}
         >
-          <rect x="55" y="5" width="100" height="100" fill="none" stroke="var(--color-border)" />
+          <rect x="55" y="5" width="100" height="100" fill="white" stroke="var(--color-border)" />
           {[12.5, 25, 37.5, 50].map((radius) => (
             <circle
               key={radius}
@@ -156,7 +156,7 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
         >
           {rows.map(([label, term, limit], index) => (
             <g key={label} transform={`translate(${index * 70} 0)`}>
-              <rect x="2" y="16" width="66" height="80" fill="var(--color-border)" />
+              <rect x="2" y="16" width="66" height="80" fill="white" />
               <rect
                 x="2"
                 y={96 - 80 * (terms ? costBarFraction(terms[term], term, limit) : 0)}
@@ -316,6 +316,7 @@ function Simulation({ bank, running, randomized }) {
         <div className="highway-metrics">
           <Card className="highway-kpi" variant="muted" padding={2}>
             <svg className="highway-speed-gauge" viewBox="0 0 48 48" aria-hidden="true">
+              <circle cx="24" cy="24" r="19" fill="white" />
               <circle className="highway-speed-track" cx="24" cy="24" r="19" pathLength="100" />
               <circle
                 className="highway-speed-fill"

@@ -1409,7 +1409,8 @@ footer a {
   height: 2.75rem;
   color: var(--color-text-accent);
 }
-.highway-speed-gauge circle:not(:last-child) {
+.highway-speed-track,
+.highway-speed-fill {
   fill: none;
   stroke-width: 4;
   stroke-linecap: round;
@@ -1426,6 +1427,7 @@ footer a {
 .highway-kpi-icon {
   display: grid;
   place-items: center;
+  background: white;
   border: var(--border-width) solid var(--color-border);
   border-radius: 50%;
 }
