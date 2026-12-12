@@ -1,6 +1,7 @@
 import { Slider } from '@astryxdesign/core/Slider';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { cartesianViewport, plotPoint } from './cartesianPlot.js';
+import { mengerCurvature } from './mengerCurvature.js';
 import { rollout } from './rollout.js';
 
 const duration = 6;
@@ -92,7 +93,7 @@ function TurnPlot({ samples, corner }) {
   return <canvas ref={canvas} width={2 * width} height={2 * height} aria-hidden="true" />;
 }
 
-function CurvatureChart({ interval }) {
+function CurvatureChart({ estimates, maxError }) {
   const left = 44;
   const right = 588;
   const top = 14;
@@ -103,9 +104,9 @@ function CurvatureChart({ interval }) {
     const time = (duration * i) / 60;
     return `${i ? 'L' : 'M'} ${x(time)} ${y(curvatureAt(time))}`;
   }).join(' ');
-  const joins = Array.from({ length: Math.round(duration / interval) - 1 }, (_, i) =>
-    x((i + 1) * interval),
-  );
+  const estimatedCurve = estimates
+    .map(({ time, curvature }, i) => `${i ? 'L' : 'M'} ${x(time)} ${y(curvature)}`)
+    .join(' ');
 
   return (
     <section className="action-curvature" aria-label="Curvature over time">
@@ -113,7 +114,7 @@ function CurvatureChart({ interval }) {
       <svg
         viewBox="0 0 600 135"
         role="img"
-        aria-label="Polynomial curvature varies smoothly. The straight-line representation has zero curvature between samples and undefined curvature at each corner."
+        aria-label={`Polynomial curvature and Menger curvature estimated from triples of sampled positions. Maximum error at estimated points is ${maxError.toPrecision(2)} inverse metres.`}
       >
         <line x1={left} x2={right} y1={bottom} y2={bottom} className="action-chart-axis" />
         <line x1={left} x2={left} y1={top} y2={bottom} className="action-chart-axis" />
@@ -132,21 +133,27 @@ function CurvatureChart({ interval }) {
         <text x="4" y="63" transform="rotate(-90 4 63)" textAnchor="middle">
           1/m
         </text>
-        <line x1={left} x2={right} y1={bottom} y2={bottom} className="action-chart-discrete" />
-        {joins.map((join, i) => (
-          <path
-            key={i}
-            d={`M ${join} ${bottom} V ${top + 5} m -3 5 l 3 -5 l 3 5`}
-            className="action-chart-jump"
-          />
-        ))}
         <path d={curve} className="action-chart-polynomial" />
+        <path d={estimatedCurve} className="action-chart-discrete" />
+        {estimates.map(({ time, curvature }) => (
+          <circle key={time} cx={x(time)} cy={y(curvature)} r="3" className="action-chart-point" />
+        ))}
       </svg>
       <p className="action-chart-legend">
         <span>Polynomial: smooth curvature</span>
-        <span>Sampled: zero between joins; arrows = undefined</span>
+        <span>Menger estimate · max sample error {maxError.toPrecision(2)} 1/m</span>
       </p>
     </section>
+  );
+}
+
+function PayloadSquares({ count, variant }) {
+  return (
+    <span className={`payload-squares payload-squares-${variant}`} aria-hidden="true">
+      {Array.from({ length: count }, (_, i) => (
+        <i key={i} />
+      ))}
+    </span>
   );
 }
 
@@ -155,6 +162,17 @@ export default function ActionRepresentationFigure() {
   const samples = path.filter((_, index) => index % (interval * rate) === 0);
   const { index, degrees } = largestHeadingJump(samples);
   const discreteBytes = samples.length * 2 * 4;
+  const estimates = samples
+    .slice(1, -1)
+    .map((point, i) => ({
+      time: (i + 1) * interval,
+      curvature: mengerCurvature(samples[i], point, samples[i + 2]),
+    }))
+    .filter(({ curvature }) => curvature !== null);
+  const maxError = Math.max(
+    0,
+    ...estimates.map(({ time, curvature }) => Math.abs(curvature - curvatureAt(time))),
+  );
 
   return (
     <figure className="action-turn" aria-labelledby="action-turn-title">
@@ -194,11 +212,27 @@ export default function ActionRepresentationFigure() {
           </p>
         </section>
       </section>
-      <CurvatureChart interval={interval} />
+      <CurvatureChart estimates={estimates} maxError={maxError} />
       <figcaption className="action-payload" aria-live="polite">
-        <strong>Data payload</strong> · Sampled: {discreteBytes} bytes ({samples.length} x/y pairs)
-        · Polynomial: {polynomialBytes} bytes (initial state + 5 coefficients). 32-bit floats;
-        shared timing. More samples reduce jumps but never eliminate them.
+        <strong>Data payload</strong> <span>Each square = 4 bytes</span>
+        <section className="payload-comparison">
+          <section>
+            <p>
+              <strong>Sampled · {discreteBytes} bytes</strong>
+            </p>
+            <PayloadSquares count={samples.length * 2} variant="sampled" />
+          </section>
+          <section>
+            <p>
+              <strong>Polynomial · {polynomialBytes} bytes</strong>
+            </p>
+            <PayloadSquares count={polynomialBytes / 4} variant="polynomial" />
+          </section>
+        </section>
+        <p>
+          32-bit floats, shared timing: x/y samples versus initial state and 5 coefficients. Menger
+          estimates use three positions; connecting lines are guides.
+        </p>
       </figcaption>
     </figure>
   );
