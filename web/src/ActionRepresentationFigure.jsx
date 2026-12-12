@@ -1,7 +1,7 @@
 import { Slider } from '@astryxdesign/core/Slider';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { cartesianViewport, plotPoint } from './cartesianPlot.js';
-import { mengerCurvature } from './mengerCurvature.js';
+import { interpolateCurvature, mengerCurvature } from './mengerCurvature.js';
 import { rollout } from './rollout.js';
 
 const duration = 6;
@@ -104,7 +104,14 @@ function CurvatureChart({ estimates, maxError }) {
     const time = (duration * i) / 60;
     return `${i ? 'L' : 'M'} ${x(time)} ${y(curvatureAt(time))}`;
   }).join(' ');
-  const estimatedCurve = estimates
+  const plottedEstimates = estimates.length
+    ? [
+        { time: 0, curvature: estimates[0].curvature },
+        ...estimates,
+        { time: duration, curvature: estimates.at(-1).curvature },
+      ]
+    : [];
+  const estimatedCurve = plottedEstimates
     .map(({ time, curvature }, i) => `${i ? 'L' : 'M'} ${x(time)} ${y(curvature)}`)
     .join(' ');
 
@@ -114,7 +121,7 @@ function CurvatureChart({ estimates, maxError }) {
       <svg
         viewBox="0 0 600 135"
         role="img"
-        aria-label={`Polynomial curvature and Menger curvature estimated from triples of sampled positions. Maximum error at estimated points is ${maxError.toPrecision(2)} inverse metres.`}
+        aria-label={`Polynomial curvature and interpolated Menger curvature estimated from triples of sampled positions. Approximate maximum error across the trajectory is ${maxError.toPrecision(2)} inverse metres.`}
       >
         <line x1={left} x2={right} y1={bottom} y2={bottom} className="action-chart-axis" />
         <line x1={left} x2={left} y1={top} y2={bottom} className="action-chart-axis" />
@@ -141,7 +148,7 @@ function CurvatureChart({ estimates, maxError }) {
       </svg>
       <p className="action-chart-legend">
         <span>Polynomial: smooth curvature</span>
-        <span>Menger estimate · max sample error {maxError.toPrecision(2)} 1/m</span>
+        <span>Menger estimate · max error ≈ {maxError.toPrecision(2)} 1/m</span>
       </p>
     </section>
   );
@@ -171,7 +178,11 @@ export default function ActionRepresentationFigure() {
     .filter(({ curvature }) => curvature !== null);
   const maxError = Math.max(
     0,
-    ...estimates.map(({ time, curvature }) => Math.abs(curvature - curvatureAt(time))),
+    ...Array.from({ length: duration * rate + 1 }, (_, i) => {
+      const time = i / rate;
+      const estimate = interpolateCurvature(estimates, time);
+      return estimate === null ? 0 : Math.abs(estimate - curvatureAt(time));
+    }),
   );
 
   return (
@@ -231,7 +242,7 @@ export default function ActionRepresentationFigure() {
         </section>
         <p>
           32-bit floats, shared timing: x/y samples versus initial state and 5 coefficients. Menger
-          estimates use three positions; connecting lines are guides.
+          estimates use three positions, linearly interpolated and held constant at the ends.
         </p>
       </figcaption>
     </figure>
