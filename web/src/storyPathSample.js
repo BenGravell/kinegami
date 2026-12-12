@@ -74,7 +74,7 @@ export async function samplePathGroups(catalog, readPositions) {
 }
 
 // Bounds must describe the normalized rollouts, not the original ten-second paths.
-export function fittingWindowCatalog(catalog, groups) {
+export function fittingWindowCatalog(catalog, groups, radiusMetres) {
   const min = [0, 0];
   const max = [0, 0];
   const points = new Map();
@@ -92,8 +92,8 @@ export function fittingWindowCatalog(catalog, groups) {
       }
     }
   }
-  const hull = concaveHull([...points.values()], 20 / catalog.positionScale).map((point) =>
-    point.map((value) => value * catalog.positionScale),
+  const hull = concaveHull([...points.values()], radiusMetres / catalog.positionScale).map(
+    (point) => point.map((value) => value * catalog.positionScale),
   );
   return {
     ...catalog,

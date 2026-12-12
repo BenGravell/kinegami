@@ -4,6 +4,7 @@ import { gzipSync } from 'node:zlib';
 import { parseCatalog, readParquetSelection } from './src/columnarCorpus.js';
 import { packStoryPaths } from './src/packedStoryPaths.js';
 import { fittingWindowCatalog, samplePathGroups } from './src/storyPathSample.js';
+import { HULL_RADIUS_METRES } from './src/concaveHull.js';
 
 const moduleId = 'virtual:story-corpus';
 
@@ -68,6 +69,7 @@ export function storyCorpusAssets(directory) {
           footprint,
         },
         groups,
+        HULL_RADIUS_METRES,
       );
       if (groups.length) {
         pathsAsset = this.emitFile({

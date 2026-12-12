@@ -1,8 +1,10 @@
 import Delaunator from 'delaunator';
 
+export const HULL_RADIUS_METRES = 10;
+
 // Peel Delaunay triangles from the outside while preserving one simple polygon.
-// The radius is in metres; the input coordinates retain their original precision.
-export function concaveHull(points, radius = 20) {
+// The radius uses the same units as the input coordinates.
+export function concaveHull(points, radius) {
   if (points.length < 3) return points;
   const { triangles, halfedges, hull } = Delaunator.from(points);
   if (hull.length < 3) return Array.from(hull, (i) => points[i]);

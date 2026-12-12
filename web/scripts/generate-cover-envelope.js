@@ -1,5 +1,5 @@
 import { readFile, writeFile } from 'node:fs/promises';
-import { concaveHull } from '../src/concaveHull.js';
+import { concaveHull, HULL_RADIUS_METRES } from '../src/concaveHull.js';
 import { continuousSpeedCoefficients } from '../src/continuousSpeed.js';
 import { rolloutCoefficients } from '../src/rollout.js';
 
@@ -13,7 +13,7 @@ for (let speed = 0; speed <= 20; speed++) {
     points.push(...rolloutCoefficients(bank, coefficients, speed).points);
   }
 }
-const hull = concaveHull(points, 20);
+const hull = concaveHull(points, HULL_RADIUS_METRES);
 await writeFile(
   new URL('../src/cover-speed-envelope.json', import.meta.url),
   `[\n${hull.map((point) => `  [${point.join(', ')}]`).join(',\n')}\n]\n`,
