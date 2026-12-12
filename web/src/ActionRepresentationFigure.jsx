@@ -7,7 +7,7 @@ const duration = 6;
 const rate = 120;
 const intervals = [0.1, 0.2, 0.5, 1, 2];
 const width = 280;
-const height = 216;
+const height = 160;
 const { points: path } = rollout(
   duration * rate + 1,
   (step) => {

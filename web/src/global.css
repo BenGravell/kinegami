@@ -1345,7 +1345,7 @@ footer a {
     'prose figure';
   align-content: safe center;
   align-items: start;
-  gap: var(--spacing-5) var(--spacing-6);
+  gap: var(--spacing-3) var(--spacing-6);
   max-inline-size: 88rem;
   padding-block: var(--spacing-6);
   padding-inline: max(var(--spacing-4), env(safe-area-inset-left))
@@ -1361,15 +1361,10 @@ footer a {
   border: 0;
 }
 
-.story-action-representation h1 {
-  font-size: clamp(2rem, 4.5vw, 4.65rem);
-  overflow-wrap: anywhere;
-}
-
 .action-representation-prose {
   grid-area: prose;
   display: grid;
-  gap: var(--spacing-5);
+  gap: var(--spacing-3);
 }
 
 .action-representation-prose > section {
@@ -1463,8 +1458,49 @@ footer a {
       'title'
       'figure'
       'prose';
-    gap: var(--spacing-5);
+    align-content: start;
+    gap: var(--spacing-2);
     max-inline-size: 36rem;
+    padding: 0 0 var(--spacing-2);
+  }
+
+  .story-spread.story-action-representation .story-intro {
+    padding: max(var(--spacing-1), env(safe-area-inset-top))
+      max(var(--spacing-3), env(safe-area-inset-right)) var(--spacing-1)
+      max(var(--spacing-3), env(safe-area-inset-left));
+    border-block-end: var(--border-width) solid var(--color-border);
+  }
+
+  .story-action-representation :is(.action-turn, .action-representation-prose) {
+    margin-inline: max(var(--spacing-3), env(safe-area-inset-left))
+      max(var(--spacing-3), env(safe-area-inset-right));
+  }
+
+  .story-action-representation .action-turn {
+    gap: var(--spacing-1);
+    padding-block: var(--spacing-1);
+  }
+
+  .story-action-representation .action-turn-plots > section {
+    row-gap: var(--spacing-1);
+  }
+
+  .story-action-representation .action-representation-prose {
+    gap: var(--spacing-1);
+  }
+
+  .story-action-representation .action-representation-prose > section {
+    gap: 0;
+    padding-block-start: var(--spacing-1);
+  }
+
+  .story-action-representation .action-representation-prose h2 {
+    font-size: var(--font-size-base);
+  }
+
+  .story-action-representation .action-representation-prose p {
+    font-size: var(--font-size-sm);
+    line-height: 1.35;
   }
 }
 
