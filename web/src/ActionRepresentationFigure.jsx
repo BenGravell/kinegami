@@ -205,7 +205,7 @@ export default function ActionRepresentationFigure() {
             formatValue={(index) => `${intervals[index]} s`}
           />
         </section>
-        <output className="playback-time">{interval} s</output>
+        <output className="playback-time action-sample-value">{interval} s</output>
       </section>
       <section className="action-turn-plots" aria-label="Comparison">
         <section>

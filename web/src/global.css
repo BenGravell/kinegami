@@ -99,7 +99,8 @@ body {
 .candidate-speed-value {
   width: 7ch;
 }
-.candidate-count-value {
+.candidate-count-value,
+.action-sample-value {
   width: 7ch;
 }
 .playback-view-control {
