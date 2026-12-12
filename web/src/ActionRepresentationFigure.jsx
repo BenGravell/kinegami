@@ -1,11 +1,11 @@
-import { Button } from '@astryxdesign/core/Button';
+import { Slider } from '@astryxdesign/core/Slider';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { cartesianViewport, plotPoint } from './cartesianPlot.js';
 import { rollout } from './rollout.js';
 
 const duration = 6;
 const rate = 120;
-const intervals = [2, 1, 0.5];
+const intervals = [0.1, 0.2, 0.5, 1, 2];
 const width = 280;
 const height = 216;
 const { points: path } = rollout(
@@ -91,7 +91,7 @@ function TurnPlot({ samples, corner }) {
 }
 
 export default function ActionRepresentationFigure() {
-  const [interval, setInterval] = useState(intervals[0]);
+  const [interval, setInterval] = useState(2);
   const samples = path.filter((_, index) => index % (interval * rate) === 0);
   const { index, degrees } = largestHeadingJump(samples);
 
@@ -101,18 +101,21 @@ export default function ActionRepresentationFigure() {
         <h2 id="action-turn-title">One turn, two representations</h2>
         <p>Each dot marks the same place and time in both views.</p>
       </header>
-      <section className="action-turn-controls" role="group" aria-label="Sample interval">
-        <p>Sample every</p>
-        {intervals.map((seconds) => (
-          <Button
-            key={seconds}
-            label={`${seconds} s`}
-            size="sm"
-            variant={seconds === interval ? 'primary' : 'secondary'}
-            aria-pressed={seconds === interval}
-            onClick={() => setInterval(seconds)}
+      <section className="action-turn-controls">
+        <section className="playback-slider">
+          <Slider
+            label="Sample every"
+            min={0}
+            max={intervals.length - 1}
+            step={1}
+            marks={intervals.map((_, index) => ({ value: index }))}
+            value={intervals.indexOf(interval)}
+            onChange={(index) => setInterval(intervals[index])}
+            valueDisplay="none"
+            formatValue={(index) => `${intervals[index]} s`}
           />
-        ))}
+        </section>
+        <output className="playback-time">{interval} s</output>
       </section>
       <section className="action-turn-plots" aria-label="Comparison">
         <section>

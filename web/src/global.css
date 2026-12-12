@@ -1418,13 +1418,8 @@ footer a {
 
 .action-turn-controls {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--spacing-1);
-}
-
-.action-turn-controls p {
-  margin-inline-end: var(--spacing-1);
+  gap: var(--spacing-2);
 }
 
 .action-turn-plots {

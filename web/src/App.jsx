@@ -63,7 +63,7 @@ const chapters = [
     id: 'cover',
     label: 'Cover',
     title: 'Kinegami',
-    introduction: 'Folding vehicle motion into a compact space.',
+    introduction: 'Folding vehicle motion into a compact driving policy',
   },
   {
     id: 'dataset',
@@ -84,12 +84,12 @@ const chapters = [
   },
   {
     id: 'action-representation',
-    title: 'Action Representation',
+    title: 'Representing a Trajectory',
   },
   {
     id: 'cubics',
     label: 'Cubic actions',
-    title: 'Finding the Goldilocks Zone',
+    title: 'Finding Lagom',
   },
   {
     id: 'planning',
