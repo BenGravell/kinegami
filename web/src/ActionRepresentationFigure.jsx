@@ -6,14 +6,16 @@ import { rollout } from './rollout.js';
 const duration = 6;
 const rate = 120;
 const intervals = [0.1, 0.2, 0.5, 1, 2];
+const curvatureAt = (time) => 0.32 * (time / duration) * (1 - time / duration);
+// Float32: x, y, heading, speed, two acceleration and three curvature coefficients.
+const polynomialBytes = 9 * 4;
 const width = 280;
 const height = 160;
 const { points: path } = rollout(
   duration * rate + 1,
   (step) => {
     const time = (step + 0.5) / rate;
-    const u = time / duration;
-    return [-1.6 + 0.5 * time, 0.32 * u * (1 - u)];
+    return [-1.6 + 0.5 * time, curvatureAt(time)];
   },
   7,
   rate,
@@ -90,10 +92,69 @@ function TurnPlot({ samples, corner }) {
   return <canvas ref={canvas} width={2 * width} height={2 * height} aria-hidden="true" />;
 }
 
+function CurvatureChart({ interval }) {
+  const left = 44;
+  const right = 588;
+  const top = 14;
+  const bottom = 106;
+  const x = (time) => left + (time / duration) * (right - left);
+  const y = (curvature) => bottom - (curvature / 0.1) * (bottom - top);
+  const curve = Array.from({ length: 61 }, (_, i) => {
+    const time = (duration * i) / 60;
+    return `${i ? 'L' : 'M'} ${x(time)} ${y(curvatureAt(time))}`;
+  }).join(' ');
+  const joins = Array.from({ length: Math.round(duration / interval) - 1 }, (_, i) =>
+    x((i + 1) * interval),
+  );
+
+  return (
+    <section className="action-curvature" aria-label="Curvature over time">
+      <h3>Curvature over time</h3>
+      <svg
+        viewBox="0 0 600 135"
+        role="img"
+        aria-label="Polynomial curvature varies smoothly. The straight-line representation has zero curvature between samples and undefined curvature at each corner."
+      >
+        <line x1={left} x2={right} y1={bottom} y2={bottom} className="action-chart-axis" />
+        <line x1={left} x2={left} y1={top} y2={bottom} className="action-chart-axis" />
+        <text x="4" y={top + 4}>
+          0.1
+        </text>
+        <text x="16" y={bottom + 4}>
+          0
+        </text>
+        <text x={left} y="127">
+          0 s
+        </text>
+        <text x={right} y="127" textAnchor="end">
+          6 s
+        </text>
+        <text x="4" y="63" transform="rotate(-90 4 63)" textAnchor="middle">
+          1/m
+        </text>
+        <line x1={left} x2={right} y1={bottom} y2={bottom} className="action-chart-discrete" />
+        {joins.map((join, i) => (
+          <path
+            key={i}
+            d={`M ${join} ${bottom} V ${top + 5} m -3 5 l 3 -5 l 3 5`}
+            className="action-chart-jump"
+          />
+        ))}
+        <path d={curve} className="action-chart-polynomial" />
+      </svg>
+      <p className="action-chart-legend">
+        <span>Polynomial: smooth curvature</span>
+        <span>Sampled: zero between joins; arrows = undefined</span>
+      </p>
+    </section>
+  );
+}
+
 export default function ActionRepresentationFigure() {
   const [interval, setInterval] = useState(2);
   const samples = path.filter((_, index) => index % (interval * rate) === 0);
   const { index, degrees } = largestHeadingJump(samples);
+  const discreteBytes = samples.length * 2 * 4;
 
   return (
     <figure className="action-turn" aria-labelledby="action-turn-title">
@@ -133,9 +194,11 @@ export default function ActionRepresentationFigure() {
           </p>
         </section>
       </section>
-      <figcaption>
-        The straight-line path changes with the sample interval. The dashed reference shows the same
-        polynomial rollout at every setting.
+      <CurvatureChart interval={interval} />
+      <figcaption className="action-payload" aria-live="polite">
+        <strong>Data payload</strong> · Sampled: {discreteBytes} bytes ({samples.length} x/y pairs)
+        · Polynomial: {polynomialBytes} bytes (initial state + 5 coefficients). 32-bit floats;
+        shared timing. More samples reduce jumps but never eliminate them.
       </figcaption>
     </figure>
   );
