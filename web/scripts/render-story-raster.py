@@ -3,7 +3,7 @@
 Run after a production build with STORY_RASTER=1: python scripts/render-story-raster.py
 """
 
-import glob
+import argparse
 import gzip
 import json
 import struct
@@ -16,9 +16,10 @@ from PIL import (  # pyrefly: ignore [missing-import]  # Optional raster tool.
 )
 
 root = Path(__file__).resolve().parents[1]
-source = max(
-    glob.glob(str(root / "dist/assets/story-paths*.gz")), key=lambda p: Path(p).stat().st_mtime
-)
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--dist", type=Path, default=root / "dist")
+args = parser.parse_args()
+source = max((args.dist / "assets").glob("story-paths*.gz"), key=lambda path: path.stat().st_mtime)
 with gzip.open(source, "rb") as compressed:
     data = compressed.read()
 metadata_size = struct.unpack_from("<I", data)[0]
@@ -37,9 +38,9 @@ density = np.zeros((height, width), dtype=np.uint32)
 offset = 4 + metadata_size
 path_length = catalog["frames"] * 2
 count = sum(group[0] for group in metadata["layout"])
-if count != 160990:
+if not count or count != catalog["windowCount"]:
     raise ValueError(
-        f"Expected the full 160,990 windows, found {count:,}; rebuild with STORY_RASTER=1"
+        f"Expected {catalog['windowCount']:,} windows, found {count:,}. Rebuild with STORY_RASTER=1."
     )
 for _ in range(count):
     delta = struct.unpack_from(f"<{path_length}h", data, offset)
@@ -62,4 +63,9 @@ alpha = Image.fromarray(np.uint8(255 * (1 - np.power(0.65, density))))
 image = Image.new("RGBA", (width, height), (83, 83, 83, 0))
 image.putalpha(alpha)
 image.save(root / "src/assets/story-raster.png", optimize=True)
+fields = ("windowCount", "windowStrideFrames", "positionScale", "bounds")
+(root / "src/assets/story-raster.json").write_text(
+    json.dumps({field: catalog[field] for field in fields}, separators=(",", ":")) + "\n",
+    encoding="utf-8",
+)
 print(f"Rendered {count:,} windows to {width} x {height}")

@@ -19,6 +19,7 @@ def main():
         None,
         bank["seed"],
         consecutive=bank["windows_per_trajectory"],
+        stride_frames=bank.get("window_stride_frames"),
     )
     if len(windows) != bank["corpus_windows"] or rate != bank["sample_rate_hz"]:
         raise ValueError("Corpus does not reproduce the full window dataset")

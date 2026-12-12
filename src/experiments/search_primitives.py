@@ -33,18 +33,21 @@ def orient_windows_left(windows, rate):
                 positions[:] = origin + 2 * np.outer(relative @ direction, direction) - relative
 
 
-def sample_windows(corpus, frames, limit, seed, *, include_positions=False, consecutive=1):
-    """Sample a random window or take consecutive windows that share boundary samples."""
+def sample_windows(
+    corpus, frames, limit, seed, *, include_positions=False, consecutive=1, stride_frames=None
+):
+    """Sample a random window or take a fixed grid of windows from each eligible track."""
     catalog = read_catalog(corpus)
     start, end = catalog["actionStart"], catalog["actionEnd"]
     if not 0 <= start < end <= catalog["frames"] or not 2 <= frames <= end - start:
         raise ValueError("Invalid frame count")
     if limit is not None and limit < 1:
         raise ValueError("Invalid frame count or sample limit")
-    span = consecutive * (frames - 1) + 1
-    if consecutive < 1 or span > end - start:
-        raise ValueError("Consecutive windows must fit within the corpus action interval")
-    fixed_starts = range(0, span - 1, frames - 1)
+    stride = frames - 1 if stride_frames is None else stride_frames
+    span = frames + (consecutive - 1) * stride
+    if stride < 1 or consecutive < 1 or span > end - start:
+        raise ValueError("Window grid must fit within the corpus action interval")
+    fixed_starts = range(0, span - frames + 1, stride)
     rng = np.random.default_rng(seed)
     paths = [corpus / f"group-{group['cluster']}.parquet" for group in catalog["groups"]]
     rows = [
@@ -76,8 +79,8 @@ def sample_windows(corpus, frames, limit, seed, *, include_positions=False, cons
             if tid not in chosen:
                 continue
             valid = np.isfinite(actions[row, start:end]).all(axis=1)
-            if consecutive > 1:
-                if not valid[:span].all():
+            if consecutive > 1 or stride_frames is not None:
+                if not all(valid[offset : offset + frames].all() for offset in fixed_starts):
                     continue
                 starts = fixed_starts
             else:

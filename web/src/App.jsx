@@ -75,10 +75,10 @@ const chapters = [
         <a href="https://www.argoverse.org/av2.html">Argoverse 2 Motion Forecasting</a> data tells
         us.
         <br />
-        Here we chunk 80,000+ recorded trajectories into 5-second windows, transform them so they
-        start at a shared origin and heading, mirror trajectories that turn right so they all turn
-        left, then slice the paths into a few groups of similar shapes. The bold paths are
-        representatives from each group. The gray hull encloses all recorded paths.
+        From 80,000+ recorded trajectories, we take five-second windows starting one second apart.
+        We align each path to a shared origin and heading, mirror paths that end on the right, and
+        group similar shapes. The bold paths represent each group. The gray hull encloses all the
+        window paths.
       </>
     ),
   },

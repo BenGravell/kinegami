@@ -1,4 +1,10 @@
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+
+const histogram = JSON.parse(
+  readFileSync(new URL('../../data/models/action-error-histogram.json', import.meta.url), 'utf8'),
+);
+const largestBin = Math.max(...histogram.counts.flat());
 
 test('fit metrics and histogram move together and respect reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -20,7 +26,7 @@ test('fit metrics and histogram move together and respect reduced motion', async
   await expect(metric).toHaveText('8');
   await expect
     .poll(async () => Number(await bar.getAttribute('height')))
-    .toBeCloseTo((35993 / 160990) * 100, 1);
+    .toBeCloseTo((histogram.counts[2][0] / largestBin) * 100, 1);
 });
 
 test('action and path charts do not overlap at narrow and wide sizes', async ({ page }) => {

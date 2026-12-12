@@ -55,7 +55,7 @@ function ErrorHistogram({ beat, counts }) {
   return (
     <figure className="fit-histogram">
       <figcaption>
-        Time-averaged position error across {histogram.windows.toLocaleString()} trajectories
+        Time-averaged position error across {histogram.windows.toLocaleString()} windows
       </figcaption>
       <svg
         viewBox={`0 0 ${counts.length * 20} 100`}

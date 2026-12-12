@@ -16,6 +16,18 @@ export function orientWindowLeft(actions, speed, rate) {
 
 export async function samplePathGroups(catalog, readPositions) {
   const keys = Object.keys(catalog.groups).filter((key) => catalog.groups[key].count > 0);
+  const frames = Math.round(5 * catalog.sampleRate) + 1;
+  const stride = Math.round(catalog.sampleRate);
+  if (stride < 1 || Math.abs(stride / catalog.sampleRate - 1) > 1e-8) {
+    throw Error('One second must span a whole number of sampling intervals');
+  }
+  const starts = [];
+  for (let start = catalog.actionStart; start + frames <= catalog.actionEnd; start += stride) {
+    starts.push(start);
+  }
+  if (!starts.length) return [];
+  const first = starts[0];
+  const end = starts.at(-1) + frames;
   const paths = [];
   const sources = new Map();
   for (let start = 0; start < keys.length; start += concurrentGroups) {
@@ -28,16 +40,9 @@ export async function samplePathGroups(catalog, readPositions) {
           Math.floor(((i + 0.5) * available) / count),
         );
         const records = await readPositions(key, indices, group.byteLength);
-        const frames = Math.round(5 * catalog.sampleRate) + 1;
         return records.flatMap(({ positions_q, actions }, i) => {
-          const first = catalog.actionStart;
-          const span = 2 * (frames - 1) + 1;
-          if (
-            first + span > catalog.actionEnd ||
-            !actions.slice(first * 2, (first + span) * 2).every(Number.isFinite)
-          )
-            return [];
-          return [first, first + frames - 1].map((start) => {
+          if (!actions.slice(first * 2, end * 2).every(Number.isFinite)) return [];
+          return starts.map((start) => {
             const dx =
               (positions_q[(start + 1) * 2] - positions_q[start * 2]) * catalog.positionScale;
             const dy =
@@ -58,7 +63,9 @@ export async function samplePathGroups(catalog, readPositions) {
         });
       }),
     );
-    for (const rows of batch) paths.push(...rows);
+    for (const rows of batch) {
+      for (const path of rows) paths.push(path);
+    }
   }
   return plotPathGroups(paths, pathGroupCount).map((group) => ({
     ...group,
@@ -90,6 +97,8 @@ export function fittingWindowCatalog(catalog, groups) {
   );
   return {
     ...catalog,
+    windowCount: groups.reduce((count, group) => count + group.members.length, 0),
+    windowStrideFrames: Math.round(catalog.sampleRate),
     frames: Math.round(5 * catalog.sampleRate) + 1,
     timeStart: 0,
     bounds: [min, max],

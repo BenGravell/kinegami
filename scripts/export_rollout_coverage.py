@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from src.experiments.rollout_metrics import nearest_rollouts
+from src.experiments.rollout_metrics import coverage_matches
 from src.experiments.search_primitives import sample_windows
 from src.primitives import ActionBasis, coefficients_for_size, curvature_at_speed, rollout
 
@@ -24,12 +24,14 @@ def export(corpus, bank):
         None,
         bank["seed"],
         consecutive=bank.get("windows_per_trajectory", 1),
+        stride_frames=bank.get("window_stride_frames"),
     )
     if rate != bank["sample_rate_hz"] or len(windows) != bank["corpus_windows"]:
         raise ValueError("Corpus does not reproduce the bank's fit windows")
 
     actions = np.stack([window[4] for window in windows])
     speeds = np.array([window[3] for window in windows])
+    del windows
     banks = {size: np.asarray(coefficients_for_size(bank, size)) for size in bank["levels"]}
     basis = ActionBasis.from_record(bank["decoder"], len(bank["coefficient_order"]))
     model = bank["speed_model"]
@@ -37,15 +39,15 @@ def export(corpus, bank):
     def decode(rows, speed):
         return basis.decode(curvature_at_speed(rows, model, speed, bank["decoder"]))
 
-    _, errors, _ = nearest_rollouts(
+    references = rollout(actions, speeds, rate)
+    matches = coverage_matches(
         banks,
-        actions,
+        references,
         speeds,
         rate,
         decode,
         bank["max_path_error_threshold_m"],
     )
-    matches = errors < 1
     bands = np.searchsorted(bank["diagnostic_speed_thresholds_mps"], speeds, side="right")
     for level, covered in zip(banks, matches, strict=True):
         score = bank["coverage_scores"][str(level)]
@@ -58,8 +60,7 @@ def export(corpus, bank):
             ):
                 raise ValueError(f"Replayed coverage disagrees in speed band {band} at {level}")
 
-    endpoints = rollout(actions, speeds, rate)[:, -1]
-    return endpoints, matches
+    return references[:, -1].copy(), matches
 
 
 def write_png(path, pixels):

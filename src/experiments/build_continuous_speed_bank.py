@@ -13,7 +13,7 @@ KMEANS_ITERATIONS = 25
 KMEANS_RESTARTS = 3
 MINIMUM_DICTIONARY_SIZE = 16
 MINIMUM_SPEED_MPS = 1.0
-WINDOWS_PER_TRAJECTORY = 2
+WINDOW_STRIDE_S = 1
 
 
 def _zero_action_x(speeds, frames, rate):
@@ -131,15 +131,28 @@ def build(corpus, seed=42, size=1024):
         )
     if not 0 <= seed <= np.iinfo(np.int32).max:
         raise ValueError("Seed must be a nonnegative 32-bit integer")
-    frames = round(5 * read_catalog(corpus)["sampleRate"]) + 1
+    catalog = read_catalog(corpus)
+    rate = catalog["sampleRate"]
+    frames = round(5 * rate) + 1
+    stride_frames = round(WINDOW_STRIDE_S * rate)
+    if stride_frames < 1 or not np.isclose(stride_frames / rate, WINDOW_STRIDE_S):
+        raise ValueError("One second must span a whole number of sampling intervals")
+    action_frames = catalog["actionEnd"] - catalog["actionStart"]
+    windows_per_trajectory = (action_frames - frames) // stride_frames + 1
     windows, rate, _ = sample_windows(
-        corpus, frames, None, seed, consecutive=WINDOWS_PER_TRAJECTORY, include_positions=True
+        corpus,
+        frames,
+        None,
+        seed,
+        consecutive=windows_per_trajectory,
+        stride_frames=stride_frames,
+        include_positions=True,
     )
-    trajectory_count = len(windows) // WINDOWS_PER_TRAJECTORY
+    trajectory_count = len(windows) // windows_per_trajectory
     if trajectory_count < 20:
-        raise ValueError("Need at least 20 trajectories with two complete five-second windows")
+        raise ValueError("Need at least 20 trajectories with a complete five-second window grid")
     if size >= len(windows):
-        raise ValueError("Requested dictionary size needs more eligible trajectories")
+        raise ValueError("Requested dictionary size needs more eligible windows")
 
     actions = np.stack([window[4] for window in windows])
     speeds = np.array([window[3] for window in windows])
@@ -187,7 +200,8 @@ def build(corpus, seed=42, size=1024):
         recorded_kinematics=diagnostics,
         diagnostic_speed_thresholds_mps=cuts.tolist(),
         fit_speed_range_mps=[float(speeds.min()), float(speeds.max())],
-        windows_per_trajectory=WINDOWS_PER_TRAJECTORY,
+        windows_per_trajectory=windows_per_trajectory,
+        window_stride_frames=stride_frames,
         corpus_trajectories=trajectory_count,
         corpus_windows=len(actions),
         seed=seed,

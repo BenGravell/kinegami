@@ -9,6 +9,7 @@ import { diveViewport } from './trajectoryCamera.js';
 import { exemplarColors } from './exemplarPalette.js';
 import { ease } from './trajectoryPose.js';
 import storyRasterUrl from './assets/story-raster.png';
+import storyRaster from './assets/story-raster.json';
 
 export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseProgress }) {
   const figure = useRef(null),
@@ -18,7 +19,10 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
     captions = useRef([]);
   const visibleCount = clusters.reduce((total, group) => total + group.members.length, 0);
   const matchesRaster =
-    catalog.positionScale === 0.05 && JSON.stringify(catalog.bounds) === '[[-140,-83],[2379,719]]';
+    catalog.windowCount === storyRaster.windowCount &&
+    catalog.windowStrideFrames === storyRaster.windowStrideFrames &&
+    catalog.positionScale === storyRaster.positionScale &&
+    JSON.stringify(catalog.bounds) === JSON.stringify(storyRaster.bounds);
   const [rasterAvailable, setRasterAvailable] = useState(matchesRaster);
   const [captionPhase, setCaptionPhase] = useState(0);
   useLayoutEffect(() => {
@@ -207,7 +211,10 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
       <svg className="data-cloud" ref={vectors} aria-hidden="true" />
       <figcaption className="data-figure-caption">
         {[
-          [(rasterAvailable ? 160990 : visibleCount).toLocaleString(), 'Five-second windows'],
+          [
+            (rasterAvailable ? catalog.windowCount : visibleCount).toLocaleString(),
+            'Five-second windows',
+          ],
           [clusters.length.toLocaleString(), 'Groups'],
           [clusters.length.toLocaleString(), 'Representatives'],
         ].map(([count, label], index) => (

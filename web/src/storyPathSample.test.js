@@ -22,7 +22,7 @@ test('window orientation matches the shared Python parity cases', async () => {
   }
 });
 
-test('samples both adjacent five-second windows and excludes incomplete action spans', async () => {
+test('samples six five-second windows at one-second intervals and excludes incomplete spans', async () => {
   const catalog = {
     sampleRate: 1,
     positionScale: 1,
@@ -30,7 +30,7 @@ test('samples both adjacent five-second windows and excludes incomplete action s
     actionEnd: 11,
     groups: { a: { count: 2 } },
   };
-  const positions = Int16Array.from({ length: 22 }, (_, i) => (i % 2 ? 0 : i / 2));
+  const positions = Int16Array.from({ length: 22 }, (_, i) => (i % 2 ? 0 : (i / 2) ** 2));
   const actions = Array(22).fill(0);
   const invalid = [...actions];
   invalid[12] = NaN;
@@ -39,11 +39,13 @@ test('samples both adjacent five-second windows and excludes incomplete action s
     { positions_q: positions, actions: invalid },
   ]);
   const members = groups.flatMap((group) => group.members);
-  assert.equal(members.length, 2);
-  assert.deepEqual([...members[0]], [...members[1]]);
+  assert.equal(members.length, 6);
   assert.equal(members[0].length, 12);
   assert.equal(members[0][0], 0);
-  assert.equal(members[0].at(-2), 5);
+  assert.deepEqual(
+    members.map((path) => path.at(-2)).sort((a, b) => a - b),
+    [5, 15, 25, 35, 45, 55],
+  );
 });
 
 test('rolls out the fitting actions from zero position and yaw for each window', async () => {
@@ -61,7 +63,7 @@ test('rolls out the fitting actions from zero position and yaw for each window',
   actions[11] = 0.1;
   const groups = await samplePathGroups(catalog, async () => [{ positions_q: positions, actions }]);
   const paths = groups.flatMap(({ members }) => members);
-  assert.equal(paths.length, 2);
+  assert.equal(paths.length, 6);
   for (const path of paths) assert.deepEqual([...path.slice(0, 2)], [0, 0]);
   assert.ok(paths.some((path) => path[2] === 100 && path[3] === 0));
   assert.ok(paths.some((path) => path[2] === 100 && path[3] > 0));
@@ -81,6 +83,7 @@ test('mirrors each five-second rollout independently when its endpoint is to the
   for (let frame = 6; frame < 11; frame++) actions[frame * 2 + 1] = 0.1;
   const groups = await samplePathGroups(catalog, async () => [{ positions_q: positions, actions }]);
   const paths = groups.flatMap(({ members }) => members);
-  assert.equal(paths.length, 2);
-  assert.ok(paths.every((path) => path.at(-1) > 0));
+  assert.equal(paths.length, 6);
+  assert.ok(paths.every((path) => path.at(-1) >= 0));
+  assert.ok(paths.some((path) => path.at(-1) > 0));
 });

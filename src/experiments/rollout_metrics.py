@@ -71,6 +71,25 @@ def nearest_rollouts(banks, actions, speeds, rate, decode, position_tol):
     return candidates, best_errors, nearest
 
 
+def coverage_matches(banks, references, speeds, rate, decode, position_tol):
+    """Find which dictionaries match each reference without ranking the misses."""
+    candidates = np.concatenate(list(banks.values()))
+    levels = np.repeat(np.arange(len(banks)), [len(rows) for rows in banks.values()])
+    covered = np.zeros((len(banks), len(speeds)), dtype=bool)
+    for speed in np.unique(speeds):
+        paths = rollout(decode(candidates, speed), speed, rate)
+        endpoints = paths[:, -1]
+        for i in np.flatnonzero(speeds == speed):
+            reference = references[i]
+            # An endpoint outside the tolerance already fails the all-sample test.
+            dx, dy = (endpoints - reference[-1]).T
+            possible = np.flatnonzero(np.sqrt(dx * dx + dy * dy) / position_tol < 1)
+            dx, dy = (paths[possible] - reference).transpose(2, 0, 1)
+            deviation = np.sqrt((dx * dx + dy * dy).max(axis=-1))
+            covered[levels[possible[deviation / position_tol < 1]], i] = True
+    return covered
+
+
 def evaluate(banks, actions, speeds, rate, cuts, decode, position_tol):
     coefficients, best_errors, nearest = nearest_rollouts(
         banks, actions, speeds, rate, decode, position_tol

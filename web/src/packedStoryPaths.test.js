@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { packStoryPaths, unpackStoryPaths } from './packedStoryPaths.js';
+import { gzipSync } from 'node:zlib';
+import { loadPackedStoryPaths, packStoryPaths, unpackStoryPaths } from './packedStoryPaths.js';
 
 test('packed story paths preserve group order, samples and representative geometry', () => {
   const catalog = { frames: 2, positionScale: 0.25, count: 100 };
@@ -43,4 +44,15 @@ test('large groups retain their representative and a bounded spread of members',
   assert.deepEqual(group.path, [[999, 0]]);
   assert.ok(group.members.some((path) => path[0] < 30));
   assert.ok(group.members.some((path) => path[0] > 970));
+});
+
+test('loads packaged paths with or without browser decompression', async () => {
+  const representative = Int16Array.of(0, 0, 1, 0);
+  const catalog = { frames: 2, positionScale: 1 };
+  const packed = packStoryPaths(catalog, [{ members: [representative], representative }]);
+  const expected = unpackStoryPaths(packed.buffer);
+  for (const body of [packed, gzipSync(packed)]) {
+    const url = `data:application/octet-stream;base64,${Buffer.from(body).toString('base64')}`;
+    assert.deepEqual(await loadPackedStoryPaths(url, new AbortController().signal), expected);
+  }
 });

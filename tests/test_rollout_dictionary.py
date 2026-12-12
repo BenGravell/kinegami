@@ -11,7 +11,7 @@ from src.experiments.build_continuous_speed_bank import (
     _xy_features,
     build,
 )
-from src.experiments.rollout_metrics import nearest_rollouts, rollout_errors
+from src.experiments.rollout_metrics import coverage_matches, nearest_rollouts, rollout_errors
 from src.experiments.search_primitives import orient_windows_left, sample_windows
 from src.primitives import (
     ActionBasis,
@@ -101,6 +101,20 @@ class RolloutDictionaryTests(TestCase):
             self.assertAlmostEqual(speed, np.linalg.norm(positions[1] - positions[0]) * rate)
             self.assertGreaterEqual(rollout(actions, speed, rate)[-1, 1], 0)
 
+    def test_sliding_windows_include_last_start_and_align_overlapping_samples(self):
+        windows, rate, _ = sample_windows(
+            ROOT / "data/corpus", 51, 1, 42, consecutive=6, stride_frames=10, include_positions=True
+        )
+        self.assertEqual(len({window[1] for window in windows}), 1)
+        self.assertEqual([window[2] for window in windows], [0, 10, 20, 30, 40, 50])
+        for _, _, _, speed, actions, positions in windows:
+            assert positions is not None
+            self.assertEqual(len(actions), 51)
+            self.assertAlmostEqual(speed, np.linalg.norm(positions[1] - positions[0]) * rate)
+            self.assertGreaterEqual(rollout(actions, speed, rate)[-1, 1], 0)
+        for first, later in zip(windows[:-1], windows[1:], strict=True):
+            np.testing.assert_array_equal(np.abs(first[4][10:]), np.abs(later[4][:-10]))
+
     def test_continuous_bank_scales_curvature_by_inverse_square(self):
         bank = json.loads((ROOT / "data/models/continuous-speed-bank.json").read_text())
         model = bank["speed_model"]
@@ -180,10 +194,16 @@ class RolloutDictionaryTests(TestCase):
         reference = np.zeros((1, 2, 2))
         faster = np.zeros((2, 2, 2))
         faster[:, :, 0] = [np.full(2, 8), np.full(2, 12)]
-        _, errors, _ = nearest_rollouts(
-            {1: reference, 2: faster}, reference, np.array([3.0]), 1, lambda rows, speed: rows, 1
-        )
+        speeds = np.array([3.0])
+        banks = {1: reference, 2: faster}
+
+        def decode(rows, speed):
+            return rows
+
+        _, errors, _ = nearest_rollouts(banks, reference, speeds, 1, decode, 1)
         np.testing.assert_array_equal(errors[:, 0] < 1, [True, False])
+        matches = coverage_matches(banks, rollout(reference, speeds, 1), speeds, 1, decode, 1)
+        np.testing.assert_array_equal(matches, errors < 1)
 
     def test_exported_independent_dictionaries(self):
         bank = json.loads((ROOT / "data/models/continuous-speed-bank.json").read_text())
@@ -196,8 +216,15 @@ class RolloutDictionaryTests(TestCase):
         self.assertEqual(
             bank["corpus_trajectories"], sum(group["count"] for group in catalog["groups"])
         )
-        self.assertEqual(bank["windows_per_trajectory"], 2)
-        self.assertEqual(bank["corpus_windows"], 2 * bank["corpus_trajectories"])
+        self.assertEqual(bank["window_stride_frames"], bank["sample_rate_hz"])
+        self.assertEqual(bank["windows_per_trajectory"], 6)
+        self.assertEqual(bank["corpus_windows"], 6 * bank["corpus_trajectories"])
+        histogram = json.loads((ROOT / "data/models/action-error-histogram.json").read_text())
+        self.assertEqual(histogram["windows"], bank["corpus_windows"])
+        self.assertTrue(all(sum(counts) == histogram["windows"] for counts in histogram["counts"]))
+        raster = json.loads((ROOT / "web/src/assets/story-raster.json").read_text())
+        self.assertEqual(raster["windowCount"], bank["corpus_windows"])
+        self.assertEqual(raster["windowStrideFrames"], bank["window_stride_frames"])
         self.assertEqual(bank["levels"], [16 * 2**i for i in range(len(bank["levels"]))])
         for size in bank["levels"]:
             image = ROOT / f"web/src/assets/coverage/{size}.png"

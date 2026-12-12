@@ -40,8 +40,13 @@ export function packStoryPaths(catalog, groups, { full = false } = {}) {
 export async function loadPackedStoryPaths(url, signal) {
   const response = await fetch(url, { signal });
   if (!response.ok || !response.body) throw Error('Could not load the packaged paths.');
-  const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
-  const bytes = await new Response(stream).arrayBuffer();
+  let bytes = await response.arrayBuffer();
+  const signature = new Uint8Array(bytes);
+  // Servers may set Content-Encoding and let the browser decompress the asset.
+  if (signature[0] === 0x1f && signature[1] === 0x8b && signature[2] === 0x08) {
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    bytes = await new Response(stream).arrayBuffer();
+  }
   signal.throwIfAborted();
   return unpackStoryPaths(bytes);
 }

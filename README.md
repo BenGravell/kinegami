@@ -100,9 +100,9 @@ The **Motion planning** chapter uses the continuous-speed dictionaries. Change t
 
 [`data/models/continuous-speed-bank.json`](data/models/continuous-speed-bank.json) stores a coefficient dictionary per batch size and a shared decoder. For each recorded window, the fitter aligns its XY positions to the starting direction and subtracts the zero-action rollout at its initial speed. Faiss k-means clusters those XY residuals independently for each dictionary size. The fitter restores forward motion at each cluster's mean starting speed, differentiates the centroid path to obtain acceleration and curvature, and fits a cubic to each action sequence. It stores curvature at the median corpus speed and orients each candidate rollout to end on the left at that speed.
 
-The model applies inverse-square speed scaling to all four curvature coefficients, then softly limits an upper bound on each candidate's absolute curvature derived from its Legendre coefficients to the 99th percentile of recorded window peaks in the lowest initial-speed quartile (0.1815 1/m). This preserves the cubic profile and approaches the limit smoothly at low speeds; the 1 m/s speed floor keeps the gain finite at rest.
+The model applies inverse-square speed scaling to all four curvature coefficients, then softly limits an upper bound on each candidate's absolute curvature derived from its Legendre coefficients to the 99th percentile of recorded window peaks in the lowest initial-speed quartile. This preserves the cubic profile and approaches the limit smoothly at low speeds. The 1 m/s speed floor keeps the gain finite at rest.
 
-The dictionary fits two consecutive five-second windows per eligible corpus trajectory, covering 0–5 s and 5–10 s. At 10 Hz each window contains 51 samples, with the 5 s sample shared between them. Each window is mirrored independently when its action rollout ends to the right of its starting direction; its curvature and recorded positions are reflected together. Coverage uses both windows at their own recorded starting speeds. A window is covered if a candidate's Euclidean position error is less than 2 m at every sample. There is no terminal-speed requirement.
+The dictionary fits six overlapping five-second windows per eligible ten-second trajectory, starting at 0, 1, 2, 3, 4, and 5 seconds relative to the trajectory start. At 10 Hz each window contains 51 samples. When a window's action rollout ends to the right of its starting direction, the fitter reflects its curvature and recorded positions together. Coverage evaluates each window at its own recorded starting speed. A window is covered if a candidate's Euclidean position error is less than 2 m at every sample. There is no terminal-speed requirement.
 
 ```python
 import json
@@ -122,6 +122,7 @@ Install the dictionary dependencies and rebuild from the Parquet corpus.
 python -m pip install -e ".[dictionary]"
 python -m scripts.build_continuous_speed_bank
 python -m scripts.export_rollout_coverage
+python -m scripts.export_action_error_histogram
 ```
 
 The coverage export replays the entire fitted corpus and verifies the match counts for every batch size and starting-speed band. It renders all endpoints to images for the interactive plot.
