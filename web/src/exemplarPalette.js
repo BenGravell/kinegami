@@ -11,9 +11,13 @@ const palette = [
   [151, 187, 245],
   [156, 107, 78],
   [148, 152, 160],
-  // Additional colors for the 12 recorded path groups.
+  // Additional colors for the recorded path groups.
   [23, 112, 121],
   [159, 44, 99],
+  [112, 127, 37],
+  [203, 87, 30],
+  [98, 62, 148],
+  [47, 60, 75],
 ];
 
 export function exemplarColors(groups) {

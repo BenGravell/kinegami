@@ -3,7 +3,7 @@ import { rolloutActions } from './actionComparison.js';
 import { concaveHull } from './concaveHull.js';
 
 const concurrentGroups = 6;
-const pathGroupCount = 12;
+const pathGroupCount = 16;
 
 export function orientWindowLeft(actions, speed, rate) {
   const path = rolloutActions(actions, speed, rate);
