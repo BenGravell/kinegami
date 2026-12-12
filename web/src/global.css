@@ -1338,95 +1338,134 @@ footer a {
   }
 }
 
-.action-representation-prose {
-  gap: var(--spacing-3);
-}
-
 .action-representation-prose > section {
-  display: grid;
-  gap: var(--spacing-2);
+  grid-area: 1 / 1;
 }
-
-.action-representation-prose h2,
-.action-turn h2,
-.action-turn h3 {
+.action-representation-prose > [aria-hidden='true'] {
+  visibility: hidden;
+}
+.action-representation-prose h2 {
   margin: 0;
+  font: inherit;
   font-family: var(--font-family-heading);
-  font-size: var(--font-size-lg);
-  line-height: 1.2;
+  font-size: var(--font-size-xl);
+  line-height: 1.15;
 }
-
-.action-representation-prose p {
-  max-inline-size: 48ch;
+.action-representation-prose p,
+.action-turn p {
   margin: 0;
-  color: var(--color-text-secondary);
-  line-height: 1.6;
 }
-
 .action-turn {
+  margin: 0;
+  padding: var(--spacing-4);
   display: grid;
-  grid-template-rows: auto auto minmax(7rem, 1fr) minmax(9rem, 0.9fr) auto;
-  block-size: 100%;
-  min-block-size: 0;
+  align-content: start;
   gap: var(--spacing-3);
-  margin: 0;
-  padding: var(--spacing-3);
 }
-
-.action-turn :is(p, figcaption) {
-  margin: 0;
+.turn-road {
+  width: 100%;
+  height: clamp(11rem, 42dvh, 30rem);
+  background: var(--color-background-muted);
+}
+.turn-road text {
+  fill: var(--color-text-secondary);
+  font: 16px var(--font-family-body);
+}
+.turn-road circle,
+.turn-profile circle {
+  fill: var(--color-background-surface);
+  stroke: var(--color-text-primary);
+  stroke-width: 2;
+}
+.turn-line,
+.turn-reference,
+.turn-lookahead {
+  fill: none;
+  stroke-linecap: round;
+}
+.turn-line {
+  stroke: var(--color-story-action);
+  stroke-width: 3;
+}
+.turn-reference {
+  stroke: var(--color-text-secondary);
+  stroke-width: 2;
+  stroke-dasharray: 4 5;
+}
+.turn-lookahead {
+  stroke: var(--color-text-primary);
+  stroke-width: 4;
+}
+.turn-car rect {
+  fill: var(--color-story-action);
+  stroke: var(--color-text-primary);
+}
+.turn-car.ghost rect {
+  fill: var(--color-text-secondary);
+}
+.turn-car path {
+  fill: var(--color-background-surface);
+}
+.turn-panel {
+  display: grid;
+  gap: var(--spacing-3);
+  align-content: start;
+}
+.turn-panel > button {
+  justify-self: start;
+}
+.turn-panel p,
+.turn-panel details {
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
-  line-height: 1.45;
 }
-
-.action-turn header p {
-  margin-block-start: var(--spacing-1);
-}
-
-.action-turn-controls {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-2);
-}
-
-.action-turn-plots {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  min-block-size: 0;
-  gap: var(--spacing-2);
-}
-
-.action-turn-plots > section {
-  display: grid;
-  grid-template-rows: subgrid;
-  grid-row: span 3;
-  row-gap: var(--spacing-2);
-}
-
-.action-turn h3 {
-  align-self: end;
-  font-size: var(--font-size-base);
-}
-
-.action-turn canvas {
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-  min-block-size: 0;
-  object-fit: contain;
-  background: color-mix(
-    in srgb,
-    var(--color-background-muted) 50%,
-    var(--color-background-surface)
-  );
-}
-
-.action-turn strong {
+.turn-panel strong,
+.turn-panel summary {
   color: var(--color-text-primary);
 }
-
+.turn-panel summary {
+  cursor: pointer;
+}
+.turn-profiles,
+.turn-counts,
+.action-turn-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: var(--spacing-3);
+}
+.turn-profile svg {
+  display: block;
+  width: 100%;
+  max-height: 4rem;
+}
+.turn-counts strong {
+  display: block;
+  font-size: var(--font-size-xl);
+  color: var(--color-story-action);
+}
+.turn-counts p,
+.turn-profile {
+  border-block-start: var(--border-width) solid var(--color-border);
+  padding-block-start: var(--spacing-2);
+}
+@media (max-width: 57rem) {
+  .action-turn {
+    padding: var(--spacing-2);
+  }
+  .turn-road {
+    height: clamp(8rem, 24dvh, 15rem);
+  }
+  .story-spread.story-action-representation .story-intro {
+    max-block-size: none;
+  }
+  .action-representation-prose h2 {
+    font-size: var(--font-size-base);
+  }
+  .action-representation-prose p {
+    font-size: var(--font-size-sm);
+  }
+}
 .action-curvature {
   display: grid;
   grid-template-rows: auto minmax(5rem, 1fr) auto;
@@ -1483,86 +1522,6 @@ footer a {
 .action-chart-legend span + span::before {
   border-color: var(--color-text-primary);
   border-block-start-style: dashed;
-}
-
-.action-payload {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: var(--spacing-1) var(--spacing-2);
-  align-items: baseline;
-}
-
-.payload-comparison,
-.action-payload > p {
-  grid-column: 1 / -1;
-}
-
-.payload-comparison {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--spacing-2);
-}
-
-.payload-comparison > section {
-  min-width: 0;
-}
-
-.payload-squares {
-  display: grid;
-  grid-template-columns: repeat(26, 4px);
-  grid-auto-rows: 4px;
-  gap: 1px;
-  margin-block-start: 2px;
-}
-
-.payload-squares i {
-  background: var(--color-text-primary);
-}
-
-.payload-squares-polynomial i {
-  background: var(--color-story-action);
-}
-
-@media (max-width: 57rem) {
-  .story-spread.story-action-representation .story-intro {
-    max-block-size: none;
-  }
-
-  .story-action-representation .action-turn {
-    grid-template-rows: auto auto minmax(6rem, 1fr) minmax(8rem, 0.9fr) auto;
-    gap: var(--spacing-1);
-    padding: var(--spacing-2) var(--spacing-3);
-  }
-
-  .story-action-representation .action-turn-plots {
-    grid-template-rows: auto minmax(2rem, 1fr) auto;
-  }
-
-  .story-action-representation .action-chart-legend {
-    font-size: 0.7rem;
-    line-height: 1.2;
-  }
-
-  .story-action-representation .action-turn-plots > section {
-    row-gap: var(--spacing-1);
-  }
-
-  .story-action-representation .action-representation-prose {
-    gap: var(--spacing-1);
-  }
-
-  .story-action-representation .action-representation-prose > section {
-    gap: 0;
-  }
-
-  .story-action-representation .action-representation-prose h2 {
-    font-size: var(--font-size-base);
-  }
-
-  .story-action-representation .action-representation-prose p {
-    font-size: var(--font-size-sm);
-    line-height: 1.35;
-  }
 }
 
 .cluster-map-stage {

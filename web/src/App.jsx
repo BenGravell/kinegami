@@ -24,6 +24,7 @@ import CoverTrajectories from './CoverTrajectories.jsx';
 import HighwayAbout from './HighwayAbout.jsx';
 import useStoryCorpus from './useStoryCorpus.js';
 import { preloadStory } from './preloadStory.js';
+import { actionBeats } from './actionBeats.js';
 import { cubicBeats, cubicSlots } from './cubicBeats.js';
 
 const CorpusExplorer = lazy(() => import('./CorpusExplorer.jsx'));
@@ -57,6 +58,8 @@ class FigureBoundary extends Component {
     return this.props.children;
   }
 }
+
+const chapterBeats = { 'action-representation': actionBeats, cubics: cubicBeats };
 
 const chapters = [
   {
@@ -121,13 +124,7 @@ function readRoute() {
   const page = chapters.some((chapter) => chapter.id === id) ? id : chapters[0].id;
   return {
     page,
-    beat:
-      page === 'cubics'
-        ? Math.max(
-            0,
-            cubicBeats.findIndex((scene) => scene.id === beat),
-          )
-        : 0,
+    beat: Math.max(0, chapterBeats[page]?.findIndex((scene) => scene.id === beat) ?? 0),
   };
 }
 
@@ -152,20 +149,29 @@ export default function App() {
   const cover = page === 'cover';
   const actionRepresentation = page === 'action-representation';
   const cubicScene = page === 'cubics' ? cubicBeats[beat] : null;
-  const nextBeat = cubicScene ? cubicBeats[beat + 1] : null;
-  const previousBeat = cubicScene ? cubicBeats[beat - 1] : null;
+  const scenes = chapterBeats[page];
+  const nextBeat = scenes?.[beat + 1];
+  const previousBeat = scenes?.[beat - 1];
+  const lastPreviousBeat = chapterBeats[previous?.id]?.at(-1);
   const previousRoute = previousBeat
-    ? `cubics/${previousBeat.id}`
-    : previous?.id === 'cubics'
-      ? `cubics/${cubicBeats.at(-1).id}`
+    ? `${page}/${previousBeat.id}`
+    : lastPreviousBeat
+      ? `${previous.id}/${lastPreviousBeat.id}`
       : previous?.id;
-  const nextRoute = nextBeat ? `cubics/${nextBeat.id}` : next?.id;
+  const nextRoute = nextBeat ? `${page}/${nextBeat.id}` : next?.id;
   const advanceBeat = useCallback(() => {
     const current = readRoute();
-    if (current.page !== 'cubics' || current.beat !== beat) return;
-    window.history.replaceState(window.history.state, '', `#cubics/${nextBeat.id}`);
+    if (!nextBeat || current.page !== page || current.beat !== beat) return;
+    window.history.replaceState(window.history.state, '', `#${page}/${nextBeat.id}`);
     setRoute({ ...readRoute(), autoplay: true });
-  }, [beat, nextBeat]);
+  }, [page, beat, nextBeat]);
+  function exploreAction() {
+    phaseProgress.current.hidden = true;
+    setStoryPaused(false);
+    setPlaying(false);
+    setPlaybackComplete(true);
+    setRoute((route) => ({ ...route, autoplay: false }));
+  }
   const dataset = page === 'dataset';
   const { catalog, clusters, catalogError, clusterError } = useStoryCorpus(page);
   const startPhaseProgress = useCallback(
@@ -174,8 +180,8 @@ export default function App() {
       const phases =
         page === 'dataset'
           ? datasetPhases
-          : page === 'cubics' && label === 'Comparing action models'
-            ? { [label]: [beat / cubicBeats.length, (beat + 1) / cubicBeats.length] }
+          : scenes && (label === 'Comparing action models' || label === 'Representing motion')
+            ? { [label]: [beat / scenes.length, (beat + 1) / scenes.length] }
             : {};
       const range = phases[label];
       if (!range) return () => {};
@@ -204,7 +210,7 @@ export default function App() {
       stopActiveProgress.current = stop;
       return stop;
     },
-    [autoplay, beat, page],
+    [autoplay, beat, page, scenes],
   );
 
   useEffect(() => {
@@ -224,17 +230,22 @@ export default function App() {
     event.preventDefault();
     if (!nextRoute) return;
     setPlaybackComplete(
-      !['dataset', 'cubics'].includes(nextRoute.split('/')[0]) ||
+      !['dataset', 'action-representation', 'cubics'].includes(nextRoute.split('/')[0]) ||
         nextRoute === 'cubics/just-right' ||
         window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     );
     setStoryPaused(false);
     setPlaying(
-      ['dataset', 'cubics'].includes(nextRoute.split('/')[0]) &&
+      ['dataset', 'action-representation', 'cubics'].includes(nextRoute.split('/')[0]) &&
         !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     );
     window.history.pushState(null, '', `#${nextRoute}`);
-    setRoute({ ...readRoute(), autoplay: true });
+    setRoute({
+      ...readRoute(),
+      autoplay:
+        !nextRoute.startsWith('action-representation') ||
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    });
   }
 
   function navigatePrevious(event) {
@@ -264,11 +275,11 @@ export default function App() {
     setStoryPaused(false);
     setPlaybackRun((run) => run + 1);
     if (page === 'highway') setPlannerRestarts((count) => count + 1);
-    const animated = ['dataset', 'cubics', 'highway'].includes(page);
+    const animated = ['dataset', 'action-representation', 'cubics', 'highway'].includes(page);
     setPlaybackComplete(!animated);
     setPlaying(animated);
-    if (page === 'cubics') {
-      window.history.replaceState(window.history.state, '', '#cubics');
+    if (scenes) {
+      window.history.replaceState(window.history.state, '', `#${page}`);
       setRoute({ ...readRoute(), autoplay: true });
     } else {
       setRoute((route) => ({ ...route, autoplay: true }));
@@ -302,7 +313,7 @@ export default function App() {
 
   useEffect(() => {
     prose.current?.scrollTo(0, 0);
-    if (page === 'cubics') window.scrollTo(0, 0);
+    if (chapterBeats[page]) window.scrollTo(0, 0);
   }, [page, beat]);
 
   return (
@@ -346,7 +357,7 @@ export default function App() {
             isIconOnly
             variant="primary"
             size="lg"
-            isDisabled={!['dataset', 'cubics', 'highway'].includes(page)}
+            isDisabled={!['dataset', 'action-representation', 'cubics', 'highway'].includes(page)}
             onClick={toggleStoryPlayback}
             icon={<Icon icon={playing ? Pause : Play} color="inherit" />}
           />
@@ -375,7 +386,6 @@ export default function App() {
             isIconOnly
             variant="primary"
             size="lg"
-            isDisabled={actionRepresentation}
             onClick={restartChapter}
             icon={<Icon icon={RotateCcw} color="inherit" />}
           />
@@ -393,8 +403,8 @@ export default function App() {
               ? Object.values(datasetPhases)
                   .slice(1)
                   .map(([start]) => start)
-              : page === 'cubics'
-                ? cubicBeats.slice(1).map((_, index) => (index + 1) / cubicBeats.length)
+              : scenes
+                ? scenes.slice(1).map((_, index) => (index + 1) / scenes.length)
                 : []
             ).map((position) => (
               <i key={position} style={{ insetInlineStart: `${position * 100}%` }} />
@@ -422,29 +432,26 @@ export default function App() {
               {chapter.title}
             </h1>
             <section className="story-prose action-representation-prose" aria-label="Chapter prose">
-              <section>
-                <h2>Why acceleration and curvature?</h2>
-                <p>
-                  Smooth acceleration and curvature give smooth motion. Working in these controls
-                  makes it easier to enforce limits on throttle, braking, steering angle, and tire
-                  grip.
-                </p>
-              </section>
-              <section>
-                <h2>Why polynomials?</h2>
-                <p>
-                  A few coefficients can capture a maneuver like easing off the brake and are cheap
-                  to evaluate at any time step. Smooth derivatives help bound jerk and steering rate
-                  for comfort and support gradient-based trajectory and policy optimization.
-                </p>
-              </section>
+              {scenes.map((scene, index) => (
+                <section key={scene.id} aria-hidden={index !== beat}>
+                  <h2>{scene.title}</h2>
+                  <p>{scene.introduction}</p>
+                </section>
+              ))}
             </section>
           </header>
           <section
             className="story-evidence"
             aria-label="Trajectory representation interactive figure"
           >
-            <ActionRepresentationFigure />
+            <ActionRepresentationFigure
+              key={`${beat}-${playbackRun}`}
+              scene={scenes[beat]}
+              autoplay={autoplay}
+              onAdvance={advanceBeat}
+              onExplore={exploreAction}
+              startPhaseProgress={startPhaseProgress}
+            />
           </section>
         </section>
       ) : (

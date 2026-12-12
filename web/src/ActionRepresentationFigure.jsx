@@ -1,98 +1,161 @@
+import { Button } from '@astryxdesign/core/Button';
 import { Slider } from '@astryxdesign/core/Slider';
-import { useLayoutEffect, useRef, useState } from 'react';
-import { cartesianViewport, plotPoint } from './cartesianPlot.js';
+import { useEffect, useState } from 'react';
 import { interpolateCurvature, mengerCurvature } from './mengerCurvature.js';
 import { rollout } from './rollout.js';
+import { now, requestFrame, cancelFrame } from './storyClock.js';
 
 const duration = 6;
 const rate = 120;
-const intervals = [0.1, 0.2, 0.5, 1, 2];
-const curvatureAt = (time) => 0.32 * (time / duration) * (1 - time / duration);
-// Float32: x, y, heading, speed, two acceleration and three curvature coefficients.
-const polynomialBytes = 9 * 4;
-const width = 280;
-const height = 160;
-const { points: path } = rollout(
-  duration * rate + 1,
-  (step) => {
-    const time = (step + 0.5) / rate;
-    return [-1.6 + 0.5 * time, curvatureAt(time)];
-  },
-  7,
-  rate,
-);
-const viewport = cartesianViewport({ min: path[0], max: path.at(-1) }, width, height, {
-  heightFraction: 0.78,
-});
+const last = duration * rate;
+const intervals = [2, 1, 0.5, 0.2, 0.1];
+const accelerationAt = (t) => -1.6 + 0.5 * t;
+const curvatureAt = (t) => 0.32 * (t / duration) * (1 - t / duration);
 
-function largestHeadingJump(samples) {
-  let index = 1;
-  let angle = 0;
-  for (let i = 1; i < samples.length - 1; i++) {
-    const [[ax, ay], [bx, by], [cx, cy]] = samples.slice(i - 1, i + 2);
-    const dx = bx - ax;
-    const dy = by - ay;
-    const ex = cx - bx;
-    const ey = cy - by;
-    const turn = Math.abs(Math.atan2(dx * ey - dy * ex, dx * ex + dy * ey));
-    if (turn > angle) {
-      angle = turn;
-      index = i;
+function drive(factor) {
+  return rollout(
+    last + 1,
+    (step) => {
+      const t = (step + 0.5) / rate;
+      return [accelerationAt(t), factor * curvatureAt(t)];
+    },
+    7,
+    rate,
+  );
+}
+const original = drive(1);
+const gentle = drive(0.5);
+const path = original.points;
+// A smooth lateral excursion vanishes, with zero slope, at both recorded endpoints.
+const alternative = path.map(([x, y], i) => {
+  const t = i / rate;
+  const offset = t > 2 && t < 4 ? (2 + t - 3) * Math.sin((Math.PI * (t - 2)) / 2) ** 2 : 0;
+  return [x - offset, y + offset];
+});
+const all = [...path, ...gentle.points, ...alternative];
+const xmax = Math.max(...all.map(([x]) => x));
+const ymax = Math.max(...all.map(([, y]) => y));
+const scale = Math.min(524 / xmax, 224 / ymax);
+const project = ([x, y]) => [48 + x * scale, 260 - y * scale];
+function line(points) {
+  return points.map((point, i) => (i ? 'L' : 'M') + point.join(' ')).join(' ');
+}
+const routes = new Map(
+  [path, gentle.points, alternative].map((points) => [
+    points,
+    line(points.filter((_, i) => i % 6 === 0).map(project)),
+  ]),
+);
+
+function Car({ points, index, ghost }) {
+  const [x, y] = project(points[index]);
+  const a = points[Math.max(0, index - 1)];
+  const b = points[Math.min(last, index + 1)];
+  const angle = (Math.atan2(a[1] - b[1], b[0] - a[0]) * 180) / Math.PI;
+  return (
+    <g
+      transform={`translate(${x} ${y}) rotate(${angle})`}
+      className={ghost ? 'turn-car ghost' : 'turn-car'}
+    >
+      <rect x="-11" y="-6" width="22" height="12" rx="4" />
+      <path d="M3 -4 L6 -3 L6 3 L3 4 Z" />
+    </g>
+  );
+}
+
+function Road({ samplesOnly, revealed, edited, time, interval, showCar }) {
+  const points = edited ? gentle.points : path;
+  const index = Math.round(time * rate);
+  const ahead = [];
+  if (showCar && !samplesOnly) {
+    const p = points[index];
+    const a = points[Math.max(0, index - 1)],
+      b = points[Math.min(last, index + 1)];
+    const heading = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    const k = curvatureAt(time) * (edited ? 0.5 : 1);
+    for (let i = 0; i <= 12; i++) {
+      const d = i * 0.25;
+      const dx = k ? Math.sin(k * d) / k : d;
+      const dy = k ? (1 - Math.cos(k * d)) / k : 0;
+      ahead.push(
+        project([
+          p[0] + dx * Math.cos(heading) - dy * Math.sin(heading),
+          p[1] + dx * Math.sin(heading) + dy * Math.cos(heading),
+        ]),
+      );
     }
   }
-  return { index, degrees: Math.round((angle * 180) / Math.PI) };
-}
-
-function TurnPlot({ samples, corner }) {
-  const canvas = useRef(null);
-  useLayoutEffect(() => {
-    const element = canvas.current;
-    const context = element.getContext('2d');
-    if (!context) return;
-    const style = getComputedStyle(element);
-    const ink = style.getPropertyValue('--color-text-primary').trim();
-    const accent = style.getPropertyValue('--color-story-action').trim();
-    const paper = style.getPropertyValue('--color-background-surface').trim();
-    const guide = style.getPropertyValue('--color-text-secondary').trim();
-    const sampled = corner != null;
-
-    function stroke(points, color, lineWidth, dash = []) {
-      context.beginPath();
-      for (const [x, y] of points) context.lineTo(...plotPoint(x, y, viewport));
-      context.strokeStyle = color;
-      context.lineWidth = lineWidth;
-      context.setLineDash(dash);
-      context.stroke();
-    }
-
-    context.setTransform(2, 0, 0, 2, 0, 0);
-    context.clearRect(0, 0, width, height);
-    context.lineCap = 'round';
-    context.lineJoin = 'round';
-    if (sampled) stroke(path, guide, 1.25, [4, 5]);
-    stroke(sampled ? samples : path, sampled ? ink : accent, 3);
-
-    samples.forEach(([x, y], index) => {
-      const [px, py] = plotPoint(x, y, viewport);
-      context.beginPath();
-      context.arc(px, py, 3.5, 0, 2 * Math.PI);
-      context.fillStyle = paper;
-      context.fill();
-      context.strokeStyle = sampled ? ink : accent;
-      context.lineWidth = 1.5;
-      context.stroke();
-      if (index === corner) {
-        context.beginPath();
-        context.arc(px, py, 10, 0, 2 * Math.PI);
-        context.strokeStyle = accent;
-        context.stroke();
+  return (
+    <svg
+      className="turn-road"
+      viewBox="0 0 640 300"
+      role="img"
+      aria-label={
+        samplesOnly
+          ? revealed
+            ? 'Two smooth paths through four timed positions, with different car poses at three seconds.'
+            : 'Four recorded positions at zero, two, four and six seconds.'
+          : edited
+            ? 'Gentler turn overlaid on the original turn. Dots mark equal time intervals.'
+            : 'The original six-second turn with dots at equal time intervals.'
       }
-    });
-  }, [samples, corner]);
-
-  return <canvas ref={canvas} width={2 * width} height={2 * height} aria-hidden="true" />;
+    >
+      {(!samplesOnly || revealed) && (
+        <>
+          {edited && <path className="turn-reference" d={routes.get(path)} />}
+          <path className="turn-line" d={routes.get(points)} />
+          {samplesOnly && <path className="turn-reference" d={routes.get(alternative)} />}
+        </>
+      )}
+      {points.map((point, i) => {
+        if (i % Math.round(rate * interval)) return null;
+        const [x, y] = project(point);
+        return (
+          <g key={i}>
+            <circle cx={x} cy={y} r={interval < 0.5 ? 2.4 : 4} />
+            {i % (rate * 2) === 0 && (
+              <text x={x} y={y + 23} textAnchor="middle">
+                {i / rate} s
+              </text>
+            )}
+          </g>
+        );
+      })}
+      {showCar && (
+        <>
+          <path className="turn-lookahead" d={line(ahead)} />
+          <Car points={points} index={index} />
+        </>
+      )}
+      {samplesOnly && revealed && <Car points={alternative} index={index} ghost />}
+    </svg>
+  );
 }
 
+function Profile({ label, unit, valueAt, min, max, time, factor = 1 }) {
+  const xy = (t) => [6 + t * 38, 42 - (36 * (factor * valueAt(t) - min)) / (max - min)];
+  const cursor = xy(time);
+  return (
+    <section className="turn-profile">
+      <p>
+        <strong>{label}</strong> · {(factor * valueAt(time)).toFixed(2)} {unit}
+      </p>
+      <svg
+        viewBox="0 0 240 52"
+        role="img"
+        aria-label={`${label} over six seconds, cursor at ${time.toFixed(1)} seconds`}
+      >
+        <path
+          className="action-chart-axis"
+          d={`M6 ${xy(0)[1] + (factor * valueAt(0) * 36) / (max - min)} h228`}
+        />
+        <path className="turn-line" d={line(Array.from({ length: 61 }, (_, i) => xy(i / 10)))} />
+        <path className="turn-reference" d={`M${cursor[0]} 3 v44`} />
+        <circle cx={cursor[0]} cy={cursor[1]} r="3.5" />
+      </svg>
+    </section>
+  );
+}
 function CurvatureChart({ estimates, maxError }) {
   const left = 44;
   const right = 588;
@@ -156,97 +219,191 @@ function CurvatureChart({ estimates, maxError }) {
   );
 }
 
-function PayloadSquares({ count, variant }) {
+function EstimateDetail({ interval }) {
+  const samples = path.filter((_, i) => i % Math.round(interval * rate) === 0);
+  const estimates = samples.slice(1, -1).map((point, i) => ({
+    time: (i + 1) * interval,
+    curvature: mengerCurvature(samples[i], point, samples[i + 2]),
+  }));
+  const maxError = Math.max(
+    ...path.map((_, i) =>
+      Math.abs(interpolateCurvature(estimates, i / rate) - curvatureAt(i / rate)),
+    ),
+  );
   return (
-    <span className={`payload-squares payload-squares-${variant}`} aria-hidden="true">
-      {Array.from({ length: count }, (_, i) => (
-        <i key={i} />
-      ))}
-    </span>
+    <details>
+      <summary>How do we estimate curvature from samples?</summary>
+      <CurvatureChart estimates={estimates} maxError={maxError} />
+      <p>
+        Each estimate uses three consecutive positions. We interpolate between estimates and
+        extrapolate at the ends.
+      </p>
+    </details>
   );
 }
 
-export default function ActionRepresentationFigure() {
-  const [interval, setInterval] = useState(2);
-  const samples = path.filter((_, index) => index % (interval * rate) === 0);
-  const { index, degrees } = largestHeadingJump(samples);
-  const discreteBytes = samples.length * 2 * 4;
-  const estimates = samples
-    .slice(1, -1)
-    .map((point, i) => ({
-      time: (i + 1) * interval,
-      curvature: mengerCurvature(samples[i], point, samples[i + 2]),
-    }))
-    .filter(({ curvature }) => curvature !== null);
-  const maxError = Math.max(
-    0,
-    ...Array.from({ length: duration * rate + 1 }, (_, i) => {
-      const time = i / rate;
-      const estimate = interpolateCurvature(estimates, time);
-      return estimate === null ? 0 : Math.abs(estimate - curvatureAt(time));
-    }),
-  );
-
+export default function ActionRepresentationFigure({
+  scene,
+  autoplay,
+  onAdvance,
+  onExplore,
+  startPhaseProgress,
+}) {
+  const samplesOnly = scene.id === 'samples';
+  const actions = scene.id === 'actions';
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const [elapsed, setElapsed] = useState(0);
+  const [manualReveal, setManualReveal] = useState(false);
+  const [manualEdit, setManualEdit] = useState(false);
+  const [manualTime, setManualTime] = useState(3);
+  const [sampleIndex, setSampleIndex] = useState(0);
+  const [replayStart, setReplayStart] = useState(null);
+  useEffect(() => {
+    if (replayStart === null || autoplay) return;
+    let frame = requestFrame(tick);
+    function tick(stamp) {
+      const t = Math.min(duration, (stamp - replayStart) / 1000);
+      setManualTime(t);
+      if (t < duration) frame = requestFrame(tick);
+    }
+    return () => cancelFrame(frame);
+  }, [replayStart, autoplay]);
+  useEffect(() => {
+    if (!autoplay) return;
+    const start = now();
+    const stop = startPhaseProgress('Representing motion', scene.duration, start);
+    let frame = requestFrame(tick);
+    function tick(stamp) {
+      const age = Math.min(scene.duration, stamp - start);
+      setElapsed(scene.id === 'actions' ? age : Math.floor(age / 100) * 100);
+      if (age < scene.duration) frame = requestFrame(tick);
+      else onAdvance();
+    }
+    return () => {
+      cancelFrame(frame);
+      stop();
+    };
+  }, [autoplay, onAdvance, scene, startPhaseProgress]);
+  const running = autoplay;
+  const revealed = running ? elapsed >= 1800 : manualReveal;
+  const edited = running ? actions && elapsed >= 7200 : manualEdit;
+  const time = actions
+    ? running
+      ? Math.min(6, (edited ? elapsed - 7200 : elapsed) / 1000)
+      : manualTime
+    : 3;
+  const step = running ? Math.min(4, Math.floor(elapsed / 1500)) : sampleIndex;
+  const interval = samplesOnly ? 2 : actions ? 0.5 : intervals[step];
+  const count = 1 + Math.round(duration / interval);
   return (
-    <figure className="action-turn" aria-labelledby="action-turn-title">
-      <header>
-        <h2 id="action-turn-title">One turn, two representations</h2>
-        <p>Each dot marks the same place and time in both views.</p>
-      </header>
-      <section className="action-turn-controls">
-        <section className="playback-slider">
-          <Slider
-            label="Sample every"
-            min={0}
-            max={intervals.length - 1}
-            step={1}
-            marks={intervals.map((_, index) => ({ value: index }))}
-            value={intervals.indexOf(interval)}
-            onChange={(index) => setInterval(intervals[index])}
-            valueDisplay="none"
-            formatValue={(index) => `${intervals[index]} s`}
-          />
-        </section>
-        <output className="playback-time action-sample-value">{interval} s</output>
-      </section>
-      <section className="action-turn-plots" aria-label="Comparison">
-        <section>
-          <h3>Sampled positions</h3>
-          <TurnPlot samples={samples} corner={index} />
-          <p aria-live="polite">
-            <strong>{degrees}° heading jump</strong> at the circled join
-          </p>
-        </section>
-        <section>
-          <h3>Polynomial actions</h3>
-          <TurnPlot samples={samples} />
-          <p>
-            <strong>Continuous heading</strong> through the turn
-          </p>
-        </section>
-      </section>
-      <CurvatureChart estimates={estimates} maxError={maxError} />
-      <figcaption className="action-payload" aria-live="polite">
-        <strong>Data payload</strong> <span>Each square = 4 bytes</span>
-        <section className="payload-comparison">
-          <section>
+    <figure className="action-turn">
+      <Road
+        samplesOnly={samplesOnly}
+        revealed={revealed}
+        edited={edited}
+        time={time}
+        interval={interval}
+        showCar={actions || (samplesOnly && revealed)}
+      />
+      <section className="turn-panel">
+        {samplesOnly ? (
+          <>
+            <Button
+              label={revealed ? 'Show only recorded positions' : 'Reveal two possible paths'}
+              onClick={() => {
+                onExplore();
+                setManualReveal(!revealed);
+              }}
+            />
             <p>
-              <strong>Sampled · {discreteBytes} bytes</strong>
+              {revealed
+                ? 'Both motions agree with every recorded position. The cars show two possible poses at 3 s.'
+                : 'Each dot gives the car’s x and y at the marked time.'}
             </p>
-            <PayloadSquares count={samples.length * 2} variant="sampled" />
-          </section>
-          <section>
+          </>
+        ) : actions ? (
+          <>
+            <section className="turn-profiles">
+              <Profile
+                label="Acceleration"
+                unit="m/s²"
+                valueAt={accelerationAt}
+                min={-1.6}
+                max={1.6}
+                time={time}
+              />
+              <Profile
+                label="Curvature"
+                unit="1/m"
+                valueAt={curvatureAt}
+                min={0}
+                max={0.08}
+                time={time}
+                factor={edited ? 0.5 : 1}
+              />
+            </section>
+            <section className="action-turn-controls">
+              <Slider
+                label="Time"
+                min={0}
+                max={6}
+                step={0.05}
+                value={time}
+                formatValue={(v) => v.toFixed(1) + ' s'}
+                onChange={(v) => {
+                  onExplore();
+                  setManualEdit(edited);
+                  setReplayStart(null);
+                  setManualTime(v);
+                }}
+              />
+              <Button
+                label={edited ? 'Restore original turn' : 'Make the turn gentler'}
+                onClick={() => {
+                  onExplore();
+                  setManualTime(reduced ? time : 0);
+                  setReplayStart(reduced ? null : now());
+                  setManualEdit(!edited);
+                }}
+              />
+            </section>
             <p>
-              <strong>Polynomial · {polynomialBytes} bytes</strong>
+              {edited
+                ? 'Half the curvature. Same speed at every instant, same distance in six seconds. The dashed trace shows the original turn.'
+                : 'Dots mark half-seconds. They bunch up as the car slows. The short arc ahead of the car shows how tightly it turns.'}
             </p>
-            <PayloadSquares count={polynomialBytes / 4} variant="polynomial" />
-          </section>
-        </section>
-        <p>
-          32-bit floats, shared timing: x/y samples versus initial state and 5 coefficients. Menger
-          estimates use three positions, linearly interpolated and extrapolated at the ends.
-        </p>
-      </figcaption>
+          </>
+        ) : (
+          <>
+            <Slider
+              label="Sample every"
+              min={0}
+              max={4}
+              step={1}
+              value={step}
+              formatValue={(v) => intervals[v] + ' s'}
+              onChange={(v) => {
+                onExplore();
+                setSampleIndex(v);
+              }}
+            />
+            <section className="turn-counts" aria-live="polite">
+              <p>
+                Sampled positions<strong>{count * 2} numbers</strong>
+                {count} positions × 2 coordinates
+              </p>
+              <p>
+                Polynomial actions<strong>9 numbers</strong>4 starting values + 5 coefficients
+              </p>
+            </section>
+            <p>
+              At {interval} s spacing, the same five coefficients generate every dot. Both
+              representations use a shared clock.
+            </p>
+            <EstimateDetail interval={interval} />
+          </>
+        )}
+      </section>
     </figure>
   );
 }
