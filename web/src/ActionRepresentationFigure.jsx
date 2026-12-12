@@ -99,18 +99,20 @@ function CurvatureChart({ estimates, maxError }) {
   const top = 14;
   const bottom = 106;
   const x = (time) => left + (time / duration) * (right - left);
-  const y = (curvature) => bottom - (curvature / 0.1) * (bottom - top);
+  const plottedEstimates = estimates.length
+    ? [
+        { time: 0, curvature: interpolateCurvature(estimates, 0) },
+        ...estimates,
+        { time: duration, curvature: interpolateCurvature(estimates, duration) },
+      ]
+    : [];
+  const minimum = Math.min(0, ...plottedEstimates.map(({ curvature }) => curvature));
+  const maximum = Math.max(0.1, ...plottedEstimates.map(({ curvature }) => curvature));
+  const y = (curvature) => bottom - ((curvature - minimum) / (maximum - minimum)) * (bottom - top);
   const curve = Array.from({ length: 61 }, (_, i) => {
     const time = (duration * i) / 60;
     return `${i ? 'L' : 'M'} ${x(time)} ${y(curvatureAt(time))}`;
   }).join(' ');
-  const plottedEstimates = estimates.length
-    ? [
-        { time: 0, curvature: estimates[0].curvature },
-        ...estimates,
-        { time: duration, curvature: estimates.at(-1).curvature },
-      ]
-    : [];
   const estimatedCurve = plottedEstimates
     .map(({ time, curvature }, i) => `${i ? 'L' : 'M'} ${x(time)} ${y(curvature)}`)
     .join(' ');
@@ -123,12 +125,12 @@ function CurvatureChart({ estimates, maxError }) {
         role="img"
         aria-label={`Polynomial curvature and interpolated Menger curvature estimated from triples of sampled positions. Approximate maximum error across the trajectory is ${maxError.toPrecision(2)} inverse metres.`}
       >
-        <line x1={left} x2={right} y1={bottom} y2={bottom} className="action-chart-axis" />
+        <line x1={left} x2={right} y1={y(0)} y2={y(0)} className="action-chart-axis" />
         <line x1={left} x2={left} y1={top} y2={bottom} className="action-chart-axis" />
         <text x="4" y={top + 4}>
-          0.1
+          {maximum.toFixed(2)}
         </text>
-        <text x="16" y={bottom + 4}>
+        <text x="16" y={y(0) + 4}>
           0
         </text>
         <text x={left} y="127">
@@ -242,7 +244,7 @@ export default function ActionRepresentationFigure() {
         </section>
         <p>
           32-bit floats, shared timing: x/y samples versus initial state and 5 coefficients. Menger
-          estimates use three positions, linearly interpolated and held constant at the ends.
+          estimates use three positions, linearly interpolated and extrapolated at the ends.
         </p>
       </figcaption>
     </figure>

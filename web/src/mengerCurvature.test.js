@@ -9,13 +9,14 @@ test('Menger curvature gives signed inverse radius and handles degenerate triple
   assert.equal(mengerCurvature([0, 0], [0, 0], [1, 0]), null);
 });
 
-test('interpolates between estimates and extends the nearest value to the ends', () => {
+test('interpolates and extrapolates using the nearest two estimates', () => {
   const estimates = [
     { time: 1, curvature: 0.02 },
     { time: 3, curvature: 0.06 },
   ];
-  assert.equal(interpolateCurvature(estimates, 0), 0.02);
+  assert.ok(Math.abs(interpolateCurvature(estimates, 0)) < 1e-12);
   assert.ok(Math.abs(interpolateCurvature(estimates, 2) - 0.04) < 1e-12);
-  assert.equal(interpolateCurvature(estimates, 4), 0.06);
+  assert.ok(Math.abs(interpolateCurvature(estimates, 4) - 0.08) < 1e-12);
+  assert.equal(interpolateCurvature([estimates[0]], 4), 0.02);
   assert.equal(interpolateCurvature([], 2), null);
 });

@@ -7,17 +7,19 @@ export function mengerCurvature(a, b, c) {
   return denominator ? (2 * (ab[0] * bc[1] - ab[1] * bc[0])) / denominator : null;
 }
 
-// Linear interpolation between interior estimates, with nearest-value endpoint extension.
+// Linear interpolation and one-sided extrapolation from the nearest two estimates.
 export function interpolateCurvature(estimates, time) {
   if (!estimates.length) return null;
-  if (time <= estimates[0].time) return estimates[0].curvature;
+  if (estimates.length === 1) return estimates[0].curvature;
+  const between = (a, b) =>
+    a.curvature + ((time - a.time) / (b.time - a.time)) * (b.curvature - a.curvature);
+  if (time <= estimates[0].time) return between(estimates[0], estimates[1]);
   for (let i = 1; i < estimates.length; i++) {
     const previous = estimates[i - 1];
     const next = estimates[i];
     if (time <= next.time) {
-      const fraction = (time - previous.time) / (next.time - previous.time);
-      return previous.curvature + fraction * (next.curvature - previous.curvature);
+      return between(previous, next);
     }
   }
-  return estimates.at(-1).curvature;
+  return between(estimates.at(-2), estimates.at(-1));
 }
