@@ -1337,41 +1337,13 @@ footer a {
   }
 }
 
-.story-spread.story-action-representation {
-  grid-template-columns: minmax(0, 3fr) minmax(0, 5fr);
-  grid-template-rows: auto auto;
-  grid-template-areas:
-    'title figure'
-    'prose figure';
-  align-content: safe center;
-  align-items: start;
-  gap: var(--spacing-3) var(--spacing-6);
-  max-inline-size: 88rem;
-  padding-block: var(--spacing-6);
-  padding-inline: max(var(--spacing-4), env(safe-area-inset-left))
-    max(var(--spacing-4), env(safe-area-inset-right));
-  overflow: auto;
-}
-
-.story-action-representation .story-intro {
-  grid-area: title;
-  align-self: start;
-  max-block-size: none;
-  padding: 0;
-  border: 0;
-}
-
 .action-representation-prose {
-  grid-area: prose;
-  display: grid;
   gap: var(--spacing-3);
 }
 
 .action-representation-prose > section {
   display: grid;
   gap: var(--spacing-2);
-  padding-block-start: var(--spacing-3);
-  border-block-start: var(--border-width) solid var(--color-border);
 }
 
 .action-representation-prose h2,
@@ -1391,13 +1363,13 @@ footer a {
 }
 
 .action-turn {
-  grid-area: figure;
-  align-self: center;
   display: grid;
+  grid-template-rows: auto auto minmax(8rem, 1fr) auto;
+  block-size: 100%;
+  min-block-size: 0;
   gap: var(--spacing-3);
   margin: 0;
-  padding-block: var(--spacing-3);
-  border-block: var(--border-width) solid var(--color-border);
+  padding: var(--spacing-3);
 }
 
 .action-turn :is(p, figcaption) {
@@ -1420,6 +1392,8 @@ footer a {
 .action-turn-plots {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-block-size: 0;
   gap: var(--spacing-2);
 }
 
@@ -1438,7 +1412,9 @@ footer a {
 .action-turn canvas {
   display: block;
   inline-size: 100%;
-  block-size: auto;
+  block-size: 100%;
+  min-block-size: 0;
+  object-fit: contain;
   background: color-mix(
     in srgb,
     var(--color-background-muted) 50%,
@@ -1450,35 +1426,14 @@ footer a {
   color: var(--color-text-primary);
 }
 
-@media (max-width: 48rem) {
-  .story-spread.story-action-representation {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto auto;
-    grid-template-areas:
-      'title'
-      'figure'
-      'prose';
-    align-content: start;
-    gap: var(--spacing-2);
-    max-inline-size: 36rem;
-    padding: 0 0 var(--spacing-2);
-  }
-
+@media (max-width: 57rem) {
   .story-spread.story-action-representation .story-intro {
-    padding: max(var(--spacing-1), env(safe-area-inset-top))
-      max(var(--spacing-3), env(safe-area-inset-right)) var(--spacing-1)
-      max(var(--spacing-3), env(safe-area-inset-left));
-    border-block-end: var(--border-width) solid var(--color-border);
-  }
-
-  .story-action-representation :is(.action-turn, .action-representation-prose) {
-    margin-inline: max(var(--spacing-3), env(safe-area-inset-left))
-      max(var(--spacing-3), env(safe-area-inset-right));
+    max-block-size: none;
   }
 
   .story-action-representation .action-turn {
     gap: var(--spacing-1);
-    padding-block: var(--spacing-1);
+    padding: var(--spacing-2) var(--spacing-3);
   }
 
   .story-action-representation .action-turn-plots > section {
@@ -1491,7 +1446,6 @@ footer a {
 
   .story-action-representation .action-representation-prose > section {
     gap: 0;
-    padding-block-start: var(--spacing-1);
   }
 
   .story-action-representation .action-representation-prose h2 {

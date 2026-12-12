@@ -421,25 +421,30 @@ export default function App() {
             <h1 id="chapter-title" tabIndex={-1} ref={heading}>
               {chapter.title}
             </h1>
+            <section className="story-prose action-representation-prose" aria-label="Chapter prose">
+              <section>
+                <h2>Why acceleration and curvature?</h2>
+                <p>
+                  Smooth acceleration and curvature give smooth motion. Working in these controls
+                  makes it easier to enforce limits on throttle, braking, steering angle, and tire
+                  grip.
+                </p>
+              </section>
+              <section>
+                <h2>Why polynomials?</h2>
+                <p>
+                  A few coefficients can capture a maneuver like easing off the brake and are cheap
+                  to evaluate at any time step. Smooth derivatives help bound jerk and steering rate
+                  for comfort and support gradient-based trajectory and policy optimization.
+                </p>
+              </section>
+            </section>
           </header>
-          <ActionRepresentationFigure />
-          <section className="action-representation-prose">
-            <section>
-              <h2>Why acceleration and curvature?</h2>
-              <p>
-                Smooth acceleration and curvature give smooth motion. Working in these controls
-                makes it easier to enforce limits on throttle, braking, steering angle, and tire
-                grip.
-              </p>
-            </section>
-            <section>
-              <h2>Why polynomials?</h2>
-              <p>
-                A few coefficients can capture a maneuver like easing off the brake and are cheap to
-                evaluate at any time step. Smooth derivatives help bound jerk and steering rate for
-                comfort and support gradient-based trajectory and policy optimization.
-              </p>
-            </section>
+          <section
+            className="story-evidence"
+            aria-label="Trajectory representation interactive figure"
+          >
+            <ActionRepresentationFigure />
           </section>
         </section>
       ) : (
