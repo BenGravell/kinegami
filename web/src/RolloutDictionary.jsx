@@ -3,7 +3,9 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import { Button } from '@astryxdesign/core/Button';
 import { Slider } from '@astryxdesign/core/Slider';
 import continuousUrl from '../../data/models/continuous-speed-bank.json?url';
-import readmeUrl from '../../data/models/continuous-speed-bank-README.md?url';
+import readmeUrl from '../../data/models/action-bundle-README.md?url';
+import decoderUrl from '../../data/models/action_decoder.py?url';
+import { actionBundleFiles } from './actionBundle.js';
 import { continuousSpeedCoefficients } from './continuousSpeed.js';
 import { rolloutCoefficients } from './rollout.js';
 import { trajectoryHeadings, trajectoryPose } from './trajectoryPose.js';
@@ -27,7 +29,7 @@ function DownloadIcon() {
   );
 }
 
-function ActionBundle() {
+function ActionBundle({ bank }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function downloadBundle() {
@@ -36,15 +38,19 @@ function ActionBundle() {
     try {
       const [{ default: JSZip }, ...responses] = await Promise.all([
         import('jszip'),
-        fetch(continuousUrl),
         fetch(readmeUrl),
+        fetch(decoderUrl),
       ]);
       if (responses.some((response) => !response.ok))
         throw new Error('Could not load bundle files.');
-      const [json, readme] = await Promise.all(responses.map((response) => response.arrayBuffer()));
+      const [readme, decoder] = await Promise.all(
+        responses.map((response) => response.arrayBuffer()),
+      );
       const zip = new JSZip();
-      zip.file('continuous-speed-bank.json', json);
+      for (const [name, content] of Object.entries(actionBundleFiles(bank)))
+        zip.file(name, content);
       zip.file('README.md', readme);
+      zip.file('action_decoder.py', decoder);
       const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/zip' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -260,7 +266,7 @@ function Dictionary({ bank }) {
           </g>
         </svg>
       </figure>
-      <ActionBundle />
+      <ActionBundle bank={bank} />
     </section>
   );
 }

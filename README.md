@@ -96,7 +96,7 @@ path_xy = rollout(actions, report["examples"][0]["speed"], report["sample_rate"]
 
 ### Continuous speed coverage
 
-The **Motion planning** chapter uses the continuous-speed dictionaries. Change the starting speed to see how individual candidates respond, or switch between independently fitted batch sizes. The viewer reports coverage on the fitted corpus and offers the dictionaries as a JSON download.
+The **Motion planning** chapter uses the continuous-speed dictionaries. Change the starting speed to see how individual candidates respond, or switch between independently fitted batch sizes. The viewer reports coverage on the fitted corpus and offers a ZIP containing individual JSON dictionaries, shared schema and diagnostics, and a standalone NumPy decoder.
 
 [`data/models/continuous-speed-bank.json`](data/models/continuous-speed-bank.json) stores a coefficient dictionary per batch size and a shared decoder. For each recorded window, the fitter aligns its XY positions to the starting direction and subtracts the zero-action rollout at its initial speed. Faiss k-means clusters those XY residuals independently for each dictionary size. The fitter restores forward motion at each cluster's mean starting speed, differentiates the centroid path to obtain acceleration and curvature, and fits a cubic to each action sequence. It stores curvature at the median corpus speed and orients each candidate rollout to end on the left at that speed.
 
