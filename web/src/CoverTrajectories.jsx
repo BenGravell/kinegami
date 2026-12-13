@@ -264,8 +264,18 @@ function drawParticles(context, bank, dictionary, weights, time, particles, spri
         };
         const from = pointAt(start);
         const to = pointAt(end);
-        const dx = from[1] - to[1];
-        const dy = from[0] - to[0];
+        let dx = from[1] - to[1];
+        let dy = from[0] - to[0];
+        // A stopped rollout can have identical points. Keep the last moving
+        // direction instead of letting atan2(0, 0) point the car sideways.
+        if (dx === 0 && dy === 0) {
+          for (let j = Math.min(last, Math.ceil(end)); j > 0; j--) {
+            dx = path[j - 1][1] - path[j][1];
+            dy = path[j - 1][0] - path[j][0];
+            if (dx !== 0 || dy !== 0) break;
+          }
+          if (dx === 0 && dy === 0) dy = -1;
+        }
         const visible = Math.min(1, (end - start) / length);
         const x = origin[0] - to[1] * scale;
         const y = origin[1] - to[0] * scale;
@@ -275,7 +285,7 @@ function drawParticles(context, bank, dictionary, weights, time, particles, spri
         context.rotate(angle);
         context.globalAlpha = [0.7, 0.6, 0.5][band] * visible;
         const lengthPixels = carLength * scale * visible;
-        const widthPixels = carWidth * scale;
+        const widthPixels = carWidth * scale * visible;
         context.drawImage(
           sprites[band],
           1,
