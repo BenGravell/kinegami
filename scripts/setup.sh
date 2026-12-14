@@ -47,17 +47,9 @@ if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1 ||
   export PATH="$node_bin:$PATH"
 fi
 
-if [[ ! -f .venv/pyvenv.cfg ]]; then
-  uv venv --python '>=3.11' .venv
-fi
-uv pip install --python .venv -e '.[dev,corpus,cluster]'
-(cd web && npm install --prefer-offline --no-audit --no-fund)
-
-if [[ -f .venv/Scripts/activate ]]; then
-  .venv/Scripts/pre-commit.exe install --hook-type pre-commit --hook-type pre-push
-else
-  .venv/bin/pre-commit install --hook-type pre-commit --hook-type pre-push
-fi
+uv sync --locked --extra dev --extra corpus --extra cluster
+(cd web && npm ci --prefer-offline --no-audit --no-fund)
+uv run --no-sync pre-commit install --hook-type pre-commit --hook-type pre-push
 
 printf '\nStart the viewer from the repository root in Bash.\n'
 if [[ -n "$node_bin" ]]; then

@@ -17,7 +17,8 @@ After translating and rotating each path to its initial heading, ingestion refle
 From the repository root, install the Python `corpus` and `cluster` extras and run the pipeline.
 
 ```bash
-pip install -e '.[corpus,cluster]'
+uv sync --locked --extra corpus --extra cluster --inexact
+source .venv/bin/activate
 python -m scripts.stream_av2 --split train --all --save-slice-map --output data/av2-train
 python scripts/fit_av2_exemplars.py data/av2-train data/av2-model
 python -m scripts.build_corpus --pack data/av2-train data/av2-model/model.json data/av2-corpus

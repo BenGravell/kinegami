@@ -11,27 +11,33 @@ Story references include
 
 ## Run locally
 
-With `uv` on your `PATH`, run setup from the repository root in Bash. On Windows, use Git Bash. Setup uses `uv` to create `.venv` and install the Python dependencies, installs the web dependencies and Git hooks, and downloads Node.js into `.tools/` if a suitable `node` and `npm` are missing. npm uses `web/package-lock.json` when it matches `package.json` and updates it when the manifest changes.
+Install [Task](https://taskfile.dev/docs/installation) and [uv](https://docs.astral.sh/uv/getting-started/installation/) and make them available on your `PATH`. Run setup from the repository root in Bash. On Windows, use Git Bash for this step.
 
 On Windows, stop any running viewer dev server or preview before setup changes web dependencies: a running viewer can keep the Rollup binary locked while npm replaces it.
 
 ```bash
-bash scripts/setup.sh
+task setup
 ```
 
-Run the command printed by setup to add its local Node.js to your shell’s `PATH` if needed. Download the pinned corpus, then build and preview the viewer.
+Setup uses Python 3.12 from `.python-version`, installs Python dependencies from `uv.lock` and web dependencies from `web/package-lock.json`, and installs the Git hooks. It downloads Node.js into `.tools/` if a suitable `node` and `npm` are missing.
+
+Download the pinned corpus, then build and preview the viewer. These tasks also work from PowerShell.
 
 ```bash
-python scripts/download_corpus.py
-npm --prefix web run build
-npm --prefix web run preview
+task corpus
+task build
+task preview
 ```
 
 The corpus is downloaded from a versioned GitHub Release into `data/corpus`. The build creates a compact derived path asset; the Parquet files are not published to GitHub Pages.
 
-Activate the Python environment with `source .venv/bin/activate` or, in Git Bash on Windows, `source .venv/Scripts/activate`. `./scripts/check.sh` runs Ruff, Black, Python tests, ESLint, Prettier, and the Vite build. The pre-push hook and Pages workflow both run `python scripts/pre_push.py`, which also downloads and validates the pinned AV2 corpus. Run `scripts/setup.sh` to install the hooks and dependencies.
+Use `task dev` for the Vite dev server and `task check` for Ruff, Black, Python tests, ESLint, Prettier, web tests, and the Vite build. The pre-push hook and Pages workflow use the same check runner and also download and validate the pinned AV2 corpus. Run `task --list` to see the available commands.
 
-For the cover's browser viewport checks, install Chromium once with `cd web && npx playwright install chromium`, then run `npm run test:browser` from `web`. The roster covers small phones through desktop displays, including landscape layouts.
+For the cover's browser viewport checks, install Chromium once with `uv run --locked python scripts/web_npm.py exec -- playwright install chromium`, then run `uv run --locked python scripts/web_npm.py run test:browser`. The roster covers small phones through desktop displays, including landscape layouts.
+
+After changing Python dependencies, run `uv lock` and include the updated `uv.lock` in the change. Use `npm install` in `web/` to update the web lockfile after changing `web/package.json`.
+
+For the Python commands below, activate the environment with `source .venv/bin/activate` or, in Git Bash on Windows, `source .venv/Scripts/activate`.
 
 The Python package lives in `src/`. Corpus ingestion and export are grouped in `src/corpus/`, and model fitting and search are in `src/experiments/`. The commands in `scripts/` parse CLI arguments and coordinate calls to those modules.
 
@@ -116,10 +122,9 @@ actions = ActionBasis.from_record(bank["decoder"], 8).decode(coefficients)
 paths = rollout(actions, initial_speed=8.0, sample_rate=bank["sample_rate_hz"])
 ```
 
-Install the dictionary dependencies and rebuild from the Parquet corpus.
+After running `task setup`, rebuild the dictionary from the Parquet corpus.
 
 ```sh
-python -m pip install -e ".[dictionary]"
 python -m scripts.build_continuous_speed_bank
 python -m scripts.export_rollout_coverage
 python -m scripts.export_action_error_histogram
