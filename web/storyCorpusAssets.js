@@ -1,4 +1,6 @@
-import { open } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { URL, fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { parseCatalog, readParquetSelection } from './src/columnarCorpus.js';
@@ -7,6 +9,40 @@ import { fittingWindowCatalog, samplePathGroups } from './src/storyPathSample.js
 import { HULL_RADIUS_METRES } from './src/concaveHull.js';
 
 const moduleId = 'virtual:story-corpus';
+const cacheDirectory = new URL('../.tools/story-corpus/', import.meta.url);
+const digestLength = 32;
+
+const digest = (bytes) => createHash('sha256').update(bytes).digest();
+
+async function cacheKey(files, full, catalogBytes) {
+  const hash = createHash('sha256');
+  hash.update(JSON.stringify([full, process.platform, process.arch, process.versions]));
+  hash.update(digest(catalogBytes));
+  for (const file of files) {
+    const fileHash = createHash('sha256');
+    for await (const chunk of createReadStream(file)) fileHash.update(chunk);
+    hash.update(fileHash.digest());
+  }
+  return hash.digest('hex');
+}
+
+async function readCachedAsset(file) {
+  const entry = await readFile(file).catch(() => null);
+  if (!entry || entry.length <= digestLength) return null;
+  const asset = entry.subarray(digestLength);
+  return digest(asset).equals(entry.subarray(0, digestLength)) ? asset : null;
+}
+
+async function writeCachedAsset(file, asset) {
+  await mkdir(cacheDirectory, { recursive: true });
+  const temporary = new URL(`${randomUUID()}.tmp`, cacheDirectory);
+  try {
+    await writeFile(temporary, Buffer.concat([digest(asset), asset]));
+    await rename(temporary, file);
+  } finally {
+    await rm(temporary, { force: true });
+  }
+}
 
 async function readRows(directory, name, indices, columns) {
   const handle = await open(new URL(name, directory));
@@ -37,27 +73,56 @@ async function readRows(directory, name, indices, columns) {
 
 export function storyCorpusAssets(directory) {
   let pathsAsset;
+  let config;
   return {
     name: 'story-corpus-assets',
+    configResolved(resolved) {
+      config = resolved;
+    },
     resolveId(id) {
       if (id === moduleId) return '\0' + id;
     },
     async buildStart() {
       pathsAsset = undefined;
       if (!directory) return;
-      this.addWatchFile(fileURLToPath(new URL('catalog.parquet', directory)));
-      const [row] = await readRows(directory, 'catalog.parquet', [0]);
+      const catalogFile = fileURLToPath(new URL('catalog.parquet', directory));
+      this.addWatchFile(catalogFile);
+      const catalogBytes = await readFile(catalogFile);
+      const [row] = await readParquetSelection(Uint8Array.from(catalogBytes).buffer, [0]);
       const source = parseCatalog(row);
-      const readGroup = (key, indices, columns) => {
-        const name = `group-${key}.parquet`;
-        this.addWatchFile(fileURLToPath(new URL(name, directory)));
-        return readRows(directory, name, indices, columns);
-      };
+      const groupFiles = Object.keys(source.groups)
+        .filter((key) => source.groups[key].count > 0)
+        .map((key) => fileURLToPath(new URL(`group-${key}.parquet`, directory)));
+      for (const file of groupFiles) this.addWatchFile(file);
+
+      const full = process.env.STORY_RASTER === '1';
+      // Vite's bundled config tracks the generator's transitive local imports.
+      const configFiles = config.configFileDependencies;
+      const inputs = [
+        ...configFiles.toSorted(),
+        fileURLToPath(new URL('package-lock.json', import.meta.url)),
+        ...groupFiles,
+      ];
+      const cacheable =
+        !config.build.watch && (config.configLoader ?? 'bundle') === 'bundle' && configFiles.length;
+      const key = cacheable ? await cacheKey(inputs, full, catalogBytes) : null;
+      const cacheFile = key && new URL(`${key}.bin`, cacheDirectory);
+      const cachedAsset = cacheFile && (await readCachedAsset(cacheFile));
+      if (cachedAsset) {
+        config.logger.info('Reusing cached story paths');
+        pathsAsset = this.emitFile({
+          type: 'asset',
+          name: 'story-paths.bin.gz',
+          source: cachedAsset,
+        });
+        return;
+      }
+
       const groups = await samplePathGroups(source, (key, indices) =>
-        readGroup(key, indices, ['positions_q', 'actions']),
+        readRows(directory, `group-${key}.parquet`, indices, ['positions_q', 'actions']),
       );
 
-      const { count, frames, sampleRate, timeStart, positionScale, bounds, footprint } = source;
+      const { count, sampleRate, positionScale, bounds, footprint } = source;
       const catalog = fittingWindowCatalog(
         {
           count,
@@ -72,13 +137,16 @@ export function storyCorpusAssets(directory) {
         HULL_RADIUS_METRES,
       );
       if (groups.length) {
-        pathsAsset = this.emitFile({
-          type: 'asset',
-          name: 'story-paths.bin.gz',
-          source: gzipSync(
-            packStoryPaths(catalog, groups, { full: process.env.STORY_RASTER === '1' }),
-          ),
-        });
+        const asset = gzipSync(packStoryPaths(catalog, groups, { full }));
+        pathsAsset = this.emitFile({ type: 'asset', name: 'story-paths.bin.gz', source: asset });
+        if (cacheFile) {
+          try {
+            const currentKey = await cacheKey(inputs, full, await readFile(catalogFile));
+            if (currentKey === key) await writeCachedAsset(cacheFile, asset);
+          } catch (error) {
+            config.logger.warn(`Could not cache story paths: ${error.message}`);
+          }
+        }
       }
     },
     load(id) {
