@@ -1,5 +1,5 @@
 import { plotPathGroups } from './plotPathGroups.js';
-import { rolloutActions } from './actionComparison.js';
+import { rollout, rolloutActions } from './rollout.js';
 import { concaveHull } from './concaveHull.js';
 
 const concurrentGroups = 6;
@@ -49,14 +49,19 @@ export async function samplePathGroups(catalog, readPositions) {
               (positions_q[(start + 1) * 2 + 1] - positions_q[start * 2 + 1]) *
               catalog.positionScale;
             const speed = Math.hypot(dx, dy) * catalog.sampleRate;
-            const window = Array.from({ length: frames }, (_, frame) => [
-              actions[(start + frame) * 2],
-              actions[(start + frame) * 2 + 1],
-            ]);
-            const { path: rollout } = orientWindowLeft(window, speed, catalog.sampleRate);
-            const path = Int16Array.from(rollout.flat(), (value) =>
-              Math.round(value / catalog.positionScale),
+            const { points } = rollout(
+              frames,
+              (frame) => [actions[(start + frame) * 2], actions[(start + frame) * 2 + 1]],
+              speed,
+              catalog.sampleRate,
             );
+            const sign = points.at(-1)[1] < 0 ? -1 : 1;
+            const path = new Int16Array(frames * 2);
+            for (let frame = 0; frame < frames; frame++) {
+              const [x, y] = points[frame];
+              path[frame * 2] = Math.round(x / catalog.positionScale);
+              path[frame * 2 + 1] = Math.round((sign * y) / catalog.positionScale);
+            }
             sources.set(path, { key, index: indices[i], start });
             return path;
           });
@@ -83,12 +88,13 @@ export function fittingWindowCatalog(catalog, groups, radiusMetres) {
       for (let i = 0; i < path.length; i += 2) {
         const x = path[i];
         const y = path[i + 1];
-        points.set(`${x},${y}`, [x, y]);
-      }
-      for (let i = 0; i < path.length; i++) {
-        const axis = i % 2;
-        min[axis] = Math.min(min[axis], path[i]);
-        max[axis] = Math.max(max[axis], path[i]);
+        // The two signed 16-bit coordinates fit in one key without collisions.
+        const key = (x << 16) | (y & 0xffff);
+        if (!points.has(key)) points.set(key, [x, y]);
+        min[0] = Math.min(min[0], x);
+        min[1] = Math.min(min[1], y);
+        max[0] = Math.max(max[0], x);
+        max[1] = Math.max(max[1], y);
       }
     }
   }
