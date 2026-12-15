@@ -1,409 +1,165 @@
-import { Button } from '@astryxdesign/core/Button';
-import { Slider } from '@astryxdesign/core/Slider';
-import { useEffect, useState } from 'react';
-import { interpolateCurvature, mengerCurvature } from './mengerCurvature.js';
-import { rollout } from './rollout.js';
+import { useEffect, useRef, useState } from 'react';
 import { now, requestFrame, cancelFrame } from './storyClock.js';
 
-const duration = 6;
-const rate = 120;
-const last = duration * rate;
-const intervals = [2, 1, 0.5, 0.2, 0.1];
-const accelerationAt = (t) => -1.6 + 0.5 * t;
-const curvatureAt = (t) => 0.32 * (t / duration) * (1 - t / duration);
-
-function drive(factor) {
-  return rollout(
-    last + 1,
-    (step) => {
-      const t = (step + 0.5) / rate;
-      return [accelerationAt(t), factor * curvatureAt(t)];
-    },
-    7,
-    rate,
-  );
-}
-const original = drive(1);
-const gentle = drive(0.5);
-const path = original.points;
-// A smooth lateral excursion vanishes, with zero slope, at both recorded endpoints.
-const alternative = path.map(([x, y], i) => {
-  const t = i / rate;
-  const offset = t > 2 && t < 4 ? (2 + t - 3) * Math.sin((Math.PI * (t - 2)) / 2) ** 2 : 0;
-  return [x - offset, y + offset];
-});
-const all = [...path, ...gentle.points, ...alternative];
-const xmax = Math.max(...all.map(([x]) => x));
-const ymax = Math.max(...all.map(([, y]) => y));
-const scale = Math.min(524 / xmax, 224 / ymax);
-const project = ([x, y]) => [48 + x * scale, 260 - y * scale];
-function line(points) {
-  return points.map((point, i) => (i ? 'L' : 'M') + point.join(' ')).join(' ');
-}
-const routes = new Map(
-  [path, gentle.points, alternative].map((points) => [
-    points,
-    line(points.filter((_, i) => i % 6 === 0).map(project)),
-  ]),
-);
-
-function Car({ points, index, ghost }) {
-  const [x, y] = project(points[index]);
-  const a = points[Math.max(0, index - 1)];
-  const b = points[Math.min(last, index + 1)];
-  const angle = (Math.atan2(a[1] - b[1], b[0] - a[0]) * 180) / Math.PI;
-  return (
-    <g
-      transform={`translate(${x} ${y}) rotate(${angle})`}
-      className={ghost ? 'turn-car ghost' : 'turn-car'}
-    >
-      <rect x="-11" y="-6" width="22" height="12" rx="4" />
-      <path d="M3 -4 L6 -3 L6 3 L3 4 Z" />
-    </g>
-  );
-}
-
-function Road({ samplesOnly, revealed, edited, time, interval, showCar }) {
-  const points = edited ? gentle.points : path;
-  const index = Math.round(time * rate);
-  const ahead = [];
-  if (showCar && !samplesOnly) {
-    const p = points[index];
-    const a = points[Math.max(0, index - 1)],
-      b = points[Math.min(last, index + 1)];
-    const heading = Math.atan2(b[1] - a[1], b[0] - a[0]);
-    const k = curvatureAt(time) * (edited ? 0.5 : 1);
-    for (let i = 0; i <= 12; i++) {
-      const d = i * 0.25;
-      const dx = k ? Math.sin(k * d) / k : d;
-      const dy = k ? (1 - Math.cos(k * d)) / k : 0;
-      ahead.push(
-        project([
-          p[0] + dx * Math.cos(heading) - dy * Math.sin(heading),
-          p[1] + dx * Math.sin(heading) + dy * Math.cos(heading),
-        ]),
-      );
-    }
+// Illustrative controls: acceleration is the net longitudinal action, while
+// curvature is the change in heading per metre travelled.
+function controls(t) {
+  if (t <= 6) {
+    return {
+      acceleration: -1.6 + 0.5 * t,
+      curvature: 0.32 * (t / 6) * (1 - t / 6),
+    };
   }
-  return (
-    <svg
-      className="turn-road"
-      viewBox="0 0 640 300"
-      role="img"
-      aria-label={
-        samplesOnly
-          ? revealed
-            ? 'Two smooth paths through four timed positions, with different car poses at three seconds.'
-            : 'Four recorded positions at zero, two, four and six seconds.'
-          : edited
-            ? 'Gentler turn overlaid on the original turn. Dots mark equal time intervals.'
-            : 'The original six-second turn with dots at equal time intervals.'
-      }
-    >
-      {(!samplesOnly || revealed) && (
-        <>
-          {edited && <path className="turn-reference" d={routes.get(path)} />}
-          <path className="turn-line" d={routes.get(points)} />
-          {samplesOnly && <path className="turn-reference" d={routes.get(alternative)} />}
-        </>
-      )}
-      {points.map((point, i) => {
-        if (i % Math.round(rate * interval)) return null;
-        const [x, y] = project(point);
-        return (
-          <g key={i}>
-            <circle cx={x} cy={y} r={interval < 0.5 ? 2.4 : 4} />
-            {i % (rate * 2) === 0 && (
-              <text x={x} y={y + 23} textAnchor="middle">
-                {i / rate} s
-              </text>
-            )}
-          </g>
-        );
-      })}
-      {showCar && (
-        <>
-          <path className="turn-lookahead" d={line(ahead)} />
-          <Car points={points} index={index} />
-        </>
-      )}
-      {samplesOnly && revealed && <Car points={alternative} index={index} ghost />}
-    </svg>
-  );
+  return {
+    acceleration: 1.4 * Math.cos((t - 6) * 0.32),
+    curvature: -0.08 * Math.sin((t - 6) / 1.5),
+  };
 }
 
-function Profile({ label, unit, valueAt, min, max, time, factor = 1 }) {
-  const xy = (t) => [6 + t * 38, 42 - (36 * (factor * valueAt(t) - min)) / (max - min)];
-  const cursor = xy(time);
-  return (
-    <section className="turn-profile">
-      <p>
-        <strong>{label}</strong> · {(factor * valueAt(time)).toFixed(2)} {unit}
-      </p>
-      <svg
-        viewBox="0 0 240 52"
-        role="img"
-        aria-label={`${label} over six seconds, cursor at ${time.toFixed(1)} seconds`}
-      >
-        <path
-          className="action-chart-axis"
-          d={`M6 ${xy(0)[1] + (factor * valueAt(0) * 36) / (max - min)} h228`}
-        />
-        <path className="turn-line" d={line(Array.from({ length: 61 }, (_, i) => xy(i / 10)))} />
-        <path className="turn-reference" d={`M${cursor[0]} 3 v44`} />
-        <circle cx={cursor[0]} cy={cursor[1]} r="3.5" />
-      </svg>
-    </section>
-  );
-}
-function CurvatureChart({ estimates, maxError }) {
-  const left = 44;
-  const right = 588;
-  const top = 14;
-  const bottom = 106;
-  const x = (time) => left + (time / duration) * (right - left);
-  const plottedEstimates = estimates.length
-    ? [
-        { time: 0, curvature: interpolateCurvature(estimates, 0) },
-        ...estimates,
-        { time: duration, curvature: interpolateCurvature(estimates, duration) },
-      ]
-    : [];
-  const minimum = Math.min(0, ...plottedEstimates.map(({ curvature }) => curvature));
-  const maximum = Math.max(0.1, ...plottedEstimates.map(({ curvature }) => curvature));
-  const y = (curvature) => bottom - ((curvature - minimum) / (maximum - minimum)) * (bottom - top);
-  const curve = Array.from({ length: 61 }, (_, i) => {
-    const time = (duration * i) / 60;
-    return `${i ? 'L' : 'M'} ${x(time)} ${y(curvatureAt(time))}`;
-  }).join(' ');
-  const estimatedCurve = plottedEstimates
-    .map(({ time, curvature }, i) => `${i ? 'L' : 'M'} ${x(time)} ${y(curvature)}`)
-    .join(' ');
-
-  return (
-    <section className="action-curvature" aria-label="Curvature over time">
-      <h3>Curvature over time</h3>
-      <svg
-        viewBox="0 0 600 135"
-        role="img"
-        aria-label={`Polynomial curvature and interpolated Menger curvature estimated from triples of sampled positions. Approximate maximum error across the trajectory is ${maxError.toPrecision(2)} inverse metres.`}
-      >
-        <line x1={left} x2={right} y1={y(0)} y2={y(0)} className="action-chart-axis" />
-        <line x1={left} x2={left} y1={top} y2={bottom} className="action-chart-axis" />
-        <text x="4" y={top + 4}>
-          {maximum.toFixed(2)}
-        </text>
-        <text x="16" y={y(0) + 4}>
-          0
-        </text>
-        <text x={left} y="127">
-          0 s
-        </text>
-        <text x={right} y="127" textAnchor="end">
-          6 s
-        </text>
-        <text x="4" y="63" transform="rotate(-90 4 63)" textAnchor="middle">
-          1/m
-        </text>
-        <path d={curve} className="action-chart-polynomial" />
-        <path d={estimatedCurve} className="action-chart-discrete" />
-        {estimates.map(({ time, curvature }) => (
-          <circle key={time} cx={x(time)} cy={y(curvature)} r="3" className="action-chart-point" />
-        ))}
-      </svg>
-      <p className="action-chart-legend">
-        <span>Polynomial: smooth curvature</span>
-        <span>Menger estimate · max error ≈ {maxError.toPrecision(2)} 1/m</span>
-      </p>
-    </section>
-  );
+function initialDrive() {
+  return { time: 0, x: 0, y: 0, heading: 0, speed: 7, trail: [[0, 0]] };
 }
 
-function EstimateDetail({ interval }) {
-  const samples = path.filter((_, i) => i % Math.round(interval * rate) === 0);
-  const estimates = samples.slice(1, -1).map((point, i) => ({
-    time: (i + 1) * interval,
-    curvature: mengerCurvature(samples[i], point, samples[i + 2]),
-  }));
-  const maxError = Math.max(
-    ...path.map((_, i) =>
-      Math.abs(interpolateCurvature(estimates, i / rate) - curvatureAt(i / rate)),
-    ),
-  );
+function advance(drive, dt) {
+  const { acceleration, curvature } = controls(drive.time + dt / 2);
+  const speed = Math.max(0, drive.speed + acceleration * dt);
+  const distance = ((drive.speed + speed) / 2) * dt;
+  const turn = curvature * distance;
+  const x = drive.x + distance * Math.cos(drive.heading + turn / 2);
+  const y = drive.y + distance * Math.sin(drive.heading + turn / 2);
+  return {
+    time: drive.time + dt,
+    x,
+    y,
+    heading: drive.heading + turn,
+    speed,
+    trail: [...drive.trail.slice(-179), [x, y]],
+  };
+}
+
+function Pedal({ label, value, kind }) {
   return (
-    <details>
-      <summary>How do we estimate curvature from samples?</summary>
-      <CurvatureChart estimates={estimates} maxError={maxError} />
-      <p>
-        Each estimate uses three consecutive positions. We interpolate between estimates and
-        extrapolate at the ends.
-      </p>
-    </details>
+    <div className={`drive-pedal drive-pedal-${kind}`}>
+      <div className="drive-pedal-track" aria-hidden="true">
+        <div className="drive-pedal-fill" style={{ height: `${value * 100}%` }} />
+      </div>
+      <span>{label}</span>
+      <strong>{Math.round(value * 100)}%</strong>
+    </div>
   );
 }
 
 export default function ActionRepresentationFigure({
-  scene,
   autoplay,
+  scene,
   onAdvance,
-  onExplore,
   startPhaseProgress,
 }) {
-  const samplesOnly = scene.id === 'samples';
-  const actions = scene.id === 'actions';
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const [elapsed, setElapsed] = useState(0);
-  const [manualReveal, setManualReveal] = useState(false);
-  const [manualEdit, setManualEdit] = useState(false);
-  const [manualTime, setManualTime] = useState(3);
-  const [sampleIndex, setSampleIndex] = useState(0);
-  const [replayStart, setReplayStart] = useState(null);
+  const driveRef = useRef(initialDrive());
+  const [drive, setDrive] = useState(driveRef.current);
+
   useEffect(() => {
-    if (replayStart === null || autoplay) return;
-    let frame = requestFrame(tick);
-    function tick(stamp) {
-      const t = Math.min(duration, (stamp - replayStart) / 1000);
-      setManualTime(t);
-      if (t < duration) frame = requestFrame(tick);
-    }
-    return () => cancelFrame(frame);
-  }, [replayStart, autoplay]);
-  useEffect(() => {
-    if (!autoplay) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches && !autoplay) return;
     const start = now();
-    const stop = startPhaseProgress('Representing motion', scene.duration, start);
+    const stop = autoplay ? startPhaseProgress('Representing motion', scene.duration, start) : null;
+    let previous = start;
+    let advanced = false;
     let frame = requestFrame(tick);
     function tick(stamp) {
-      const age = Math.min(scene.duration, stamp - start);
-      setElapsed(scene.id === 'actions' ? age : Math.floor(age / 100) * 100);
-      if (age < scene.duration) frame = requestFrame(tick);
-      else onAdvance();
+      // Bound the integration step after a background tab resumes.
+      const elapsed = Math.min(0.1, Math.max(0, (stamp - previous) / 1000));
+      previous = stamp;
+      const steps = Math.max(1, Math.ceil(elapsed / 0.025));
+      for (let i = 0; i < steps; i++) driveRef.current = advance(driveRef.current, elapsed / steps);
+      setDrive(driveRef.current);
+      if (autoplay && !advanced && stamp - start >= scene.duration) {
+        advanced = true;
+        onAdvance();
+      }
+      frame = requestFrame(tick);
     }
     return () => {
       cancelFrame(frame);
-      stop();
+      stop?.();
     };
-  }, [autoplay, onAdvance, scene, startPhaseProgress]);
-  const running = autoplay;
-  const revealed = running ? elapsed >= 1800 : manualReveal;
-  const edited = running ? actions && elapsed >= 7200 : manualEdit;
-  const time = actions
-    ? running
-      ? Math.min(6, (edited ? elapsed - 7200 : elapsed) / 1000)
-      : manualTime
-    : 3;
-  const step = running ? Math.min(4, Math.floor(elapsed / 1500)) : sampleIndex;
-  const interval = samplesOnly ? 2 : actions ? 0.5 : intervals[step];
-  const count = 1 + Math.round(duration / interval);
+  }, [autoplay, scene.duration, onAdvance, startPhaseProgress]);
+
+  const { acceleration, curvature } = controls(drive.time);
+  const throttle = Math.max(0, acceleration / 1.6);
+  const brake = Math.max(0, -acceleration / 1.6);
+  const steering = curvature / 0.08;
+  const project = ([x, y]) => [320 + (x - drive.x) * 5, 150 - (y - drive.y) * 5];
+  const trail = drive.trail
+    .map((point, i) => `${i ? 'L' : 'M'}${project(point).join(' ')}`)
+    .join(' ');
+  const angle = (-drive.heading * 180) / Math.PI;
+
   return (
-    <figure className="action-turn">
-      <Road
-        samplesOnly={samplesOnly}
-        revealed={revealed}
-        edited={edited}
-        time={time}
-        interval={interval}
-        showCar={actions || (samplesOnly && revealed)}
-      />
-      <section className="turn-panel">
-        {samplesOnly ? (
-          <>
-            <Button
-              label={revealed ? 'Show only recorded positions' : 'Reveal two possible paths'}
-              onClick={() => {
-                onExplore();
-                setManualReveal(!revealed);
-              }}
-            />
-            <p>
-              {revealed
-                ? 'Both motions agree with every recorded position. The cars show two possible poses at 3 s.'
-                : 'Each dot gives the car’s x and y at the marked time.'}
-            </p>
-          </>
-        ) : actions ? (
-          <>
-            <section className="turn-profiles">
-              <Profile
-                label="Acceleration"
-                unit="m/s²"
-                valueAt={accelerationAt}
-                min={-1.6}
-                max={1.6}
-                time={time}
-              />
-              <Profile
-                label="Curvature"
-                unit="1/m"
-                valueAt={curvatureAt}
-                min={0}
-                max={0.08}
-                time={time}
-                factor={edited ? 0.5 : 1}
-              />
-            </section>
-            <section className="action-turn-controls">
-              <Slider
-                label="Time"
-                min={0}
-                max={6}
-                step={0.05}
-                value={time}
-                formatValue={(v) => v.toFixed(1) + ' s'}
-                onChange={(v) => {
-                  onExplore();
-                  setManualEdit(edited);
-                  setReplayStart(null);
-                  setManualTime(v);
-                }}
-              />
-              <Button
-                label={edited ? 'Restore original turn' : 'Make the turn gentler'}
-                onClick={() => {
-                  onExplore();
-                  setManualTime(reduced ? time : 0);
-                  setReplayStart(reduced ? null : now());
-                  setManualEdit(!edited);
-                }}
-              />
-            </section>
-            <p>
-              {edited
-                ? 'Half the curvature. Same speed at every instant, same distance in six seconds. The dashed trace shows the original turn.'
-                : 'Dots mark half-seconds. They bunch up as the car slows. The short arc ahead of the car shows how tightly it turns.'}
-            </p>
-          </>
-        ) : (
-          <>
-            <Slider
-              label="Sample every"
-              min={0}
-              max={4}
-              step={1}
-              value={step}
-              formatValue={(v) => intervals[v] + ' s'}
-              onChange={(v) => {
-                onExplore();
-                setSampleIndex(v);
-              }}
-            />
-            <section className="turn-counts" aria-live="polite">
-              <p>
-                Sampled positions<strong>{count * 2} numbers</strong>
-                {count} positions × 2 coordinates
-              </p>
-              <p>
-                Polynomial actions<strong>9 numbers</strong>4 starting values + 5 coefficients
-              </p>
-            </section>
-            <p>
-              At {interval} s spacing, the same five coefficients generate every dot. Both
-              representations use a shared clock.
-            </p>
-            <EstimateDetail interval={interval} />
-          </>
-        )}
-      </section>
+    <figure className="action-turn drive-figure">
+      <div className="drive-stage">
+        <svg
+          className="drive-road"
+          viewBox="0 0 640 300"
+          role="img"
+          aria-label="A car follows a continuously generated path as acceleration and curvature change."
+        >
+          <defs>
+            <pattern
+              id="drive-grid"
+              width="40"
+              height="40"
+              patternUnits="userSpaceOnUse"
+              patternTransform={`translate(${(320 - drive.x * 5) % 40} ${(150 + drive.y * 5) % 40})`}
+            >
+              <path d="M40 0H0V40" fill="none" stroke="currentColor" strokeOpacity="0.12" />
+            </pattern>
+          </defs>
+          <rect width="640" height="300" fill="url(#drive-grid)" />
+          <path className="drive-trail-outer" d={trail} />
+          <path className="drive-trail" d={trail} />
+          <g transform={`translate(320 150) rotate(${angle})`} className="drive-car">
+            <rect x="-14" y="-7" width="28" height="14" rx="5" />
+            <path d="M4 -5 L8 -4 L8 4 L4 5 Z" />
+          </g>
+        </svg>
+        <div className="drive-speed">
+          <strong>{Math.round(drive.speed * 3.6)}</strong>
+          <span>km/h</span>
+        </div>
+        <div className="drive-hud" aria-label="Illustrative actuator positions">
+          <div className="drive-wheel-wrap">
+            <svg
+              className="drive-wheel"
+              viewBox="0 0 80 80"
+              aria-hidden="true"
+              style={{ transform: `rotate(${-steering * 120}deg)` }}
+            >
+              <circle cx="40" cy="40" r="32" />
+              <circle cx="40" cy="40" r="8" />
+              <path d="M9 34 L32 39 M71 34 L48 39 M40 48 L40 72" />
+            </svg>
+            <span>Steering</span>
+          </div>
+          <Pedal label="Brake" value={brake} kind="brake" />
+          <Pedal label="Throttle" value={throttle} kind="throttle" />
+        </div>
+      </div>
+      <div className="drive-readouts">
+        <p>
+          <span>Throttle / brake →</span> <strong>Acceleration</strong>{' '}
+          {acceleration >= 0 ? '+' : ''}
+          {acceleration.toFixed(2)} m/s²
+        </p>
+        <p>
+          <span>Steering →</span> <strong>Curvature</strong> {curvature >= 0 ? '+' : ''}
+          {curvature.toFixed(3)} 1/m
+        </p>
+      </div>
+      <p className="drive-explanation">
+        <strong>The essential rule of car motion</strong> is that the car moves in the direction it
+        faces. Acceleration changes speed over time. Curvature changes heading per metre, so turning
+        the wheel while stopped leaves the car facing the same way.
+      </p>
     </figure>
   );
 }

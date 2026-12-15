@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import ActionRepresentationFigure from './ActionRepresentationFigure.jsx';
+import SamplingFigure from './SamplingFigure.jsx';
 import CoverTrajectories from './CoverTrajectories.jsx';
 import HighwayAbout from './HighwayAbout.jsx';
 import useStoryCorpus from './useStoryCorpus.js';
@@ -444,14 +445,25 @@ export default function App() {
             className="story-evidence"
             aria-label="Trajectory representation interactive figure"
           >
-            <ActionRepresentationFigure
-              key={`${beat}-${playbackRun}`}
-              scene={scenes[beat]}
-              autoplay={autoplay}
-              onAdvance={advanceBeat}
-              onExplore={exploreAction}
-              startPhaseProgress={startPhaseProgress}
-            />
+            {beat === 0 ? (
+              <ActionRepresentationFigure
+                key={`${beat}-${playbackRun}`}
+                scene={scenes[beat]}
+                autoplay={autoplay}
+                onAdvance={advanceBeat}
+                onExplore={exploreAction}
+                startPhaseProgress={startPhaseProgress}
+              />
+            ) : (
+              <SamplingFigure
+                key={`${beat}-${playbackRun}`}
+                scene={scenes[beat]}
+                autoplay={autoplay}
+                onAdvance={advanceBeat}
+                onExplore={exploreAction}
+                startPhaseProgress={startPhaseProgress}
+              />
+            )}
           </section>
         </section>
       ) : (

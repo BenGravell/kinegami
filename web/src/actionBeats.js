@@ -1,23 +1,16 @@
 export const actionBeats = [
   {
-    id: 'samples',
-    title: 'Where was the car at 3 seconds?',
-    introduction:
-      'We recorded its position every two seconds. Look between the middle two dots. Which way was the car pointing halfway between them?',
-    duration: 7500,
-  },
-  {
     id: 'actions',
-    title: 'What makes the car turn?',
+    title: 'What makes a car drive?',
     introduction:
-      'From a starting position, heading and speed, two curves generate the whole drive. Acceleration changes speed. Curvature turns the car a little with each metre it travels.',
-    duration: 14500,
+      'What’s the simplest model that still drives like a car? Four numbers describe its state (x, y, heading and speed). Two actions control it. Throttle and brake set acceleration. Steering sets curvature.',
+    duration: 24000,
   },
   {
     id: 'polynomials',
     title: 'How much do we need to store?',
     introduction:
-      'For this turn, acceleration is a straight line in time and curvature is a parabola. Two coefficients describe the line and three describe the parabola. Sample the turn more often and watch the counts.',
+      'During the first six seconds, acceleration follows a line and curvature follows a parabola. Five coefficients capture both actions exactly, even between samples. How many positions does it take to trace the same turn?',
     duration: 8500,
   },
 ];

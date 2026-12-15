@@ -1449,12 +1449,190 @@ footer a {
   border-block-start: var(--border-width) solid var(--color-border);
   padding-block-start: var(--spacing-2);
 }
+.sampling-figure h3 {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-variant-numeric: tabular-nums;
+}
+.payload-comparison,
+.sample-plots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-3);
+  border-block-start: var(--border-width) solid var(--color-border);
+  padding-block-start: var(--spacing-2);
+}
+.payload-comparison > section {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+}
+.payload-squares {
+  display: grid;
+  --cell: min(2.4cqi, 0.85rem);
+  grid-template-columns: repeat(16, var(--cell));
+  grid-template-rows: repeat(8, var(--cell));
+  gap: 0.1rem;
+  margin-block-start: var(--spacing-2);
+}
+.payload-squares i {
+  background: var(--color-text-primary);
+}
+.payload-comparison > section:last-child i,
+.sample-plots .action-chart-legend span:first-child::before {
+  background: var(--color-story-action);
+}
+.payload-comparison > section:last-child h3 {
+  color: var(--color-story-action);
+}
+.sample-plots > section {
+  display: grid;
+  grid-template-rows: auto clamp(8rem, 26dvh, 17rem) auto;
+  align-content: start;
+  gap: var(--spacing-1);
+}
+.sample-plots svg {
+  width: 100%;
+  height: 100%;
+}
+@container (max-width: 32rem) {
+  .sample-plots {
+    grid-template-columns: 1fr;
+  }
+  .sample-plots > section {
+    grid-template-rows: auto 8rem auto;
+  }
+  .payload-squares {
+    gap: 0.06rem;
+  }
+}
+.drive-stage {
+  position: relative;
+  overflow: hidden;
+  background: #18252b;
+  color: #b7c8ca;
+  border-radius: 0.5rem;
+}
+.drive-road {
+  display: block;
+  width: 100%;
+  height: clamp(14rem, 42dvh, 30rem);
+}
+.drive-trail-outer,
+.drive-trail {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.drive-trail-outer {
+  stroke: #395058;
+  stroke-width: 20;
+}
+.drive-trail {
+  stroke: #a7e0d5;
+  stroke-width: 2;
+  stroke-dasharray: 4 5;
+}
+.drive-car rect {
+  fill: #f3f5e8;
+  stroke: #1b3236;
+  stroke-width: 2;
+}
+.drive-car path {
+  fill: #478d8a;
+}
+.drive-speed {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  display: flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  color: white;
+  font-variant-numeric: tabular-nums;
+}
+.drive-speed strong {
+  font-size: 2rem;
+  line-height: 1;
+}
+.drive-speed span {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+}
+.drive-hud {
+  position: absolute;
+  right: 1rem;
+  bottom: 1rem;
+  display: flex;
+  align-items: end;
+  gap: 0.65rem;
+  color: #fff;
+  text-align: center;
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.drive-wheel-wrap,
+.drive-pedal {
+  display: grid;
+  justify-items: center;
+  gap: 0.2rem;
+}
+.drive-wheel {
+  width: 3.8rem;
+  height: 3.8rem;
+  fill: none;
+  stroke: #edf4ee;
+  stroke-width: 5;
+}
+.drive-pedal-track {
+  width: 1rem;
+  height: 3.8rem;
+  display: flex;
+  align-items: end;
+  background: #ffffff25;
+  border: 1px solid #ffffff70;
+  border-radius: 2px;
+  overflow: hidden;
+}
+.drive-pedal-fill {
+  width: 100%;
+  background: #ef806f;
+}
+.drive-pedal-throttle .drive-pedal-fill {
+  background: #9cdbc0;
+}
+.drive-pedal strong {
+  font-variant-numeric: tabular-nums;
+}
+.drive-readouts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-3);
+  font-variant-numeric: tabular-nums;
+}
+.drive-readouts p {
+  border-block-start: var(--border-width) solid var(--color-border);
+  padding-block-start: var(--spacing-2);
+}
+.drive-readouts span {
+  display: block;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+.drive-explanation {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
 @media (max-width: 57rem) {
   .action-turn {
     padding: var(--spacing-2);
   }
   .turn-road {
     height: clamp(8rem, 24dvh, 15rem);
+  }
+  .drive-road {
+    height: clamp(12rem, 30dvh, 20rem);
   }
   .story-spread.story-action-representation .story-intro {
     max-block-size: none;
