@@ -119,6 +119,97 @@ const chapters = [
   },
 ];
 
+function CarModel() {
+  return (
+    <section className="car-model">
+      <p>A minimal model of forward driving</p>
+      <dl>
+        <dt>State</dt>
+        <dd>
+          <var>s</var> = (<var>x</var>, <var>y</var>, <var>θ</var>, <var>v</var>) ∈ ℝ² × S¹ × [0, ∞)
+        </dd>
+        <dd>Position, heading and speed</dd>
+        <dt>Action</dt>
+        <dd>
+          <var>u</var> = (<var>a</var>, <var>κ</var>) ∈ ℝ²
+        </dd>
+        <dd>Acceleration and curvature</dd>
+        <dt>Kinematics</dt>
+        <dd className="car-equations">
+          <math
+            display="block"
+            aria-label="x dot equals speed times cosine of heading. y dot equals speed times sine of heading. Heading rate equals speed times curvature. Speed rate equals acceleration."
+          >
+            <mtable columnalign="right center left" columnspacing="0.5em">
+              <mtr>
+                <mtd>
+                  <mover>
+                    <mi>x</mi>
+                    <mo>˙</mo>
+                  </mover>
+                </mtd>
+                <mtd>
+                  <mo>=</mo>
+                </mtd>
+                <mtd>
+                  <mi>v</mi>
+                  <mi>cos</mi>
+                  <mi>θ</mi>
+                </mtd>
+              </mtr>
+              <mtr>
+                <mtd>
+                  <mover>
+                    <mi>y</mi>
+                    <mo>˙</mo>
+                  </mover>
+                </mtd>
+                <mtd>
+                  <mo>=</mo>
+                </mtd>
+                <mtd>
+                  <mi>v</mi>
+                  <mi>sin</mi>
+                  <mi>θ</mi>
+                </mtd>
+              </mtr>
+              <mtr>
+                <mtd>
+                  <mover>
+                    <mi>θ</mi>
+                    <mo>˙</mo>
+                  </mover>
+                </mtd>
+                <mtd>
+                  <mo>=</mo>
+                </mtd>
+                <mtd>
+                  <mi>v</mi>
+                  <mi>κ</mi>
+                </mtd>
+              </mtr>
+              <mtr>
+                <mtd>
+                  <mover>
+                    <mi>v</mi>
+                    <mo>˙</mo>
+                  </mover>
+                </mtd>
+                <mtd>
+                  <mo>=</mo>
+                </mtd>
+                <mtd>
+                  <mi>a</mi>
+                </mtd>
+              </mtr>
+            </mtable>
+          </math>
+        </dd>
+      </dl>
+    </section>
+  );
+}
+
 function readRoute() {
   const [route, beat] = window.location.hash.slice(1).split('/');
   const id = route;
@@ -436,7 +527,7 @@ export default function App() {
               {scenes.map((scene, index) => (
                 <section key={scene.id} aria-hidden={index !== beat}>
                   <h2>{scene.title}</h2>
-                  <p>{scene.introduction}</p>
+                  {scene.id === 'actions' ? <CarModel /> : <p>{scene.introduction}</p>}
                 </section>
               ))}
             </section>

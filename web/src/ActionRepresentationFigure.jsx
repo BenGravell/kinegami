@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { drawFocusCar, pedalColor } from './trajectoryDrawing.js';
+import { carLength, carWidth, sceneGridSpacing } from './carSprite.js';
+import { rollout } from './rollout.js';
+import { useLayoutEffect, useEffect, useRef, useState } from 'react';
 import { now, requestFrame, cancelFrame } from './storyClock.js';
 
 // Illustrative controls: acceleration is the net longitudinal action, while
@@ -37,11 +40,75 @@ function advance(drive, dt) {
   };
 }
 
-function Pedal({ label, value, kind }) {
+const horizon = 3;
+const rate = 24;
+function drawDrive(canvas, drive, forecast) {
+  const ctx = canvas.getContext('2d');
+  const width = canvas.clientWidth,
+    height = canvas.clientHeight;
+  const ratio = window.devicePixelRatio || 1;
+  if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+  }
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  const scale = Math.min(8, width / 78, height / 76);
+  ctx.translate(width / 2, height / 2);
+  const grid = sceneGridSpacing * scale;
+  ctx.strokeStyle = 'rgba(200,215,220,0.12)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (
+    let x = ((-drive.x * scale) % grid) - Math.ceil(width / 2 / grid) * grid;
+    x < width / 2;
+    x += grid
+  ) {
+    ctx.moveTo(x, -height / 2);
+    ctx.lineTo(x, height / 2);
+  }
+  for (
+    let y = ((drive.y * scale) % grid) - Math.ceil(height / 2 / grid) * grid;
+    y < height / 2;
+    y += grid
+  ) {
+    ctx.moveTo(-width / 2, y);
+    ctx.lineTo(width / 2, y);
+  }
+  ctx.stroke();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = carWidth * scale * 1.4;
+  ctx.strokeStyle = 'rgba(185,185,185,0.35)';
+  ctx.beginPath();
+  for (const [x, y] of drive.trail) ctx.lineTo((x - drive.x) * scale, (drive.y - y) * scale);
+  ctx.stroke();
+  ctx.rotate(-drive.heading);
+  const { points, speeds } = forecast;
+  for (let i = 1; i < points.length; i++) {
+    const [x, y] = points[i - 1],
+      [u, v] = points[i];
+    if (x === u && y === v) break;
+    const gradient = ctx.createLinearGradient(x * scale, -y * scale, u * scale, -v * scale);
+    gradient.addColorStop(0, pedalColor(speeds[i - 1] - drive.speed));
+    gradient.addColorStop(1, pedalColor(speeds[i] - drive.speed));
+    ctx.strokeStyle = gradient;
+    ctx.beginPath();
+    ctx.moveTo(x * scale, -y * scale);
+    ctx.lineTo(u * scale, -v * scale);
+    ctx.stroke();
+  }
+  drawFocusCar(ctx, (carLength * scale) / 2, 0, 0, scale);
+}
+
+function Pedal({ label, value, kind, color }) {
   return (
     <div className={`drive-pedal drive-pedal-${kind}`}>
       <div className="drive-pedal-track" aria-hidden="true">
-        <div className="drive-pedal-fill" style={{ height: `${value * 100}%` }} />
+        <div
+          className="drive-pedal-fill"
+          style={{ backgroundColor: color, height: `${value * 100}%` }}
+        />
       </div>
       <span>{label}</span>
       <strong>{Math.round(value * 100)}%</strong>
@@ -88,46 +155,35 @@ export default function ActionRepresentationFigure({
   const throttle = Math.max(0, acceleration / 1.6);
   const brake = Math.max(0, -acceleration / 1.6);
   const steering = curvature / 0.08;
-  const project = ([x, y]) => [320 + (x - drive.x) * 5, 150 - (y - drive.y) * 5];
-  const trail = drive.trail
-    .map((point, i) => `${i ? 'L' : 'M'}${project(point).join(' ')}`)
-    .join(' ');
-  const angle = (-drive.heading * 180) / Math.PI;
-
+  const canvas = useRef(null);
+  const forecast = rollout(horizon * rate + 1, () => [acceleration, curvature], drive.speed, rate);
+  const color = pedalColor(forecast.speeds.at(-1) - drive.speed);
+  const repaint = useRef(null);
+  useLayoutEffect(() => {
+    const surface = canvas.current;
+    repaint.current = () => drawDrive(surface, drive, forecast);
+    repaint.current();
+  }, [drive, forecast]);
+  useLayoutEffect(() => {
+    const resize = new ResizeObserver(() => repaint.current());
+    resize.observe(canvas.current);
+    return () => resize.disconnect();
+  }, []);
   return (
     <figure className="action-turn drive-figure">
-      <div className="drive-stage">
-        <svg
+      <section className="drive-stage">
+        <canvas
+          ref={canvas}
           className="drive-road"
-          viewBox="0 0 640 300"
           role="img"
-          aria-label="A car follows a continuously generated path as acceleration and curvature change."
-        >
-          <defs>
-            <pattern
-              id="drive-grid"
-              width="40"
-              height="40"
-              patternUnits="userSpaceOnUse"
-              patternTransform={`translate(${(320 - drive.x * 5) % 40} ${(150 + drive.y * 5) % 40})`}
-            >
-              <path d="M40 0H0V40" fill="none" stroke="currentColor" strokeOpacity="0.12" />
-            </pattern>
-          </defs>
-          <rect width="640" height="300" fill="url(#drive-grid)" />
-          <path className="drive-trail-outer" d={trail} />
-          <path className="drive-trail" d={trail} />
-          <g transform={`translate(320 150) rotate(${angle})`} className="drive-car">
-            <rect x="-14" y="-7" width="28" height="14" rx="5" />
-            <path d="M4 -5 L8 -4 L8 4 L4 5 Z" />
-          </g>
-        </svg>
+          aria-label="Grey shows the past path. The next three seconds assume constant steering and pedal inputs. Blue shows a speed gain and red a speed loss relative to now."
+        />
         <div className="drive-speed">
           <strong>{Math.round(drive.speed * 3.6)}</strong>
           <span>km/h</span>
         </div>
-        <div className="drive-hud" aria-label="Illustrative actuator positions">
-          <div className="drive-wheel-wrap">
+        <section className="drive-hud" aria-label="Illustrative actuator positions">
+          <section className="drive-wheel-wrap">
             <svg
               className="drive-wheel"
               viewBox="0 0 80 80"
@@ -138,23 +194,32 @@ export default function ActionRepresentationFigure({
               <circle cx="40" cy="40" r="8" />
               <path d="M9 34 L32 39 M71 34 L48 39 M40 48 L40 72" />
             </svg>
-            <span>Steering</span>
-          </div>
-          <Pedal label="Brake" value={brake} kind="brake" />
-          <Pedal label="Throttle" value={throttle} kind="throttle" />
-        </div>
-      </div>
-      <div className="drive-readouts">
-        <p>
-          <span>Throttle / brake →</span> <strong>Acceleration</strong>{' '}
-          {acceleration >= 0 ? '+' : ''}
-          {acceleration.toFixed(2)} m/s²
-        </p>
-        <p>
-          <span>Steering →</span> <strong>Curvature</strong> {curvature >= 0 ? '+' : ''}
-          {curvature.toFixed(3)} 1/m
-        </p>
-      </div>
+
+            <p>
+              Steering → Curvature
+              <strong>
+                {curvature >= 0 ? '+' : ''}
+                {curvature.toFixed(3)} 1/m
+              </strong>
+            </p>
+          </section>
+          <section className="drive-pedals">
+            <Pedal label="Brake" value={brake} kind="brake" color={color} />
+            <Pedal label="Throttle" value={throttle} kind="throttle" color={color} />
+            <p>
+              Throttle / brake → Acceleration
+              <strong>
+                {acceleration >= 0 ? '+' : ''}
+                {acceleration.toFixed(2)} m/s²
+              </strong>
+            </p>
+          </section>
+        </section>
+      </section>
+      <p className="drive-explanation">
+        Grey shows where the car has been. The coloured path shows the next three seconds if you
+        hold the controls steady. Blue means faster than now and red means slower.
+      </p>
       <p className="drive-explanation">
         <strong>The essential rule of car motion</strong> is that the car moves in the direction it
         faces. Acceleration changes speed over time. Curvature changes heading per metre, so turning

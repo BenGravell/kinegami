@@ -2,8 +2,6 @@ export const actionBeats = [
   {
     id: 'actions',
     title: 'What makes a car drive?',
-    introduction:
-      'What’s the simplest model that still drives like a car? Four numbers describe its state (x, y, heading and speed). Two actions control it. Throttle and brake set acceleration. Steering sets curvature.',
     duration: 24000,
   },
   {
