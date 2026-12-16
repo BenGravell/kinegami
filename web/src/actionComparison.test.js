@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { compareActionModels, rolloutActions } from './actionComparison.js';
+import { compareActionModels, comparePayloads, rolloutActions } from './actionComparison.js';
 
 const report = JSON.parse(
   readFileSync(new URL('../../data/models/action-primitives.json', import.meta.url)),
@@ -37,5 +37,26 @@ test('models fit the recorded actions and measure path errors against their roll
     );
     assert.equal(model.meanGap, gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length);
     assert.equal(model.endpointGap, gaps.at(-1));
+  }
+});
+
+test('the storage comparison uses the Lagom rollout and a stored initial state', () => {
+  const drive = report.examples.find(({ id }) => id === 52175);
+  const bank = report.banks[report.candidates[report.selected_index].family];
+  const rows = comparePayloads(drive, bank, report.sample_rate);
+  const { models } = compareActionModels(drive, bank, report.sample_rate);
+  const lookup = (bytes) => rows.find((row) => row.bytes === bytes);
+  assert.equal(lookup(16).polynomial, null);
+  assert.equal(lookup(32).polynomial, models[0].meanGap);
+  assert.equal(lookup(184).polynomial, models[1].meanGap);
+  assert.equal(lookup(48).polynomial, models[2].meanGap);
+  assert.equal(lookup(48).positions.toFixed(5), '0.03398');
+  assert.equal(rows.at(-1).positions, 0);
+  assert.equal(rows.at(-1).bytes, drive.actions.length * 8);
+  assert.ok(rows.at(-1).polynomial > 0);
+  for (const row of rows.slice(1)) {
+    assert.equal(row.bytes, 4 * (row.coefficients + 4));
+    assert.equal(row.coefficients, 2 * (row.degree + 1));
+    assert.equal(row.polynomial < row.positions, row.bytes >= 48 && row.bytes < 408);
   }
 });

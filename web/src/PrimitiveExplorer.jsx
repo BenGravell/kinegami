@@ -1,11 +1,10 @@
-import { loadStoryJson } from './preloadStory.js';
+import useLagomDrive from './useLagomDrive.js';
 import {
   now as storyNow,
   requestFrame as storyRequestFrame,
   cancelFrame as storyCancelFrame,
 } from './storyClock.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import reportUrl from '../../data/models/action-primitives.json?url';
 import histogram from '../../data/models/action-error-histogram.json';
 import { compareActionModels } from './actionComparison.js';
 import FitPlot from './FitPlot.jsx';
@@ -129,9 +128,7 @@ function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgre
     };
   }, [autoplay, beat, onAdvance, startPhaseProgress]);
 
-  const { family } = report.candidates[report.selected_index];
-  const drive = report.examples.find((example) => example.id === 52175);
-  const bank = report.banks[family];
+  const { drive, bank } = report;
   const { models, actionPlots, pathBounds, referencePath } = useMemo(() => {
     const rate = report.sample_rate;
     const { models, referencePath } = compareActionModels(drive, bank, rate);
@@ -220,22 +217,7 @@ export default function PrimitiveExplorer({
   onAdvance,
   startPhaseProgress,
 }) {
-  const [report, setReport] = useState(null);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    const controller = new AbortController();
-    loadStoryJson(reportUrl)
-      .then((data) => {
-        if (!data.examples.some((example) => example.id === 52175)) {
-          throw new Error('Could not load drive 52175.');
-        }
-        if (!controller.signal.aborted) setReport(data);
-      })
-      .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
-      });
-    return () => controller.abort();
-  }, []);
+  const { report, error } = useLagomDrive();
   if (error) return <p role="alert">{error}</p>;
   return report ? (
     <Experiment

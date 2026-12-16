@@ -8,7 +8,7 @@ export const actionBeats = [
     id: 'polynomials',
     title: 'How much do we need to store?',
     introduction:
-      'During the first six seconds, acceleration follows a line and curvature follows a parabola. Five coefficients capture both actions exactly, even between samples. How many positions does it take to trace the same turn?',
-    duration: 8500,
+      'Each square represents one 32-bit float (4 bytes). On this five-second drive, XY samples win through 40 bytes. From 48 to 328 bytes, polynomial actions give less error at every size shown, including the cost of the starting state. How many coefficients are enough?',
+    duration: 12000,
   },
 ];

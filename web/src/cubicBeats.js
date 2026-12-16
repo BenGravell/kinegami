@@ -4,7 +4,7 @@ export const cubicBeats = [
     title: 'Too simple',
     model: 'Linear actions',
     introduction:
-      'A straight line keeps the trend but can miss a driver easing off the brake or straightening out after a turn.',
+      'Let’s replay the same drive. With two coefficients per action, a straight line can miss the moment a driver eases off the brake or straightens out after a turn.',
   },
   {
     id: 'complex',
@@ -18,7 +18,7 @@ export const cubicBeats = [
     title: 'Just right',
     model: 'Cubic actions',
     introduction:
-      'Eight coefficients give the fitted curves room to bend: four each for acceleration and curvature. Both rollouts start from the same pose and speed to isolate the effect of the fit.',
+      'Eight coefficients and four starting values fit in 48 bytes. On this drive, cubic actions reduce mean position error from 3.40 cm for six XY samples to 2.51 cm.',
   },
 ];
 

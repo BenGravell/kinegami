@@ -267,7 +267,7 @@ export default function App() {
   const dataset = page === 'dataset';
   const { catalog, clusters, catalogError, clusterError } = useStoryCorpus(page);
   const startPhaseProgress = useCallback(
-    (label, duration, start = storyNow()) => {
+    (label, duration, start = storyNow(), onProgress) => {
       if (!autoplay) return () => {};
       const phases =
         page === 'dataset'
@@ -287,6 +287,7 @@ export default function App() {
       function update(now) {
         const fraction = Math.min(1, Math.max(0, (now - start) / duration));
         meter.value = range[0] + (range[1] - range[0]) * fraction;
+        onProgress?.(fraction);
         if (fraction < 1) request = storyRequestFrame(update);
         else if (range[1] === 1) setPlaybackComplete(true);
       }
@@ -550,7 +551,6 @@ export default function App() {
                 key={`${beat}-${playbackRun}`}
                 scene={scenes[beat]}
                 autoplay={autoplay}
-                onAdvance={advanceBeat}
                 onExplore={exploreAction}
                 startPhaseProgress={startPhaseProgress}
               />

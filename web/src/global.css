@@ -1508,62 +1508,6 @@ footer a {
   border-block-start: var(--border-width) solid var(--color-border);
   padding-block-start: var(--spacing-2);
 }
-.sampling-figure h3 {
-  margin: 0;
-  font-size: var(--font-size-base);
-  font-variant-numeric: tabular-nums;
-}
-.payload-comparison,
-.sample-plots {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--spacing-3);
-  border-block-start: var(--border-width) solid var(--color-border);
-  padding-block-start: var(--spacing-2);
-}
-.payload-comparison > section {
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-}
-.payload-squares {
-  display: grid;
-  --cell: min(2.4cqi, 0.85rem);
-  grid-template-columns: repeat(16, var(--cell));
-  grid-template-rows: repeat(8, var(--cell));
-  gap: 0.1rem;
-  margin-block-start: var(--spacing-2);
-}
-.payload-squares i {
-  background: var(--color-text-primary);
-}
-.payload-comparison > section:last-child i,
-.sample-plots .action-chart-legend span:first-child::before {
-  background: var(--color-story-action);
-}
-.payload-comparison > section:last-child h3 {
-  color: var(--color-story-action);
-}
-.sample-plots > section {
-  display: grid;
-  grid-template-rows: auto clamp(8rem, 26dvh, 17rem) auto;
-  align-content: start;
-  gap: var(--spacing-1);
-}
-.sample-plots svg {
-  width: 100%;
-  height: 100%;
-}
-@container (max-width: 32rem) {
-  .sample-plots {
-    grid-template-columns: 1fr;
-  }
-  .sample-plots > section {
-    grid-template-rows: auto 8rem auto;
-  }
-  .payload-squares {
-    gap: 0.06rem;
-  }
-}
 .drive-stage {
   position: relative;
   overflow: hidden;
@@ -1748,13 +1692,6 @@ footer a {
     font-size: var(--font-size-sm);
   }
 }
-.action-curvature {
-  display: grid;
-  grid-template-rows: auto minmax(5rem, 1fr) auto;
-  min-block-size: 0;
-  gap: var(--spacing-1);
-}
-
 /* Keep both trajectory scenes within the chapter frame. */
 .story-action-representation .story-evidence {
   overflow: clip;
@@ -1777,21 +1714,12 @@ footer a {
 }
 .story-action-representation .sampling-figure {
   position: relative;
-  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
-}
-.story-action-representation .sample-plots {
-  min-height: 0;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.story-action-representation .sample-plots > section {
-  min-height: 0;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-}
-.story-action-representation .payload-squares {
-  --cell: min(2.4cqi, 0.65rem, 1.4dvh);
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
 }
 .story-action-representation details[open] {
   position: absolute;
+  max-block-size: calc(100% - 2 * var(--spacing-2));
+  overflow-y: auto;
   inset: auto var(--spacing-2) var(--spacing-2);
   z-index: 1;
   padding: var(--spacing-2);
@@ -1806,68 +1734,9 @@ footer a {
   .story-action-representation .sampling-figure {
     font-size: var(--font-size-sm);
   }
-  .story-action-representation .sampling-figure h3 {
-    font-size: var(--font-size-sm);
-  }
-  .story-action-representation .sample-plots,
-  .story-action-representation .payload-comparison {
-    gap: var(--spacing-2);
-    padding-block-start: var(--spacing-1);
-  }
   .story-action-representation .drive-road {
     height: 100%;
   }
-}
-
-.action-curvature svg {
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  overflow: visible;
-  font: 11px var(--font-family-body);
-  fill: var(--color-text-secondary);
-}
-
-.action-chart-axis {
-  stroke: var(--color-border);
-  stroke-width: 1;
-}
-
-.action-chart-discrete {
-  fill: none;
-  stroke: var(--color-text-primary);
-  stroke-width: 2;
-  stroke-dasharray: 3 3;
-}
-
-.action-chart-point {
-  fill: var(--color-text-primary);
-}
-
-.action-chart-polynomial {
-  fill: none;
-  stroke: var(--color-story-action);
-  stroke-width: 3;
-}
-
-.action-chart-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--spacing-3);
-}
-
-.action-chart-legend span::before {
-  content: '';
-  display: inline-block;
-  inline-size: 1rem;
-  margin-inline-end: var(--spacing-1);
-  vertical-align: middle;
-  border-block-start: 2px solid var(--color-story-action);
-}
-
-.action-chart-legend span + span::before {
-  border-color: var(--color-text-primary);
-  border-block-start-style: dashed;
 }
 
 .cluster-map-stage {
@@ -2141,5 +2010,153 @@ footer a {
     .highway-panel {
       transition: none;
     }
+  }
+}
+.sampling-figure {
+  --fit-ink: var(--color-story-action);
+}
+.sampling-figure .fit-legend {
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+.payload-plot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(10rem, 27cqi, 14rem);
+  min-height: 0;
+  align-items: center;
+}
+.payload-plot svg {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  fill: var(--color-text-secondary);
+  font: 1rem var(--font-family-body);
+  font-variant-numeric: tabular-nums;
+}
+.payload-plot .plot-title,
+.payload-plot [aria-pressed='true'] {
+  fill: var(--color-text-primary);
+  font-weight: bold;
+}
+.payload-plot [role='button'] {
+  cursor: pointer;
+}
+.payload-plot [role='button']:focus:not(:focus-visible) {
+  outline: none;
+}
+.payload-plot [role='button']:hover rect {
+  fill: var(--color-text-primary);
+  opacity: 0.05;
+}
+.payload-plot .polynomial {
+  color: var(--fit-ink);
+}
+.payload-plot .positions {
+  color: var(--color-text-primary);
+}
+.payload-labels {
+  fill: var(--fit-ink);
+  font-weight: bold;
+  stroke: var(--color-background-surface);
+  stroke-width: 4;
+  paint-order: stroke;
+}
+.payload-labels .positions {
+  fill: currentColor;
+}
+.payload-plot aside {
+  display: grid;
+  gap: var(--spacing-3);
+  padding: var(--spacing-3);
+  background: var(--color-background-muted);
+  border-inline-start: 0.15rem solid currentColor;
+  font-variant-numeric: tabular-nums;
+}
+.payload-plot strong {
+  display: block;
+  font-size: var(--font-size-xl);
+  color: inherit;
+}
+.payload-squares {
+  display: grid;
+  grid-template-columns: repeat(17, 1fr);
+  grid-template-rows: repeat(6, 1fr);
+  gap: 0.08rem;
+  aspect-ratio: 17 / 6;
+}
+.payload-squares i {
+  background: currentColor;
+}
+.payload-squares .initial-state {
+  background: transparent;
+  border: var(--border-width) solid currentColor;
+}
+.payload-mobile-leader {
+  display: none;
+}
+.payload-scrubber {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+.payload-scrubber input {
+  flex: 1;
+  min-inline-size: 0;
+  accent-color: var(--fit-ink);
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .payload-focus {
+    animation: mark-payload 0.4s ease-out;
+  }
+}
+@keyframes mark-payload {
+  from {
+    r: 16;
+    opacity: 0.25;
+  }
+}
+@container (max-width: 30rem) {
+  .story-action-representation .sampling-figure {
+    align-content: center;
+    grid-template-rows: auto minmax(0, calc(82cqi + 4.5rem)) auto auto;
+  }
+  .payload-leader {
+    display: none;
+  }
+  .payload-mobile-leader {
+    display: block;
+  }
+  .payload-plot {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .payload-plot aside {
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--spacing-1);
+    padding: var(--spacing-2);
+    border-inline: none;
+    border-block-start: 0.15rem solid currentColor;
+  }
+  .payload-plot aside p {
+    grid-row: 1 / 3;
+    font-size: var(--font-size-xs);
+  }
+  .payload-plot aside p:first-of-type {
+    grid-column: 2;
+  }
+  .payload-plot aside p:last-of-type {
+    grid-column: 3;
+  }
+  .payload-plot strong {
+    font-size: var(--font-size-base);
+  }
+  .payload-plot svg {
+    font-size: 1.125rem;
+    height: auto;
+    max-height: 100%;
+    align-self: end;
   }
 }
