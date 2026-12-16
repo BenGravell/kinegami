@@ -18,7 +18,7 @@ export const cubicBeats = [
     title: 'Just right',
     model: 'Cubic actions',
     introduction:
-      'Eight coefficients and four starting values fit in 48 bytes. On this drive, cubic actions reduce mean position error from 3.40 cm for six XY samples to 2.51 cm.',
+      'Eight coefficients and four starting values fit in 48 bytes. On this drive, cubic actions keep mean position error to 2.51 cm and give us two curves we can vary to explore new maneuvers.',
   },
 ];
 

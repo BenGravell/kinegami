@@ -46,6 +46,13 @@ test('the storage comparison uses the Lagom rollout and a stored initial state',
   const rows = comparePayloads(drive, bank, report.sample_rate);
   const { models } = compareActionModels(drive, bank, report.sample_rate);
   const lookup = (bytes) => rows.find((row) => row.bytes === bytes);
+  assert.equal(lookup(16).sampled, null);
+  assert.equal(lookup(16).splines, lookup(16).positions);
+  assert.equal(lookup(32).splines.toFixed(5), '0.04075');
+  assert.equal(lookup(48).splines.toFixed(5), '0.01247');
+  assert.equal(lookup(48).sampled.toFixed(5), '0.83595');
+  assert.ok(lookup(64).polynomial < lookup(64).splines);
+  assert.equal(rows.at(-1).splines, 0);
   assert.equal(lookup(16).polynomial, null);
   assert.equal(lookup(32).polynomial, models[0].meanGap);
   assert.equal(lookup(184).polynomial, models[1].meanGap);

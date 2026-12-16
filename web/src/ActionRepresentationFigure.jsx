@@ -8,7 +8,7 @@ import { now, requestFrame, cancelFrame } from './storyClock.js';
 
 // Illustrative controls: acceleration is the net longitudinal action, while
 // curvature is the change in heading per metre travelled.
-function controls(t) {
+function sampleControls(t) {
   if (t <= 6) {
     return {
       acceleration: -1.6 + 0.5 * t,
@@ -18,6 +18,18 @@ function controls(t) {
   return {
     acceleration: 1.4 * Math.cos((t - 6) * 0.32),
     curvature: -0.08 * Math.sin((t - 6) / 1.5),
+  };
+}
+
+// The dashboard replays one sampled pair per second, interpolated in time.
+function controls(t) {
+  const second = Math.floor(t);
+  const fraction = t - second;
+  const from = sampleControls(second);
+  const to = sampleControls(second + 1);
+  return {
+    acceleration: from.acceleration + fraction * (to.acceleration - from.acceleration),
+    curvature: from.curvature + fraction * (to.curvature - from.curvature),
   };
 }
 

@@ -5,6 +5,12 @@ import useLagomDrive from './useLagomDrive.js';
 
 const tour = [1, 1, 2, 3, 3, 5, 7, 11, 15, 20, 20, 20, 11, 5, 3, 3, 3];
 const highlights = { 1: 'Linear', 3: 'Cubic', 20: 'Degree 20' };
+const methods = [
+  ['positions', 'XY samples', '6 4'],
+  ['splines', 'XY splines', ''],
+  ['sampled', 'Sampled actions', '2 3'],
+  ['polynomial', 'Action polynomials', ''],
+];
 const ticks = [
   [1, '1 m'],
   [0.1, '10 cm'],
@@ -27,18 +33,16 @@ function formatGap(metres) {
 
 function PayloadPlot({ rows, selected, select }) {
   const row = rows[selected];
-  const focus = row.polynomial === null || row.positions === 0 ? 'positions' : 'polynomial';
+  const best = Math.min(...methods.map(([key]) => row[key] ?? Infinity));
   const min = rows[0].bytes;
   const max = rows.at(-1).bytes;
   const x = (i) => 76 + (378 * Math.log(rows[i].bytes / min)) / Math.log(max / min);
   const boundary = (i) => (i === 0 ? 57 : i === rows.length ? 474 : (x(i - 1) + x(i)) / 2);
   // A 10 nm linear region keeps zero and the smallest fitted error distinct.
   const symlog = (gap) => Math.sign(gap) * Math.log1p(Math.abs(gap) / 1e-8);
-  const y = (gap) => 348 - (305 * symlog(gap)) / symlog(1.5);
+  const y = (gap) => 348 - (305 * symlog(gap)) / symlog(4);
   const cx = x(selected);
-  const cy = y(row[focus]);
-  const tip = cx + 18;
-  const bend = (510 - tip) * 0.48;
+
   const model = highlights[row.degree] ?? 'Degree ' + row.degree;
   return (
     <section className="payload-plot">
@@ -49,7 +53,7 @@ function PayloadPlot({ rows, selected, select }) {
         role="group"
       >
         <text x="8" y="16" className="plot-title">
-          Approximation error
+          Mean position error
         </text>
         {ticks.map(([tick, label]) => (
           <g key={tick} transform={`translate(0 ${y(tick)})`}>
@@ -62,7 +66,8 @@ function PayloadPlot({ rows, selected, select }) {
         <text x="254" y="408" textAnchor="middle" className="plot-title">
           Payload size (bytes)
         </text>
-        {['positions', 'polynomial'].map((key) => (
+        <line x1={cx} x2={cx} y1="30" y2="357" stroke="currentColor" opacity=".45" />
+        {methods.map(([key, , dash]) => (
           <g key={key} className={key}>
             <polyline
               points={rows
@@ -71,7 +76,7 @@ function PayloadPlot({ rows, selected, select }) {
               fill="none"
               stroke="currentColor"
               strokeWidth="2.5"
-              strokeDasharray={key === 'positions' ? '6 5' : undefined}
+              strokeDasharray={dash}
             />
             {rows.map(
               (d, i) =>
@@ -87,58 +92,28 @@ function PayloadPlot({ rows, selected, select }) {
             )}
           </g>
         ))}
-        <g className="payload-labels">
-          {rows.map(
-            (d, i) =>
-              highlights[d.degree] && (
-                <text
-                  key={d.degree}
-                  x={x(i) + (d.degree === 1 ? 12 : -7)}
-                  y={y(d.polynomial) + (d.degree === 1 ? -10 : 22)}
-                  textAnchor={d.degree === 1 ? 'start' : 'end'}
-                >
-                  {highlights[d.degree]}
-                </text>
-              ),
-          )}
-          <text x="440" y="353" textAnchor="end" className="positions">
-            All XY samples
-          </text>
-        </g>
-        <g className={focus} pointerEvents="none">
-          <path
-            className="payload-leader"
-            d={`M510 166 C${510 - bend} 166 ${tip + bend} ${cy} ${tip} ${cy}`}
-            stroke="currentColor"
-            strokeWidth="1.5"
-            fill="none"
-          />
-          <path
-            className="payload-mobile-leader"
-            d={`M493 416 C493 ${cy + 24} ${tip + (493 - tip) * 0.8} ${cy} ${tip} ${cy}`}
-            stroke="currentColor"
-            strokeWidth="1.5"
-            fill="none"
-          />
-          <path d={`M${cx + 12} ${cy} l10 -6 v12 Z`} fill="currentColor" />
-          <circle
-            key={row.bytes}
-            className="payload-focus"
-            cx={cx}
-            cy={cy}
-            r="10"
-            stroke="currentColor"
-            strokeWidth="2"
-            fill="none"
-          />
-        </g>
+        {methods.map(
+          ([key]) =>
+            row[key] !== null && (
+              <circle
+                key={key}
+                className={key + ' payload-focus'}
+                cx={cx}
+                cy={y(row[key])}
+                r="7"
+                stroke="currentColor"
+                strokeWidth="2"
+                fill="none"
+              />
+            ),
+        )}
         {rows.map((d, i) => (
           <g
             key={d.bytes}
             role="button"
             tabIndex="0"
             aria-pressed={i === selected}
-            aria-label={`${d.bytes} bytes, polynomial ${formatGap(d.polynomial)}, XY samples ${formatGap(d.positions)}`}
+            aria-label={`${d.bytes} bytes, ${methods.map(([key, label]) => label + ' ' + formatGap(d[key])).join(', ')}`}
             onClick={() => select(i)}
             onKeyDown={(event) => {
               if (['Enter', ' '].includes(event.key)) {
@@ -162,26 +137,34 @@ function PayloadPlot({ rows, selected, select }) {
           </g>
         ))}
       </svg>
-      <aside className={focus} aria-live="polite">
-        <strong>{row.bytes} bytes</strong>
-        <section className="payload-squares" aria-label={row.bytes / 4 + ' 32-bit floats'}>
-          {Array.from({ length: row.bytes / 4 }, (_, i) => (
-            <i key={i} className={focus === 'polynomial' && i < 4 ? 'initial-state' : undefined} />
-          ))}
+      <aside aria-live="polite">
+        <section>
+          <strong>{row.bytes} bytes</strong>
+          <div className="payload-squares" aria-label={row.bytes / 4 + ' 32-bit floats'}>
+            {Array.from({ length: row.bytes / 4 }, (_, i) => (
+              <i key={i} className={i < 4 ? 'initial-state' : undefined} />
+            ))}
+          </div>
         </section>
-        <p className="polynomial">
-          {row.coefficients ? (
-            <>
-              {model} · {row.coefficients} coefficients + 4 state values
-              <strong>{formatGap(row.polynomial)}</strong>
-            </>
-          ) : (
-            'State alone fills 16 bytes.'
-          )}
-        </p>
-        <p className="positions">
-          {row.bytes / 8} XY samples<strong>{formatGap(row.positions)}</strong>
-        </p>
+        <small>
+          {row.bytes / 8} XY samples
+          <br />
+          {row.coefficients
+            ? `or 4 state values + either ${row.coefficients / 2} action ${row.coefficients === 2 ? 'pair' : 'pairs'} or ${row.coefficients} coefficients (${model})`
+            : 'State alone fills 16 bytes.'}
+        </small>
+        {methods.map(([key, label, dash]) => (
+          <p key={key} className={key}>
+            <svg aria-hidden="true" viewBox="0 0 24 6">
+              <path d="M0 3H24" stroke="currentColor" strokeWidth="3" strokeDasharray={dash} />
+            </svg>
+            {label}
+            <strong>
+              {formatGap(row[key])}
+              {row[key] === best && <span aria-label="Lowest error"> ✓</span>}
+            </strong>
+          </p>
+        ))}
       </aside>
     </section>
   );
@@ -210,16 +193,6 @@ export default function SamplingFigure({ scene, autoplay, onExplore, startPhaseP
   }
   return (
     <figure className="action-turn turn-panel sampling-figure">
-      <ul className="fit-legend">
-        <li>
-          <i className="fit-key" />
-          Polynomial actions
-        </li>
-        <li>
-          <i className="fit-key fit-key-reference" />
-          XY samples
-        </li>
-      </ul>
       <PayloadPlot rows={rows} selected={index} select={select} />
       <label className="payload-scrubber">
         Payload
@@ -234,20 +207,23 @@ export default function SamplingFigure({ scene, autoplay, onExplore, startPhaseP
         <output>{rows[index].bytes} bytes</output>
       </label>
       <details>
-        <summary>How do we compare the two?</summary>
+        <summary>How do we compare the four?</summary>
         <p>
-          We count each coordinate, state value and coefficient as a 32-bit floating-point number
-          (IEEE 754 binary32). The four outlined squares store the initial x, y, heading and speed
-          needed to simulate the fitted actions. XY samples include the starting position. Both
-          methods use the same clock. We join evenly spaced samples (rounded to the nearest frame)
-          with straight lines.
+          Each square represents one 32-bit float (IEEE 754 binary32). Both XY methods store the
+          same positions. We join them with straight lines or fit natural cubic splines to x and y
+          over time. The splines need no extra stored slopes.
         </p>
         <p>
-          We average position error over 51 frames before float32 rounding. XY samples win through
-          40 bytes. Polynomials form the Pareto frontier from 48 to 328 bytes among the budgets
-          shown. At {rows.at(-1).bytes} bytes, all 51 positions fit exactly. Payload size uses a
-          logarithmic scale. The error scale is nearly linear close to zero and logarithmic for
-          larger errors.
+          For both action methods the four outlined squares store initial x, y, heading and speed.
+          We either interpolate acceleration and curvature linearly between samples (holding a
+          single pair constant) or fit a polynomial to each channel using all frames. We simulate
+          both from the same state.
+        </p>
+        <p>
+          Samples use evenly spaced times rounded to the nearest frame. We average distance from the
+          full action replay at all 51 frames before float32 rounding. A check marks the lowest
+          error at the selected budget. The storage axis is logarithmic. The error axis is
+          logarithmic except near zero.
         </p>
       </details>
     </figure>

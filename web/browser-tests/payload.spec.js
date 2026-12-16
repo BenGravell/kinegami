@@ -4,7 +4,7 @@ test('payload selection follows story playback and can be explored manually', as
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.clock.install();
   await page.goto('/#action-representation/polynomials');
-  await expect(page.getByText(/Each square represents one 32-bit float/)).toBeVisible();
+  await expect(page.getByText(/At 48 bytes, XY splines/)).toBeVisible();
   const panel = page.locator('.payload-plot aside');
   await expect(panel).toContainText('2.51 cm');
   await page.locator('.story-playback').click();
@@ -27,7 +27,7 @@ test('payload selection follows story playback and can be explored manually', as
   await expect(panel).toContainText('3.40 cm');
   await page.getByRole('slider').press('End');
   await expect(panel).toContainText('408 bytes');
-  await expect(panel).toContainText('51 XY samples0 cm');
+  await expect(panel).toContainText('51 XY samples');
   await expect(page.locator('.payload-squares i')).toHaveCount(102);
   const xy = page.locator('.payload-plot svg g.positions').first();
   const endpoint = await xy

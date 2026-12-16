@@ -64,16 +64,72 @@ export function compareActionModels(drive, bank, rate, degrees = [1, 20, 3]) {
     const basis = (degree <= 3 ? cubic : complex).slice(0, degree + 1);
     const fitted = fit(actions, basis);
     const path = rolloutActions(fitted, speed, rate);
-    const gaps = referencePath.map(([x, y], i) => Math.hypot(x - path[i][0], y - path[i][1]));
+
     return {
       fitted,
       path,
       terms: basis.length * 2,
-      meanGap: gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length,
-      endpointGap: gaps.at(-1),
+      meanGap: meanGap(referencePath, path),
+      endpointGap: Math.hypot(...referencePath.at(-1).map((value, k) => value - path.at(-1)[k])),
     };
   });
   return { referencePath, models };
+}
+
+// Solve the tridiagonal system for the second derivatives at the knots.
+// Natural endpoints have zero second derivative, so no slopes need storing.
+function secondDerivatives(times, values) {
+  const upper = [0];
+  const rhs = [0];
+  const m = Array(times.length).fill(0);
+  for (let i = 1; i < times.length - 1; i++) {
+    const h = times[i] - times[i - 1];
+    const g = times[i + 1] - times[i];
+    const pivot = 2 * (h + g) - h * upper[i - 1];
+    const slopeChange = (values[i + 1] - values[i]) / g - (values[i] - values[i - 1]) / h;
+    upper[i] = g / pivot;
+    rhs[i] = (6 * slopeChange - h * rhs[i - 1]) / pivot;
+  }
+  for (let i = times.length - 2; i > 0; i--) m[i] = rhs[i] - upper[i] * m[i + 1];
+  return m;
+}
+
+export function samplePairs(series, count, spline = false) {
+  const times = Array.from({ length: count }, (_, i) =>
+    count === 1 ? 0 : Math.round((i * (series.length - 1)) / (count - 1)),
+  );
+  const knots = times.map((t) => series[t]);
+  if (count === 1) return { knots, path: series.map(() => knots[0]) };
+  const m =
+    spline &&
+    [0, 1].map((k) =>
+      secondDerivatives(
+        times,
+        knots.map((pair) => pair[k]),
+      ),
+    );
+  let i = 0;
+  const path = series.map((_, t) => {
+    if (t > times[i + 1]) i++;
+    if (t === times[i + 1]) return knots[i + 1];
+    const h = times[i + 1] - times[i];
+    const u = (t - times[i]) / h;
+    const v = 1 - u;
+    return knots[i].map((value, k) => {
+      const linear = v * value + u * knots[i + 1][k];
+      return spline
+        ? linear + (h * h * ((v ** 3 - v) * m[k][i] + (u ** 3 - u) * m[k][i + 1])) / 6
+        : linear;
+    });
+  });
+  return { knots, path };
+}
+
+export function meanGap(reference, path) {
+  return (
+    reference.reduce((sum, [x, y], i) => sum + Math.hypot(x - path[i][0], y - path[i][1]), 0) /
+    reference.length
+  );
 }
 
 export function comparePayloads(drive, bank, rate) {
@@ -86,26 +142,16 @@ export function comparePayloads(drive, bank, rate) {
   const { models, referencePath } = compareActionModels(drive, bank, rate, degrees);
   return samples.map((pairs, index) => {
     const model = models[index - 1];
-    const frames = Array.from({ length: pairs }, (_, i) =>
-      Math.round((i * (referencePath.length - 1)) / (pairs - 1)),
-    );
-    let segment = 0;
-    const gaps = referencePath.map(([x, y], i) => {
-      if (i > frames[segment + 1]) segment++;
-      if (i === frames[segment + 1]) return 0;
-      const start = frames[segment];
-      const end = frames[segment + 1];
-      const f = (i - start) / (end - start);
-      const [ax, ay] = referencePath[start];
-      const [bx, by] = referencePath[end];
-      return Math.hypot(x - ax - f * (bx - ax), y - ay - f * (by - ay));
-    });
+    const error = (path) => meanGap(referencePath, path);
+    const sampled = model && samplePairs(drive.actions, pairs - 2).path;
     return {
       degree: degrees[index - 1] ?? null,
       bytes: pairs * 2 * Float32Array.BYTES_PER_ELEMENT,
       coefficients: model?.terms ?? 0,
       polynomial: model?.meanGap ?? null,
-      positions: gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length,
+      positions: error(samplePairs(referencePath, pairs).path),
+      splines: error(samplePairs(referencePath, pairs, true).path),
+      sampled: sampled ? error(rolloutActions(sampled, drive.speed, rate)) : null,
     };
   });
 }

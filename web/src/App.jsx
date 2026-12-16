@@ -123,7 +123,11 @@ const chapters = [
 function CarModel() {
   return (
     <section className="car-model">
-      <p>A minimal model of car motion</p>
+      <p>
+        What if we recorded what the driver did? In this example we sample acceleration and
+        curvature once a second. Between samples, each changes linearly. The car model turns those
+        actions into a path.
+      </p>
       <dl>
         <dt>State</dt>
         <dd>
@@ -246,6 +250,8 @@ export default function App() {
   const ActionFigure = {
     actions: ActionRepresentationFigure,
     representations: TrajectoryFigure,
+    splines: TrajectoryFigure,
+    maneuver: TrajectoryFigure,
     polynomials: SamplingFigure,
   }[scenes?.[beat]?.id];
   const nextBeat = scenes?.[beat + 1];
