@@ -13,5 +13,5 @@ export const carSprite = {
 export const carLength = 4.5;
 export const carWidth = 1.8;
 
-// Cover grid spacing in the same world units as vehicles and trajectories.
+// Shared world-space grid, one line every 40 units at the cover’s 7.5 units per metre.
 export const sceneGridSpacing = 40 / 7.5;

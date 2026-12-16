@@ -1,10 +1,18 @@
-import { drawFocusCar, speedColor, speedColorChannels } from './trajectoryDrawing.js';
+import {
+  drawBackdrop,
+  drawTrails,
+  drawVehicle,
+  sceneColors,
+  speedColor,
+  speedColorChannels,
+} from './trajectoryDrawing.js';
+import { prepareCanvas } from './useSceneCanvas.js';
 import { loadStoryJson } from './preloadStory.js';
 import { useLayoutEffect, useRef } from 'react';
 import continuousUrl from '../../data/models/continuous-speed-bank.json?url';
 import { continuousSpeedCoefficients, rescaleSpeedCoefficients } from './continuousSpeed.js';
 import { rolloutCoefficients } from './rollout.js';
-import { carLength, carSprite, carWidth, sceneGridSpacing } from './carSprite.js';
+import { carLength, carWidth } from './carSprite.js';
 
 const width = 960;
 const height = 1040;
@@ -141,28 +149,16 @@ function highlightSpeed(time) {
   return 1 + 19 * (randomUnit(index + 900) * (1 - smooth) + randomUnit(index + 901) * smooth);
 }
 
-function makeCarSprites() {
-  return ['#777777', '#777777', '#777777'].map((color) => {
-    const sprite = document.createElement('canvas');
-    sprite.width = 24;
-    sprite.height = 14;
-    const drawing = sprite.getContext('2d');
-    drawing.fillStyle = color;
-    drawing.beginPath();
-    drawing.roundRect(1, 2, carSprite.width, carSprite.height, carSprite.bodyRadius);
-    drawing.fill();
-    drawing.fillStyle = 'rgba(255,255,255,0.65)';
-    drawing.beginPath();
-    drawing.roundRect(
-      1 + carSprite.windowX,
-      2 + carSprite.windowY,
-      carSprite.windowWidth,
-      carSprite.windowHeight,
-      carSprite.windowRadius,
-    );
-    drawing.fill();
-    return sprite;
-  });
+// Cache the shared actor geometry for the hundreds of background cars.
+function makeActorSprite(colors) {
+  const sprite = document.createElement('canvas');
+  const resolution = 20;
+  sprite.width = carLength * resolution;
+  sprite.height = carWidth * resolution;
+  const ctx = sprite.getContext('2d');
+  ctx.scale(resolution, resolution);
+  drawVehicle(ctx, carLength / 2, carWidth / 2, 0, colors, { actor: true });
+  return sprite;
 }
 
 // Weight dictionary entries by the inverse density of their sampled positions.
@@ -194,7 +190,7 @@ function spatialDictionaryWeights(bank, dictionary) {
   });
 }
 
-function drawParticles(context, bank, dictionary, weights, time, particles, sprites) {
+function drawParticles(context, bank, dictionary, weights, time, particles, sprite) {
   context.save();
   context.lineCap = 'round';
   for (let band = 0; band < 3; band++) {
@@ -263,49 +259,12 @@ function drawParticles(context, bank, dictionary, weights, time, particles, spri
         context.globalAlpha = [0.7, 0.6, 0.5][band] * visible;
         const lengthPixels = carLength * scale * visible;
         const widthPixels = carWidth * scale * visible;
-        context.drawImage(
-          sprites[band],
-          1,
-          2,
-          carSprite.width,
-          carSprite.height,
-          -lengthPixels,
-          -widthPixels / 2,
-          lengthPixels,
-          widthPixels,
-        );
+        context.drawImage(sprite, -lengthPixels, -widthPixels / 2, lengthPixels, widthPixels);
         context.restore();
       }
     }
   }
   context.restore();
-}
-
-function drawBackdrop(context, colors) {
-  const gridSpacing = sceneGridSpacing * scale;
-  context.fillStyle = colors.panel;
-  context.fillRect(0, 0, width, height);
-  context.strokeStyle = colors.grid;
-  context.lineWidth = 1;
-  context.globalAlpha = 0.2;
-  context.beginPath();
-  for (let x = origin[0] % gridSpacing; x < width; x += gridSpacing) {
-    context.moveTo(x + 0.5, 0);
-    context.lineTo(x + 0.5, height);
-  }
-  for (let y = origin[1] % gridSpacing; y < height; y += gridSpacing) {
-    context.moveTo(0, y + 0.5);
-    context.lineTo(width, y + 0.5);
-  }
-  context.stroke();
-  context.globalAlpha = 0.5;
-  context.beginPath();
-  context.moveTo(40, origin[1] + 0.5);
-  context.lineTo(920, origin[1] + 0.5);
-  context.moveTo(origin[0] + 0.5, 40);
-  context.lineTo(origin[0] + 0.5, height - 40);
-  context.stroke();
-  context.globalAlpha = 1;
 }
 
 export default function CoverTrajectories() {
@@ -317,22 +276,11 @@ export default function CoverTrajectories() {
 
   useLayoutEffect(() => {
     const surface = canvas.current;
-    const context = surface.getContext('2d');
-    if (!context) return;
-    const display = context;
     const scene = document.createElement('canvas');
     scene.width = width;
     scene.height = height;
     const sceneContext = scene.getContext('2d');
-    const style = getComputedStyle(surface);
-    const colors = {
-      panel: style.getPropertyValue('--color-background-surface'),
-      grid: style.getPropertyValue('--color-text-secondary'),
-    };
-    const backdrop = document.createElement('canvas');
-    backdrop.width = width;
-    backdrop.height = height;
-    drawBackdrop(backdrop.getContext('2d'), colors);
+    const colors = sceneColors(surface);
     const marks = document.createElement('canvas');
     marks.width = width;
     marks.height = height;
@@ -344,9 +292,7 @@ export default function CoverTrajectories() {
     const particles = [];
     let dictionary;
     let spatialWeights;
-    const carSprites = makeCarSprites();
-    context.drawImage(backdrop, 0, 0);
-
+    const actorSprite = makeActorSprite(colors);
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const controller = new AbortController();
     let request;
@@ -368,8 +314,8 @@ export default function CoverTrajectories() {
       const standbyDuration = 2000;
       const previewDuration = 1000;
       const cycleDuration = focusDuration + 2 * zoomDuration + standbyDuration + previewDuration;
-      // Start at the wide standby phase before the first focus transition.
-      const sequenceTime = time + focusDuration + zoomDuration;
+      // Start with a full preview of the first highlighted path.
+      const sequenceTime = time + focusDuration + zoomDuration + standbyDuration;
       const phase = sequenceTime % cycleDuration;
       const baseCycle = Math.floor(sequenceTime / cycleDuration);
       const previewStart = focusDuration + zoomDuration + standbyDuration;
@@ -473,9 +419,9 @@ export default function CoverTrajectories() {
         : focus.initialSpeed;
       const initialSpeed = displayedInitialSpeed;
       const { points, speeds } = rolloutCoefficients(bank, tableValues, initialSpeed);
-      context.drawImage(backdrop, 0, 0);
+      context.clearRect(0, 0, width, height);
       marksContext.clearRect(0, 0, width, height);
-      drawParticles(marksContext, bank, dictionary, spatialWeights, time, particles, carSprites);
+      drawParticles(marksContext, bank, dictionary, spatialWeights, time, particles, actorSprite);
       if (!motion.matches) {
         const lifetime = 3200;
         while (trails.length && time - trails[0].time >= lifetime) trails.shift();
@@ -497,87 +443,84 @@ export default function CoverTrajectories() {
       }
       context.globalAlpha = 1;
       context.drawImage(marks, 0, 0);
-      context.save();
-      context.globalAlpha = motion.matches ? 0 : 0.9;
-      context.lineCap = 'round';
-      context.lineJoin = 'round';
-      context.lineWidth = carWidth * scale * 1.4;
-      for (let i = 1; i < points.length; i++) {
-        const [x0, y0] = points[i - 1];
-        const [x1, y1] = points[i];
-        const gradient = context.createLinearGradient(
-          origin[0] - y0 * scale,
-          origin[1] - x0 * scale,
-          origin[0] - y1 * scale,
-          origin[1] - x1 * scale,
-        );
-        gradient.addColorStop(0, speedColor(speeds[i - 1], initialSpeed));
-        gradient.addColorStop(1, speedColor(speeds[i], initialSpeed));
-        context.strokeStyle = gradient;
-        context.beginPath();
-        context.moveTo(origin[0] - y0 * scale, origin[1] - x0 * scale);
-        context.lineTo(origin[0] - y1 * scale, origin[1] - x1 * scale);
-        context.stroke();
-      }
-      context.restore();
-      const progress = phase < focusDuration ? phase / focusDuration : phase < previewStart ? 1 : 0;
+      const progress = motion.matches
+        ? 0.4
+        : phase < focusDuration
+          ? phase / focusDuration
+          : phase < previewStart
+            ? 1
+            : 0;
       const position = progress * (points.length - 1);
       const index = Math.min(points.length - 2, Math.floor(position));
       const fraction = position - index;
       const from = points[index];
       const to = points[index + 1];
-      const x = origin[0] - (from[1] + (to[1] - from[1]) * fraction) * scale;
-      const y = origin[1] - (from[0] + (to[0] - from[0]) * fraction) * scale;
-      const angle = Math.atan2(from[0] - to[0], from[1] - to[1]);
-      const focusColorChannels = speedColorChannels(
-        speeds[index] + (speeds[index + 1] - speeds[index]) * fraction,
-        initialSpeed,
-      );
+      const center = from.map((value, i) => value + (to[i] - value) * fraction);
+      const focusX = origin[0] - center[1] * scale;
+      const focusY = origin[1] - center[0] * scale;
+      const heading = Math.atan2(to[1] - from[1], to[0] - from[0]);
+      const currentSpeed = speeds[index] + (speeds[index + 1] - speeds[index]) * fraction;
+      context.save();
+      context.translate(...origin);
+      context.transform(0, -scale, -scale, 0, 0, 0);
+      drawTrails(context, colors, {
+        past: [...points.slice(0, index + 1), center],
+        future: [center, ...points.slice(index + 1)],
+        paint: (i) => speedColor(i === 0 ? currentSpeed : speeds[index + i], initialSpeed),
+      });
+      drawVehicle(context, ...center, heading, colors, {
+        opacity: motion.matches ? 1 : highlightOpacity,
+      });
+      context.restore();
+      const focusColorChannels = speedColorChannels(currentSpeed, initialSpeed);
       const fromColor = tableTransition?.fromColor || focusColorChannels;
       tableColor = focusColorChannels.map(
         (channel, i) => fromColor[i] + (channel - fromColor[i]) * tableProgress,
       );
       coefficientTable.current.style.color = `rgb(${tableColor.map(Math.round).join(', ')})`;
       if (tableProgress === 1) tableTransition = null;
-      drawFocusCar(context, x, y, angle, scale, 0.9 * highlightOpacity);
       const zoom = 1 + 0.35 * emphasis;
-      const focusX = x - (Math.cos(angle) * carLength * scale) / 2;
-      const focusY = y - (Math.sin(angle) * carLength * scale) / 2;
       const centerX = width / 2 + (focusX - width / 2) * emphasis;
       const centerY = height / 2 + (focusY - height / 2) * emphasis;
-      const lensX = width / 2 + (focusX - centerX) * zoom;
-      const lensY = height / 2 + (focusY - centerY) * zoom;
-      const paintScene = (factor) => {
-        display.drawImage(
-          scene,
-          width / 2 - centerX * factor,
-          height / 2 - centerY * factor,
-          width * factor,
-          height * factor,
+      const w = surface.clientWidth;
+      const h = surface.clientHeight;
+      if (!w || !h) return;
+      const display = prepareCanvas(surface, w, h);
+      const fit = Math.min(w / width, h / height);
+      const factor = zoom * fit;
+      const lensX = w / 2 + (focusX - centerX) * factor;
+      const lensY = h / 2 + (focusY - centerY) * factor;
+      const radius = 105 * emphasis * fit;
+      function paintScene(magnification, blur) {
+        const size = factor * magnification;
+        const x = lensX - focusX * size;
+        const y = lensY - focusY * size;
+        drawBackdrop(
+          display,
+          colors,
+          w,
+          h,
+          scale * size,
+          x + origin[0] * size,
+          y + origin[1] * size,
         );
-      };
-      display.save();
-      display.fillStyle = colors.panel;
-      display.fillRect(0, 0, width, height);
-      display.filter = `blur(${6 * emphasis}px)`;
-      paintScene(zoom);
-      display.filter = 'none';
-      if (emphasis > 0) {
-        display.beginPath();
-        display.arc(lensX, lensY, 105 * emphasis, 0, 2 * Math.PI);
-        display.clip();
-        // Magnify around the car, not the current camera center.
-        display.translate(lensX, lensY);
-        display.scale(1 + 0.2 * emphasis, 1 + 0.2 * emphasis);
-        display.translate(-lensX, -lensY);
-        paintScene(zoom);
+        display.save();
+        if (blur) display.filter = `blur(${blur}px)`;
+        display.drawImage(scene, x, y, width * size, height * size);
+        display.restore();
       }
-      display.restore();
+      paintScene(1, 6 * emphasis * fit * window.devicePixelRatio);
       if (emphasis > 0) {
+        display.save();
         display.beginPath();
-        display.arc(lensX, lensY, 105 * emphasis, 0, 2 * Math.PI);
-        display.strokeStyle = `rgba(100,100,100,${0.35 * emphasis})`;
-        display.lineWidth = 2;
+        display.arc(lensX, lensY, radius, 0, 2 * Math.PI);
+        display.clip();
+        paintScene(1 + 0.2 * emphasis, 0);
+        display.restore();
+        display.beginPath();
+        display.arc(lensX, lensY, radius, 0, 2 * Math.PI);
+        display.strokeStyle = colors.border;
+        display.lineWidth = 1;
         display.stroke();
       }
     }
@@ -595,6 +538,8 @@ export default function CoverTrajectories() {
       draw(elapsed.current);
       if (bank && !motion.matches) request = requestAnimationFrame(tick);
     }
+    const observer = new ResizeObserver(() => draw(elapsed.current));
+    observer.observe(surface);
     motion.addEventListener('change', syncMotion);
     loadStoryJson(continuousUrl)
       .then((data) => {
@@ -609,6 +554,7 @@ export default function CoverTrajectories() {
         if (!controller.signal.aborted) console.error(error);
       });
     return () => {
+      observer.disconnect();
       controller.abort();
       cancelAnimationFrame(request);
       motion.removeEventListener('change', syncMotion);
@@ -622,7 +568,7 @@ export default function CoverTrajectories() {
         width={width}
         height={height}
         role="img"
-        aria-label="A magnifying glass and camera follow a colored car along its trajectory, surrounded by grey cars and softly blurred scenery. The car changes color with speed relative to its starting speed, from blue for slower to orange for faster. The table shows its trajectory coefficients."
+        aria-label="A magnifying glass follows a white car among grey cars. Its past path is grey. The future path is colored by speed relative to the starting speed, from blue for slower to orange for faster. The table shows its trajectory coefficients."
       />
       <figcaption className="story-cover-coefficients" ref={coefficientTable}>
         <table aria-label="Highlighted trajectory polynomial coefficients">

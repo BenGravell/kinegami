@@ -1,9 +1,9 @@
-import { drawFocusCar, pedalColor } from './trajectoryDrawing.js';
+import { drawBackdrop, drawTrails, drawVehicle, pedalColor } from './trajectoryDrawing.js';
 import { Card } from '@astryxdesign/core/Card';
 import SpeedGauge from './SpeedGauge.jsx';
-import { carLength, carWidth, sceneGridSpacing } from './carSprite.js';
+import useSceneCanvas from './useSceneCanvas.js';
 import { rollout } from './rollout.js';
-import { useLayoutEffect, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { now, requestFrame, cancelFrame } from './storyClock.js';
 
 // Illustrative controls: acceleration is the net longitudinal action, while
@@ -44,65 +44,21 @@ function advance(drive, dt) {
 
 const horizon = 3;
 const rate = 24;
-function drawDrive(canvas, drive, forecast) {
-  const ctx = canvas.getContext('2d');
-  const width = canvas.clientWidth,
-    height = canvas.clientHeight;
-  const ratio = window.devicePixelRatio || 1;
-  if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
-    canvas.width = Math.round(width * ratio);
-    canvas.height = Math.round(height * ratio);
-  }
-  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-  ctx.clearRect(0, 0, width, height);
+function drawDrive(ctx, colors, width, height, drive, forecast) {
   const scale = Math.min(8, width / 78, height / 76);
-  ctx.translate(width / 2, height / 2);
-  const grid = sceneGridSpacing * scale;
-  const theme = getComputedStyle(canvas);
-  const orange = theme.getPropertyValue('--color-text-accent').trim();
-  ctx.strokeStyle = theme.getPropertyValue('--color-border').trim();
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (
-    let x = ((-drive.x * scale) % grid) - Math.ceil(width / 2 / grid) * grid;
-    x < width / 2;
-    x += grid
-  ) {
-    ctx.moveTo(x, -height / 2);
-    ctx.lineTo(x, height / 2);
-  }
-  for (
-    let y = ((drive.y * scale) % grid) - Math.ceil(height / 2 / grid) * grid;
-    y < height / 2;
-    y += grid
-  ) {
-    ctx.moveTo(-width / 2, y);
-    ctx.lineTo(width / 2, y);
-  }
-  ctx.stroke();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = carWidth * scale * 1.4;
-  ctx.strokeStyle = 'rgba(120,120,120,0.35)';
-  ctx.beginPath();
-  for (const [x, y] of drive.trail) ctx.lineTo((x - drive.x) * scale, (drive.y - y) * scale);
-  ctx.stroke();
-  ctx.rotate(-drive.heading);
-  const { points, speeds } = forecast;
-  for (let i = 1; i < points.length; i++) {
-    const [x, y] = points[i - 1],
-      [u, v] = points[i];
-    if (x === u && y === v) continue;
-    const gradient = ctx.createLinearGradient(x * scale, -y * scale, u * scale, -v * scale);
-    gradient.addColorStop(0, pedalColor(speeds[i - 1] - drive.speed, orange));
-    gradient.addColorStop(1, pedalColor(speeds[i] - drive.speed, orange));
-    ctx.strokeStyle = gradient;
-    ctx.beginPath();
-    ctx.moveTo(x * scale, -y * scale);
-    ctx.lineTo(u * scale, -v * scale);
-    ctx.stroke();
-  }
-  drawFocusCar(ctx, (carLength * scale) / 2, 0, 0, scale);
+  const ox = width / 2 - drive.x * scale;
+  const oy = height / 2 + drive.y * scale;
+  drawBackdrop(ctx, colors, width, height, scale, ox, oy);
+  ctx.translate(ox, oy);
+  ctx.scale(scale, -scale);
+  drawTrails(ctx, colors, { past: drive.trail });
+  ctx.translate(drive.x, drive.y);
+  ctx.rotate(drive.heading);
+  drawTrails(ctx, colors, {
+    future: forecast.points,
+    paint: (i) => pedalColor(forecast.speeds[i] - drive.speed, colors.accent),
+  });
+  drawVehicle(ctx, 0, 0, 0, colors);
 }
 
 function Pedal({ label, value, kind, color }) {
@@ -159,7 +115,6 @@ export default function ActionRepresentationFigure({
   const throttle = Math.max(0, acceleration / 1.6);
   const brake = Math.max(0, -acceleration / 1.6);
   const steering = curvature / 0.08;
-  const canvas = useRef(null);
   const forecast = rollout(
     horizon * rate + 1,
     () => [acceleration, curvature],
@@ -169,17 +124,9 @@ export default function ActionRepresentationFigure({
     -Infinity,
   );
   const color = pedalColor(forecast.speeds.at(-1) - drive.speed);
-  const repaint = useRef(null);
-  useLayoutEffect(() => {
-    const surface = canvas.current;
-    repaint.current = () => drawDrive(surface, drive, forecast);
-    repaint.current();
-  }, [drive, forecast]);
-  useLayoutEffect(() => {
-    const resize = new ResizeObserver(() => repaint.current());
-    resize.observe(canvas.current);
-    return () => resize.disconnect();
-  }, []);
+  const canvas = useSceneCanvas((ctx, colors, width, height) =>
+    drawDrive(ctx, colors, width, height, drive, forecast),
+  );
   return (
     <figure className="action-turn drive-figure">
       <section className="drive-stage">

@@ -12,9 +12,10 @@ export default function HighwayAbout() {
           curvature changes its heading.
         </Text>
         <Text as="p" type="body">
-          The orange car and line show the ego and its selected path. Candidate paths use the Ocean
-          color scale, from dark blue for lower cost to pale green for higher cost; light grey bands
-          show predicted traffic footprints, and red circles mark current collisions.
+          The orange car follows the selected orange path. The grey trail behind it shows where it
+          has been. Candidate paths use the Ocean color scale, from dark blue for lower cost to pale
+          green for higher cost. Light grey bands show predicted traffic footprints, and red circles
+          mark current collisions.
         </Text>
       </Collapsible>
       <Collapsible

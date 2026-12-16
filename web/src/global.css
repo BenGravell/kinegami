@@ -548,9 +548,9 @@ footer a {
 .story-cover-art canvas {
   display: block;
   width: 100%;
+  min-width: 0;
   min-height: 0;
   height: 100%;
-  object-fit: contain;
 }
 
 .story-cover-coefficients {
@@ -1914,7 +1914,7 @@ footer a {
   min-width: 0;
   min-height: 0;
 }
-.highway-figure > svg {
+.highway-figure > canvas {
   display: block;
   width: 100%;
   height: 100%;

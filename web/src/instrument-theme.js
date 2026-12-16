@@ -19,6 +19,7 @@ export const themes = {
       '--color-text-primary': '#1F1F1F',
       '--color-text-secondary': '#525252',
       '--color-text-accent': '#EC4201',
+      '--color-story-collision': 'rgb(224 0 0)',
       '--color-story-action': '#C43800',
       '--color-fit-linear': '#26596A',
       '--color-fit-complex': '#903B5F',
