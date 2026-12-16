@@ -1581,14 +1581,29 @@ footer a {
   top: 1rem;
   right: 1rem;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 0.3rem;
   color: white;
   font-variant-numeric: tabular-nums;
 }
+.drive-stage .drive-legend {
+  position: absolute;
+  top: var(--spacing-3);
+  left: var(--spacing-3);
+  max-width: min(60%, 22rem);
+  color: white;
+  font-size: var(--font-size-sm);
+  line-height: 1.3;
+  text-shadow: 0 1px 3px black;
+}
 .drive-speed strong {
-  font-size: 2rem;
+  font-size: 1.25rem;
   line-height: 1;
+}
+.drive-speed .highway-speed-gauge {
+  color: var(--color-text-accent);
+  width: 2.75rem;
+  height: 2.75rem;
 }
 .drive-speed span {
   font-size: 0.7rem;
@@ -1636,7 +1651,7 @@ footer a {
 }
 
 .drive-pedals {
-  grid-template-columns: auto auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .drive-pedal-fill {
   width: 100%;
@@ -1647,6 +1662,8 @@ footer a {
 }
 .drive-hud p {
   grid-column: 1/-1;
+  justify-self: center;
+  text-align: center;
   text-transform: none;
   font-size: clamp(0.65rem, 2cqi, 0.875rem);
   letter-spacing: normal;
@@ -1714,7 +1731,7 @@ footer a {
   gap: var(--spacing-2);
 }
 .story-action-representation .drive-figure {
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
 }
 .story-action-representation .drive-stage,
 .story-action-representation .drive-road {

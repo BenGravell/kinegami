@@ -1,4 +1,5 @@
 import { drawFocusCar, pedalColor } from './trajectoryDrawing.js';
+import SpeedGauge from './SpeedGauge.jsx';
 import { carLength, carWidth, sceneGridSpacing } from './carSprite.js';
 import { rollout } from './rollout.js';
 import { useLayoutEffect, useEffect, useRef, useState } from 'react';
@@ -186,9 +187,14 @@ export default function ActionRepresentationFigure({
           aria-label="Grey shows the past path. The next three seconds assume constant steering and pedal inputs. Blue shows a speed gain and red a speed loss relative to now."
         />
         <div className="drive-speed">
-          <strong>{Math.round(drive.speed * 3.6)}</strong>
-          <span>km/h</span>
+          <SpeedGauge value={drive.speed} max={25} />
+          <strong>{drive.speed.toFixed(1)}</strong>
+          <span>m/s</span>
         </div>
+        <p className="drive-legend">
+          Grey shows where the car has been. The coloured path shows the next three seconds if the
+          actions were held constant. Blue means faster than now and red means slower.
+        </p>
         <section className="drive-hud" aria-label="Illustrative actuator positions">
           <section className="drive-wheel-wrap">
             <svg
@@ -203,7 +209,7 @@ export default function ActionRepresentationFigure({
             </svg>
 
             <p>
-              Steering → Curvature
+              Curvature
               <strong>
                 {curvature >= 0 ? '+' : ''}
                 {curvature.toFixed(3)} 1/m
@@ -214,7 +220,7 @@ export default function ActionRepresentationFigure({
             <Pedal label="Brake" value={brake} kind="brake" color={color} />
             <Pedal label="Throttle" value={throttle} kind="throttle" color={color} />
             <p>
-              Throttle / brake → Acceleration
+              Acceleration
               <strong>
                 {acceleration >= 0 ? '+' : ''}
                 {acceleration.toFixed(2)} m/s²
@@ -223,10 +229,6 @@ export default function ActionRepresentationFigure({
           </section>
         </section>
       </section>
-      <p className="drive-explanation">
-        Grey shows where the car has been. The coloured path shows the next three seconds if the
-        actions were held constant. Blue means faster than now and red means slower.
-      </p>
     </figure>
   );
 }

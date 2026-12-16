@@ -236,8 +236,6 @@ function Simulation({ bank, running, randomized }) {
   }, []);
 
   const { ego, traffic, plan, road } = state;
-  const speedFraction = Math.max(0, Math.min(1, ego.speed / speedGaugeMax));
-  const speedAngle = ((135 + speedFraction * 270) * Math.PI) / 180;
   const visiblePaths = plan ? [...plan.elites, ...plan.hybrids] : [];
   const costColors = new Map();
   if (visiblePaths.length) {
@@ -315,41 +313,7 @@ function Simulation({ bank, running, randomized }) {
       <header className="highway-controls">
         <div className="highway-metrics">
           <Card className="highway-kpi" variant="muted" padding={2}>
-            <svg className="highway-speed-gauge" viewBox="0 0 48 48" aria-hidden="true">
-              <circle cx="24" cy="24" r="19" fill="white" />
-              <circle className="highway-speed-track" cx="24" cy="24" r="19" pathLength="100" />
-              <circle
-                className="highway-speed-fill"
-                cx="24"
-                cy="24"
-                r="19"
-                pathLength="100"
-                strokeDasharray={`${speedFraction * 75} 100`}
-              />
-              {Array.from({ length: Math.floor(speedGaugeMax / 5) + 1 }, (_, index) => {
-                const angle = ((135 + ((index * 5) / speedGaugeMax) * 270) * Math.PI) / 180;
-                return (
-                  <line
-                    key={index}
-                    x1={24 + 14 * Math.cos(angle)}
-                    y1={24 + 14 * Math.sin(angle)}
-                    x2={24 + 16 * Math.cos(angle)}
-                    y2={24 + 16 * Math.sin(angle)}
-                    stroke="currentColor"
-                    strokeWidth="1"
-                  />
-                );
-              })}
-              <line
-                x1="24"
-                y1="24"
-                x2={24 + 19 * Math.cos(speedAngle)}
-                y2={24 + 19 * Math.sin(speedAngle)}
-                stroke="currentColor"
-                strokeWidth="1.5"
-              />
-              <circle cx="24" cy="24" r="2" fill="currentColor" />
-            </svg>
+            <SpeedGauge value={ego.speed} max={speedGaugeMax} />
             <div className="highway-kpi-copy">
               <span className="highway-metric-label">Speed</span>
               <strong>
@@ -552,3 +516,4 @@ export default function HighwayPlanner({ running, randomized }) {
   if (!bank) return <p role="status">Loading the action dictionary…</p>;
   return <Simulation bank={bank} running={running} randomized={randomized} />;
 }
+import SpeedGauge from './SpeedGauge.jsx';
