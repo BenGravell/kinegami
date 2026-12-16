@@ -5,6 +5,13 @@ export const actionBeats = [
     duration: 24000,
   },
   {
+    id: 'representations',
+    title: 'Two ways to describe a drive',
+    introduction:
+      'Follow the same five-second drive as in Finding Lagom. The dashed line joins XY positions sampled every 2.5 seconds. The solid line starts from the car’s initial state and follows cubic polynomials for acceleration and curvature. The vertical axis is enlarged to show the bend.',
+    duration: 15000,
+  },
+  {
     id: 'polynomials',
     title: 'How much do we need to store?',
     introduction:

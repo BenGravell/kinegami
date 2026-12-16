@@ -10,6 +10,15 @@ test('move from the driving model to storage and Finding Lagom', async ({ page }
     await page.goto('/#action-representation');
     await expect(page.locator('.drive-road')).toBeVisible();
     await page.locator('.story-next').click();
+    await expect(page).toHaveURL(/action-representation\/representations$/);
+    const time = page.getByRole('slider', { name: 'Time in seconds' });
+    await expect(time).toBeInViewport();
+    await expect(page.locator('.trajectory-demo svg')).toContainText('(43.7, 2.2)');
+    await time.press('End');
+    await expect(page.locator('.trajectory-demo output')).toContainText('Gap 0.02 m');
+    await time.press('Home');
+    await expect(page.locator('.trajectory-demo output')).toContainText('Gap 0.00 m');
+    await page.locator('.story-next').click();
     await expect(page).toHaveURL(/action-representation\/polynomials$/);
     const plot = page.locator('.payload-plot');
     await expect(plot.locator('.plot-title')).toHaveText([
@@ -45,6 +54,9 @@ test('chapter playback pauses, advances to storage and finishes on cubic', async
   await expect(page).toHaveURL(/#action-representation$/);
   await page.locator('.story-playback').click();
   await page.clock.fastForward(22000);
+  await expect(page).toHaveURL(/\/representations$/);
+  await expect(page.locator('.trajectory-demo')).toBeVisible();
+  await page.clock.fastForward(15500);
   await expect(page).toHaveURL(/\/polynomials$/);
   await expect(page.locator('.payload-plot')).toBeVisible();
   await page.clock.fastForward(12500);

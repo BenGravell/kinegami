@@ -21,6 +21,7 @@ import {
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import ActionRepresentationFigure from './ActionRepresentationFigure.jsx';
 import SamplingFigure from './SamplingFigure.jsx';
+import TrajectoryFigure from './TrajectoryFigure.jsx';
 import CoverTrajectories from './CoverTrajectories.jsx';
 import HighwayAbout from './HighwayAbout.jsx';
 import useStoryCorpus from './useStoryCorpus.js';
@@ -242,6 +243,11 @@ export default function App() {
   const actionRepresentation = page === 'action-representation';
   const cubicScene = page === 'cubics' ? cubicBeats[beat] : null;
   const scenes = chapterBeats[page];
+  const ActionFigure = {
+    actions: ActionRepresentationFigure,
+    representations: TrajectoryFigure,
+    polynomials: SamplingFigure,
+  }[scenes?.[beat]?.id];
   const nextBeat = scenes?.[beat + 1];
   const previousBeat = scenes?.[beat - 1];
   const lastPreviousBeat = chapterBeats[previous?.id]?.at(-1);
@@ -537,24 +543,14 @@ export default function App() {
             className="story-evidence"
             aria-label="Trajectory representation interactive figure"
           >
-            {beat === 0 ? (
-              <ActionRepresentationFigure
-                key={`${beat}-${playbackRun}`}
-                scene={scenes[beat]}
-                autoplay={autoplay}
-                onAdvance={advanceBeat}
-                onExplore={exploreAction}
-                startPhaseProgress={startPhaseProgress}
-              />
-            ) : (
-              <SamplingFigure
-                key={`${beat}-${playbackRun}`}
-                scene={scenes[beat]}
-                autoplay={autoplay}
-                onExplore={exploreAction}
-                startPhaseProgress={startPhaseProgress}
-              />
-            )}
+            <ActionFigure
+              key={`${beat}-${playbackRun}`}
+              scene={scenes[beat]}
+              autoplay={autoplay}
+              onAdvance={advanceBeat}
+              onExplore={exploreAction}
+              startPhaseProgress={startPhaseProgress}
+            />
           </section>
         </section>
       ) : (
