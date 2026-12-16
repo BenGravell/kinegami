@@ -188,13 +188,28 @@ export default function ActionRepresentationFigure({
         />
         <div className="drive-speed">
           <SpeedGauge value={drive.speed} max={25} />
-          <strong>{drive.speed.toFixed(1)}</strong>
-          <span>m/s</span>
+          <strong>
+            {drive.speed.toFixed(1)} <span>m/s</span>
+          </strong>
         </div>
-        <p className="drive-legend">
-          Grey shows where the car has been. The coloured path shows the next three seconds if the
-          actions were held constant. Blue means faster than now and red means slower.
-        </p>
+        <section className="drive-legend" aria-label="Trajectory legend">
+          <p>
+            <span className="drive-legend-swatch drive-legend-past" aria-hidden="true" />
+            Past path
+          </p>
+          <p>
+            <span className="drive-legend-swatch drive-legend-future" aria-hidden="true" />
+            Next 3 s with actions held constant
+          </p>
+          <p>
+            <span className="drive-legend-swatch drive-legend-blue" aria-hidden="true" />
+            Faster than now
+          </p>
+          <p>
+            <span className="drive-legend-swatch drive-legend-red" aria-hidden="true" />
+            Slower than now
+          </p>
+        </section>
         <section className="drive-hud" aria-label="Illustrative actuator positions">
           <section className="drive-wheel-wrap">
             <svg

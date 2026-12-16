@@ -1580,11 +1580,12 @@ footer a {
   position: absolute;
   top: 1rem;
   right: 1rem;
-  display: flex;
-  align-items: center;
+  display: grid;
+  justify-items: center;
   gap: 0.3rem;
   color: white;
   font-variant-numeric: tabular-nums;
+  width: 7rem;
 }
 .drive-stage .drive-legend {
   position: absolute;
@@ -1595,6 +1596,33 @@ footer a {
   font-size: var(--font-size-sm);
   line-height: 1.3;
   text-shadow: 0 1px 3px black;
+  display: grid;
+  gap: var(--spacing-1);
+}
+.drive-stage .drive-legend p {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  color: inherit;
+}
+.drive-legend-swatch {
+  display: inline-block;
+  flex: none;
+  width: 1.25rem;
+  height: 0.35rem;
+  border-radius: 1rem;
+}
+.drive-legend-past {
+  background: #899094;
+}
+.drive-legend-future {
+  background: linear-gradient(90deg, #ed174b, #b4b4b4, #397af1);
+}
+.drive-legend-blue {
+  background: #397af1;
+}
+.drive-legend-red {
+  background: #ed174b;
 }
 .drive-speed strong {
   font-size: 1.25rem;
@@ -1631,6 +1659,14 @@ footer a {
   display: grid;
   justify-items: center;
   gap: 0.2rem;
+}
+.drive-wheel-wrap,
+.drive-pedals {
+  width: 8.5rem;
+  max-width: 42%;
+}
+.drive-pedals .drive-pedal {
+  width: 100%;
 }
 .drive-wheel {
   width: 3.8rem;
