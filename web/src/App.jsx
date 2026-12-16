@@ -122,13 +122,13 @@ const chapters = [
 function CarModel() {
   return (
     <section className="car-model">
-      <p>A minimal model of forward driving</p>
+      <p>A minimal model of car motion</p>
       <dl>
         <dt>State</dt>
         <dd>
-          <var>s</var> = (<var>x</var>, <var>y</var>, <var>θ</var>, <var>v</var>) ∈ ℝ² × S¹ × [0, ∞)
+          <var>s</var> = (<var>x</var>, <var>y</var>, <var>θ</var>, <var>v</var>) ∈ ℝ² × S¹ × ℝ
         </dd>
-        <dd>Position, heading and speed</dd>
+        <dd>Position, heading and signed velocity</dd>
         <dt>Action</dt>
         <dd>
           <var>u</var> = (<var>a</var>, <var>κ</var>) ∈ ℝ²
@@ -138,7 +138,7 @@ function CarModel() {
         <dd className="car-equations">
           <math
             display="block"
-            aria-label="x dot equals speed times cosine of heading. y dot equals speed times sine of heading. Heading rate equals speed times curvature. Speed rate equals acceleration."
+            aria-label="x dot equals velocity times cosine of heading. y dot equals velocity times sine of heading. Heading rate equals velocity times curvature. Velocity rate equals acceleration."
           >
             <mtable columnalign="right center left" columnspacing="0.5em">
               <mtr>
@@ -516,7 +516,7 @@ export default function App() {
         </section>
       ) : actionRepresentation ? (
         <section
-          className="story-spread story-action-representation"
+          className={`story-spread story-action-representation action-scene-${scenes[beat].id}`}
           aria-labelledby="chapter-title"
         >
           <header className="story-intro">

@@ -25,7 +25,7 @@ function initialDrive() {
 
 function advance(drive, dt) {
   const { acceleration, curvature } = controls(drive.time + dt / 2);
-  const speed = Math.max(0, drive.speed + acceleration * dt);
+  const speed = drive.speed + acceleration * dt;
   const distance = ((drive.speed + speed) / 2) * dt;
   const turn = curvature * distance;
   const x = drive.x + distance * Math.cos(drive.heading + turn / 2);
@@ -88,7 +88,7 @@ function drawDrive(canvas, drive, forecast) {
   for (let i = 1; i < points.length; i++) {
     const [x, y] = points[i - 1],
       [u, v] = points[i];
-    if (x === u && y === v) break;
+    if (x === u && y === v) continue;
     const gradient = ctx.createLinearGradient(x * scale, -y * scale, u * scale, -v * scale);
     gradient.addColorStop(0, pedalColor(speeds[i - 1] - drive.speed));
     gradient.addColorStop(1, pedalColor(speeds[i] - drive.speed));
@@ -156,7 +156,14 @@ export default function ActionRepresentationFigure({
   const brake = Math.max(0, -acceleration / 1.6);
   const steering = curvature / 0.08;
   const canvas = useRef(null);
-  const forecast = rollout(horizon * rate + 1, () => [acceleration, curvature], drive.speed, rate);
+  const forecast = rollout(
+    horizon * rate + 1,
+    () => [acceleration, curvature],
+    drive.speed,
+    rate,
+    Infinity,
+    -Infinity,
+  );
   const color = pedalColor(forecast.speeds.at(-1) - drive.speed);
   const repaint = useRef(null);
   useLayoutEffect(() => {
@@ -217,13 +224,8 @@ export default function ActionRepresentationFigure({
         </section>
       </section>
       <p className="drive-explanation">
-        Grey shows where the car has been. The coloured path shows the next three seconds if you
-        hold the controls steady. Blue means faster than now and red means slower.
-      </p>
-      <p className="drive-explanation">
-        <strong>The essential rule of car motion</strong> is that the car moves in the direction it
-        faces. Acceleration changes speed over time. Curvature changes heading per metre, so turning
-        the wheel while stopped leaves the car facing the same way.
+        Grey shows where the car has been. The coloured path shows the next three seconds if the
+        actions were held constant. Blue means faster than now and red means slower.
       </p>
     </figure>
   );
