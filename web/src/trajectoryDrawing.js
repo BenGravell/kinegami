@@ -24,13 +24,11 @@ export function speedColor(value, initialSpeed) {
   return `rgb(${speedColorChannels(value, initialSpeed).map(Math.round).join(', ')})`;
 }
 
-// Use the blue and red portions of guppy for pedal inputs, excluding the
-// turquoise and orange ends. Positive speed changes move toward blue.
-export function pedalColor(delta) {
-  const strength = Math.min(1, Math.abs(delta) / speedDeltaRange);
-  const channels = speedColorChannels(delta > 0 ? -2 - strength : 2 + strength, 0);
-  const mix = Math.min(1, strength * 6);
-  return `rgb(${channels.map((c) => Math.round(180 + (c - 180) * mix)).join(', ')})`;
+// Interpolate from neutral to the actuator color as velocity changes.
+export function pedalColor(delta, orange = 'var(--color-text-accent)') {
+  const mix = Math.min(100, (Math.abs(delta) / speedDeltaRange) * 600);
+  const target = delta > 0 ? '#397af1' : orange;
+  return `color-mix(in srgb, ${target} ${mix}%, #b4b4b4)`;
 }
 
 export function drawFocusCar(context, x, y, angle, scale, opacity = 1) {

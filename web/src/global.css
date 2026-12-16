@@ -1567,8 +1567,8 @@ footer a {
 .drive-stage {
   position: relative;
   overflow: hidden;
-  background: #18252b;
-  color: #b7c8ca;
+  background: var(--color-background-muted);
+  color: var(--color-text-primary);
   border-radius: 0.5rem;
 }
 .drive-road {
@@ -1576,14 +1576,14 @@ footer a {
   width: 100%;
   height: clamp(16rem, 46dvh, 34rem);
 }
-.drive-speed {
+.drive-speed.highway-kpi {
   position: absolute;
   top: 1rem;
   right: 1rem;
   display: grid;
   justify-items: center;
   gap: 0.3rem;
-  color: white;
+  color: var(--color-text-primary);
   font-variant-numeric: tabular-nums;
   width: 7rem;
 }
@@ -1592,10 +1592,9 @@ footer a {
   top: var(--spacing-3);
   left: var(--spacing-3);
   max-width: min(60%, 22rem);
-  color: white;
+  color: var(--color-text-primary);
   font-size: var(--font-size-sm);
   line-height: 1.3;
-  text-shadow: 0 1px 3px black;
   display: grid;
   gap: var(--spacing-1);
 }
@@ -1613,16 +1612,16 @@ footer a {
   border-radius: 1rem;
 }
 .drive-legend-past {
-  background: #899094;
+  background: var(--color-text-secondary);
 }
 .drive-legend-future {
-  background: linear-gradient(90deg, #ed174b, #b4b4b4, #397af1);
+  background: linear-gradient(90deg, var(--color-text-accent), #b4b4b4, #397af1);
 }
 .drive-legend-blue {
   background: #397af1;
 }
-.drive-legend-red {
-  background: #ed174b;
+.drive-legend-orange {
+  background: var(--color-text-accent);
 }
 .drive-speed strong {
   font-size: 1.25rem;
@@ -1645,9 +1644,8 @@ footer a {
   display: flex;
   align-items: end;
   gap: 0.65rem;
-  color: #fff;
+  color: var(--color-text-primary);
   text-align: center;
-  text-shadow: 0 1px 3px black;
   font-size: 0.65rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -1672,7 +1670,7 @@ footer a {
   width: 3.8rem;
   height: 3.8rem;
   fill: none;
-  stroke: #edf4ee;
+  stroke: currentColor;
   stroke-width: 5;
 }
 .drive-pedal-track {
@@ -1680,8 +1678,8 @@ footer a {
   height: 3.8rem;
   display: flex;
   align-items: end;
-  background: #ffffff25;
-  border: 1px solid #ffffff70;
+  background: var(--color-background-surface);
+  border: var(--border-width) solid var(--color-border);
   border-radius: 2px;
   overflow: hidden;
 }
@@ -1694,7 +1692,7 @@ footer a {
 }
 .drive-stage .drive-hud p,
 .drive-stage .drive-hud p strong {
-  color: white;
+  color: var(--color-text-primary);
 }
 .drive-hud p {
   grid-column: 1/-1;

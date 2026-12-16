@@ -1,4 +1,5 @@
 import { drawFocusCar, pedalColor } from './trajectoryDrawing.js';
+import { Card } from '@astryxdesign/core/Card';
 import SpeedGauge from './SpeedGauge.jsx';
 import { carLength, carWidth, sceneGridSpacing } from './carSprite.js';
 import { rollout } from './rollout.js';
@@ -57,7 +58,9 @@ function drawDrive(canvas, drive, forecast) {
   const scale = Math.min(8, width / 78, height / 76);
   ctx.translate(width / 2, height / 2);
   const grid = sceneGridSpacing * scale;
-  ctx.strokeStyle = 'rgba(200,215,220,0.12)';
+  const theme = getComputedStyle(canvas);
+  const orange = theme.getPropertyValue('--color-text-accent').trim();
+  ctx.strokeStyle = theme.getPropertyValue('--color-border').trim();
   ctx.lineWidth = 1;
   ctx.beginPath();
   for (
@@ -80,7 +83,7 @@ function drawDrive(canvas, drive, forecast) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.lineWidth = carWidth * scale * 1.4;
-  ctx.strokeStyle = 'rgba(185,185,185,0.35)';
+  ctx.strokeStyle = 'rgba(120,120,120,0.35)';
   ctx.beginPath();
   for (const [x, y] of drive.trail) ctx.lineTo((x - drive.x) * scale, (drive.y - y) * scale);
   ctx.stroke();
@@ -91,8 +94,8 @@ function drawDrive(canvas, drive, forecast) {
       [u, v] = points[i];
     if (x === u && y === v) continue;
     const gradient = ctx.createLinearGradient(x * scale, -y * scale, u * scale, -v * scale);
-    gradient.addColorStop(0, pedalColor(speeds[i - 1] - drive.speed));
-    gradient.addColorStop(1, pedalColor(speeds[i] - drive.speed));
+    gradient.addColorStop(0, pedalColor(speeds[i - 1] - drive.speed, orange));
+    gradient.addColorStop(1, pedalColor(speeds[i] - drive.speed, orange));
     ctx.strokeStyle = gradient;
     ctx.beginPath();
     ctx.moveTo(x * scale, -y * scale);
@@ -184,14 +187,14 @@ export default function ActionRepresentationFigure({
           ref={canvas}
           className="drive-road"
           role="img"
-          aria-label="Grey shows the past path. The next three seconds assume constant steering and pedal inputs. Blue shows a speed gain and red a speed loss relative to now."
+          aria-label="Grey shows the past path. The next three seconds assume constant steering and pedal inputs. Blue shows a speed gain and orange a speed loss relative to now."
         />
-        <div className="drive-speed">
+        <Card className="drive-speed highway-kpi" variant="muted" padding={2}>
           <SpeedGauge value={drive.speed} max={25} />
           <strong>
             {drive.speed.toFixed(1)} <span>m/s</span>
           </strong>
-        </div>
+        </Card>
         <section className="drive-legend" aria-label="Trajectory legend">
           <p>
             <span className="drive-legend-swatch drive-legend-past" aria-hidden="true" />
@@ -206,7 +209,7 @@ export default function ActionRepresentationFigure({
             Faster than now
           </p>
           <p>
-            <span className="drive-legend-swatch drive-legend-red" aria-hidden="true" />
+            <span className="drive-legend-swatch drive-legend-orange" aria-hidden="true" />
             Slower than now
           </p>
         </section>
