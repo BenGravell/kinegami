@@ -251,6 +251,7 @@ export default function App() {
     actions: ActionRepresentationFigure,
     representations: TrajectoryFigure,
     xyPolynomial: TrajectoryFigure,
+    actionSamples: TrajectoryFigure,
     maneuver: TrajectoryFigure,
     polynomials: SamplingFigure,
   }[scenes?.[beat]?.id];

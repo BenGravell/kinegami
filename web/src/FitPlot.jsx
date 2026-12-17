@@ -7,7 +7,16 @@ function mixPoints(from, to, progress) {
   ]);
 }
 
-export default function FitPlot({ reference, fitted, bounds, map = false, label, progress = 1 }) {
+export default function FitPlot({
+  reference,
+  fitted,
+  bounds,
+  map = false,
+  label,
+  progress = 1,
+  frame = -1,
+  samples,
+}) {
   const canvas = useRef(null);
   const visible = useRef(null);
   const drawProgress = useRef(null);
@@ -26,6 +35,7 @@ export default function FitPlot({ reference, fitted, bounds, map = false, label,
         : null;
     let width, height, sx, sy, x0, y0;
     let drawn = from ?? fitted;
+    let cursor = -1;
 
     function paint(points) {
       if (!width || !height) return;
@@ -141,13 +151,24 @@ export default function FitPlot({ reference, fitted, bounds, map = false, label,
       line(points, color, map ? 3 : 2);
       line(reference, 'rgb(38 32 29 / 86%)', map ? 1.3 : 1.4, [4, 4]);
       if (map) {
+        context.setLineDash([]);
+        for (const t of samples ?? []) {
+          const [x, y] = points[t];
+          context.beginPath();
+          context.arc(x0 + x * sx, y0 - y * sy, 4, 0, Math.PI * 2);
+          context.fillStyle = styles.getPropertyValue('--color-background-surface').trim();
+          context.fill();
+          context.strokeStyle = color;
+          context.lineWidth = 2;
+          context.stroke();
+        }
         for (const [path, fill] of [
           [reference, 'rgb(38 32 29)'],
           [points, color],
         ]) {
-          const [x, y] = path.at(-1);
+          const [x, y] = path.at(cursor);
           context.beginPath();
-          context.arc(x0 + x * sx, y0 - y * sy, 3.2, 0, Math.PI * 2);
+          context.arc(x0 + x * sx, y0 - y * sy, cursor < 0 ? 3.2 : 5, 0, Math.PI * 2);
           context.fillStyle = fill;
           context.fill();
           context.setLineDash([]);
@@ -182,16 +203,19 @@ export default function FitPlot({ reference, fitted, bounds, map = false, label,
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
-    drawProgress.current = (value) => update(from ? mixPoints(from, fitted, value) : fitted);
+    drawProgress.current = (value, index) => {
+      cursor = index;
+      update(from ? mixPoints(from, fitted, value) : fitted);
+    };
     return () => {
       drawProgress.current = null;
       observer.disconnect();
     };
-  }, [bounds, fitted, map, reference]);
+  }, [bounds, fitted, map, reference, samples]);
 
   useLayoutEffect(() => {
-    drawProgress.current?.(progress);
-  }, [fitted, progress]);
+    drawProgress.current?.(progress, frame);
+  }, [bounds, fitted, frame, map, progress, reference, samples]);
 
   return <canvas className="fit-plot" ref={canvas} role="img" aria-label={label} />;
 }

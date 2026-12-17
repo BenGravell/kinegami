@@ -19,6 +19,13 @@ export const actionBeats = [
     duration: 24000,
   },
   {
+    id: 'actionSamples',
+    title: 'Sample the controls',
+    introduction:
+      'Keep acceleration and curvature at four moments, marked by circles. Interpolate between those samples and replay the drive from the same position, heading and speed. Watch how the gap grows through the bend.',
+    duration: 15000,
+  },
+  {
     id: 'maneuver',
     title: 'Describe the maneuver',
     introduction:

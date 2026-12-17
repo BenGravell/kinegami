@@ -84,7 +84,7 @@ export function samplePairs(series, count) {
     count === 1 ? 0 : Math.round((i * (series.length - 1)) / (count - 1)),
   );
   const knots = times.map((t) => series[t]);
-  if (count === 1) return { knots, path: series.map(() => knots[0]) };
+  if (count === 1) return { times, knots, path: series.map(() => knots[0]) };
   let i = 0;
   const path = series.map((_, t) => {
     if (t > times[i + 1]) i++;
@@ -94,7 +94,12 @@ export function samplePairs(series, count) {
     const v = 1 - u;
     return knots[i].map((value, k) => v * value + u * knots[i + 1][k]);
   });
-  return { knots, path };
+  return { times, knots, path };
+}
+
+export function replaySamples(drive, rate, count) {
+  const { times, path } = samplePairs(drive.actions, count);
+  return { times, path: rolloutActions(path, drive.speed, rate) };
 }
 
 export function meanGap(reference, path) {
@@ -116,7 +121,7 @@ export function comparePayloads(drive, bank, rate) {
     const xyDegree = pairs - 1;
     const actionPairs = pairs - 2;
     const actionDegree = actionPairs ? actionPairs - 1 : null;
-    const sampled = actionPairs ? samplePairs(drive.actions, actionPairs).path : null;
+    const sampled = actionPairs ? replaySamples(drive, rate, actionPairs).path : null;
     return {
       xyDegree,
       actionDegree,
@@ -124,7 +129,7 @@ export function comparePayloads(drive, bank, rate) {
       polynomial: byDegree.get(actionDegree)?.meanGap ?? null,
       positions: meanGap(referencePath, samplePairs(referencePath, pairs).path),
       xyPolynomial: meanGap(referencePath, byDegree.get(xyDegree).xyPath),
-      sampled: sampled ? meanGap(referencePath, rolloutActions(sampled, drive.speed, rate)) : null,
+      sampled: sampled ? meanGap(referencePath, sampled) : null,
     };
   });
 }

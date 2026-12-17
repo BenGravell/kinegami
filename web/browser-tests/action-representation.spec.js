@@ -8,6 +8,9 @@ test('move through four representations to storage and Finding Lagom', async ({ 
   ]) {
     await page.setViewportSize({ width, height });
     await page.goto('/#action-representation');
+    const path = page.locator('.trajectory-demo canvas.fit-plot');
+    await expect(path).toBeInViewport({ ratio: 0.99 });
+    const ink = await path.evaluate((canvas) => getComputedStyle(canvas).color);
     await expect(page.locator('.trajectory-demo')).toContainText('9.76 cm');
     const time = page.getByRole('slider', { name: 'Time in seconds' });
     await expect(time).toBeInViewport();
@@ -15,11 +18,24 @@ test('move through four representations to storage and Finding Lagom', async ({ 
     await expect(page.locator('.trajectory-demo output')).toContainText('Gap 0.00 cm');
     await page.locator('.story-next').click();
     await expect(page.locator('.trajectory-demo')).toContainText('3.49 cm');
+    await expect(path).toHaveCSS('color', ink);
     await page.locator('.story-next').click();
     await expect(page.locator('.drive-road')).toBeVisible();
     await page.locator('.story-next').click();
+    await expect(page).toHaveURL(/\/actionSamples$/);
+    await expect(path).toHaveCSS('color', ink);
+    await expect(path).toBeInViewport({ ratio: 0.99 });
+    await expect(page.locator('.trajectory-demo figcaption')).toContainText('Action samples');
+    await expect(page.locator('.trajectory-demo')).toContainText(
+      '4 action pairs · 48 bytes · Mean error 83.59 cm',
+    );
+    await expect(time).toBeInViewport();
+    await time.press('End');
+    await expect(page.locator('.trajectory-demo output')).toContainText('Time 5.0 s');
+    await page.locator('.story-next').click();
     await expect(time).toBeInViewport();
     await expect(page.locator('.trajectory-demo')).toContainText('2.51 cm');
+    await expect(path).toHaveCSS('color', ink);
     await time.press('Home');
     await expect(page.locator('.trajectory-demo output')).toContainText('Time 0.0 s · Gap 0.00 cm');
     await time.press('End');
@@ -48,6 +64,7 @@ test('move through four representations to storage and Finding Lagom', async ({ 
     await page.locator('.story-next').click();
     await expect(page).toHaveURL(/#cubics$/);
     await expect(page.locator('.fit-scene')).toBeVisible();
+    await expect(page.locator('.fit-position canvas')).toHaveCSS('color', ink);
     await page.locator('.story-previous').click();
     await expect(page).toHaveURL(/action-representation\/polynomials$/);
     await expect(plot.locator('aside')).toContainText('2.51 cm');
@@ -70,6 +87,9 @@ test('chapter playback pauses, advances to storage and finishes on cubic', async
   await page.clock.fastForward(12500);
   await expect(page.locator('.drive-road')).toBeVisible();
   await page.clock.fastForward(24500);
+  await expect(page).toHaveURL(/\/actionSamples$/);
+  await expect(page.locator('.trajectory-demo')).toContainText('83.59 cm');
+  await page.clock.fastForward(15500);
   await expect(page).toHaveURL(/\/maneuver$/);
   await expect(page.locator('.trajectory-demo')).toBeVisible();
   await page.clock.fastForward(15500);

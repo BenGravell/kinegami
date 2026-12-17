@@ -663,8 +663,12 @@ footer a {
   overflow: clip;
 }
 
-.fit-scene {
+.fit-scene,
+.trajectory-demo {
   --fit-ink: var(--color-text-primary);
+}
+
+.fit-scene {
   display: grid;
   block-size: 100%;
   min-block-size: 0;
@@ -2152,15 +2156,9 @@ footer a {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.trajectory-demo svg {
-  width: 100%;
-  height: 100%;
-  fill: currentColor;
-  font-size: 1.125rem;
-}
-.trajectory-demo figcaption strong + strong {
-  margin-inline-start: var(--spacing-3);
-  color: var(--color-story-action);
+.trajectory-demo .fit-legend {
+  justify-content: center;
+  margin: 0;
 }
 .trajectory-demo figcaption p {
   margin: 0;
