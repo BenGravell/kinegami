@@ -8,11 +8,12 @@ test('move through four representations to storage and Finding Lagom', async ({ 
     [1280, 800],
   ]) {
     await page.setViewportSize({ width, height });
-    await page.goto('/#action-representation');
+    await page.goto('/#car-drive');
     await expect(page.getByRole('heading', { name: 'What makes a car drive?' })).toBeVisible();
     await expect(page.locator('.drive-road')).toBeVisible();
     await page.locator('.story-next').click();
-    await expect(page).toHaveURL(/\/representations$/);
+    await expect(page).toHaveURL(/#action-representation$/);
+    await expect(page.getByRole('heading', { name: 'Representing a trajectory' })).toBeVisible();
     const path = page.locator('.trajectory-demo .fit-position canvas.fit-plot');
     await expect(path).toBeInViewport({ ratio: 0.99 });
     const ink = await path.evaluate((canvas) => getComputedStyle(canvas).color);
@@ -92,15 +93,15 @@ test('move through four representations to storage and Finding Lagom', async ({ 
 test('chapter playback pauses, advances to storage and finishes on cubic', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.clock.install();
-  await page.goto('/#action-representation');
+  await page.goto('/#car-drive');
   await page.locator('.story-playback').click();
   await page.clock.fastForward(2500);
   await page.locator('.story-playback').click();
   await page.clock.fastForward(25000);
-  await expect(page).toHaveURL(/#action-representation$/);
+  await expect(page).toHaveURL(/#car-drive$/);
   await page.locator('.story-playback').click();
   await page.clock.fastForward(22000);
-  await expect(page).toHaveURL(/\/representations$/);
+  await expect(page).toHaveURL(/#action-representation$/);
   await expect(page.locator('.trajectory-demo')).toBeVisible();
   await page.clock.fastForward(12500);
   await expect(page).toHaveURL(/\/xyPolynomial$/);

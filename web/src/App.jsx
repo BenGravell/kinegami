@@ -61,7 +61,11 @@ class FigureBoundary extends Component {
   }
 }
 
-const chapterBeats = { 'action-representation': actionBeats, cubics: cubicBeats };
+const chapterBeats = {
+  'car-drive': actionBeats.slice(0, 1),
+  'action-representation': actionBeats.slice(1),
+  cubics: cubicBeats,
+};
 
 const chapters = [
   {
@@ -88,8 +92,12 @@ const chapters = [
     ),
   },
   {
+    id: 'car-drive',
+    title: 'What makes a car drive?',
+  },
+  {
     id: 'action-representation',
-    title: 'Representing a Trajectory',
+    title: 'Representing a trajectory',
   },
   {
     id: 'cubics',
@@ -244,7 +252,7 @@ export default function App() {
   const previous = chapters[index - 1];
   const next = chapters[index + 1];
   const cover = page === 'cover';
-  const actionRepresentation = page === 'action-representation';
+  const actionRepresentation = page === 'car-drive' || page === 'action-representation';
   const cubicScene = page === 'cubics' ? cubicBeats[beat] : null;
   const scenes = chapterBeats[page];
   const ActionFigure = {
@@ -266,8 +274,13 @@ export default function App() {
   const nextRoute = nextBeat ? `${page}/${nextBeat.id}` : next?.id;
   const advanceBeat = useCallback(() => {
     const current = readRoute();
-    if (!nextBeat || current.page !== page || current.beat !== beat) return;
-    window.history.replaceState(window.history.state, '', `#${page}/${nextBeat.id}`);
+    if ((!nextBeat && page !== 'car-drive') || current.page !== page || current.beat !== beat)
+      return;
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `#${nextBeat ? `${page}/${nextBeat.id}` : 'action-representation'}`,
+    );
     setRoute({ ...readRoute(), autoplay: true });
   }, [page, beat, nextBeat]);
   function exploreAction() {
@@ -336,20 +349,23 @@ export default function App() {
     event.preventDefault();
     if (!nextRoute) return;
     setPlaybackComplete(
-      !['dataset', 'action-representation', 'cubics'].includes(nextRoute.split('/')[0]) ||
+      !['dataset', 'car-drive', 'action-representation', 'cubics'].includes(
+        nextRoute.split('/')[0],
+      ) ||
         nextRoute === 'cubics/just-right' ||
         window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     );
     setStoryPaused(false);
     setPlaying(
-      ['dataset', 'action-representation', 'cubics'].includes(nextRoute.split('/')[0]) &&
-        !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+      ['dataset', 'car-drive', 'action-representation', 'cubics'].includes(
+        nextRoute.split('/')[0],
+      ) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     );
     window.history.pushState(null, '', `#${nextRoute}`);
     setRoute({
       ...readRoute(),
       autoplay:
-        !nextRoute.startsWith('action-representation') ||
+        !['car-drive', 'action-representation'].includes(nextRoute.split('/')[0]) ||
         !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     });
   }
@@ -381,7 +397,13 @@ export default function App() {
     setStoryPaused(false);
     setPlaybackRun((run) => run + 1);
     if (page === 'highway') setPlannerRestarts((count) => count + 1);
-    const animated = ['dataset', 'action-representation', 'cubics', 'highway'].includes(page);
+    const animated = [
+      'dataset',
+      'car-drive',
+      'action-representation',
+      'cubics',
+      'highway',
+    ].includes(page);
     setPlaybackComplete(!animated);
     setPlaying(animated);
     if (scenes) {
@@ -463,7 +485,9 @@ export default function App() {
             isIconOnly
             variant="primary"
             size="lg"
-            isDisabled={!['dataset', 'action-representation', 'cubics', 'highway'].includes(page)}
+            isDisabled={
+              !['dataset', 'car-drive', 'action-representation', 'cubics', 'highway'].includes(page)
+            }
             onClick={toggleStoryPlayback}
             icon={<Icon icon={playing ? Pause : Play} color="inherit" />}
           />
@@ -566,7 +590,7 @@ export default function App() {
               >
                 {scenes.map((scene, index) => (
                   <section key={scene.id} aria-hidden={index !== beat}>
-                    <h2>{scene.title}</h2>
+                    {scene.title !== chapter.title && <h2>{scene.title}</h2>}
                     {scene.id === 'actions' ? <CarModel /> : <p>{scene.introduction}</p>}
                   </section>
                 ))}

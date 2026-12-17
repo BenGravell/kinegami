@@ -41,7 +41,7 @@ export const actionBeats = [
     id: 'polynomials',
     title: 'What makes a good representation?',
     introduction:
-      'At 32 bytes, XY polynomials have the lowest mean error across all windows. Cubic actions give us a different advantage. We can change how the driver brakes or turns and simulate where the car would go.',
+      'XY polynomials are Pareto-optimal here, yielding the lowest approximation error at every payload size. Cubic actions give us a different advantage. We can change how the driver brakes or turns and simulate where the car would go.',
     duration: 12000,
   },
 ];
