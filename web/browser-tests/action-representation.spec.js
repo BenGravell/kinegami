@@ -14,30 +14,32 @@ test('move through four representations to storage and Finding Lagom', async ({ 
     await time.press('End');
     await expect(page.locator('.trajectory-demo output')).toContainText('Gap 0.00 cm');
     await page.locator('.story-next').click();
-    await expect(page.locator('.trajectory-demo')).toContainText('4.08 cm');
+    await expect(page.locator('.trajectory-demo')).toContainText('3.49 cm');
     await page.locator('.story-next').click();
     await expect(page.locator('.drive-road')).toBeVisible();
     await page.locator('.story-next').click();
-    const steering = page.getByRole('slider', { name: 'Curvature change' });
-    await expect(steering).toBeInViewport();
-    const gap = await page.locator('.trajectory-demo output').textContent();
-    await steering.press('End');
-    await expect(page.locator('.trajectory-demo output')).not.toHaveText(gap);
+    await expect(time).toBeInViewport();
+    await expect(page.locator('.trajectory-demo')).toContainText('2.51 cm');
+    await time.press('Home');
+    await expect(page.locator('.trajectory-demo output')).toContainText('Time 0.0 s · Gap 0.00 cm');
+    await time.press('End');
+    await expect(page.locator('.trajectory-demo output')).toContainText('Time 5.0 s');
     await page.locator('.story-next').click();
     await expect(page).toHaveURL(/action-representation\/polynomials$/);
     const plot = page.locator('.payload-plot');
     await expect(plot.locator('.plot-title')).toHaveText([
       'Mean position error',
-      'Payload size (bytes)',
+      'Samples or coefficients per channel',
     ]);
     await expect(plot.locator('aside')).toContainText('48 bytes');
     await expect(plot.locator('.payload-focus')).toHaveCount(4);
-    await expect(plot.locator('aside .splines')).toContainText('1.25 cm');
+    await expect(plot.locator('aside .xyPolynomial')).toContainText('3.49 cm');
+    await expect(plot.locator('aside .sampled')).toContainText('Action samples');
     await expect(plot.locator('aside .sampled')).toContainText('83.59 cm');
     await expect(plot.locator('aside .polynomial')).toBeInViewport();
-    await expect(plot.locator('aside .splines')).toContainText('✓');
-    await page.getByRole('slider').press('ArrowRight');
     await expect(plot.locator('aside .polynomial')).toContainText('✓');
+    await page.getByRole('slider').press('Home');
+    await expect(plot.locator('aside .xyPolynomial')).toContainText('✓');
     await page.locator('.sampling-figure summary').click();
     await expect(page.locator('.sampling-figure details')).toContainText('IEEE 754 binary32');
     await expect(page.locator('.sampling-figure summary')).toBeInViewport();
@@ -62,7 +64,7 @@ test('chapter playback pauses, advances to storage and finishes on cubic', async
   await expect(page).toHaveURL(/#action-representation$/);
   await page.locator('.story-playback').click();
   await page.clock.fastForward(11000);
-  await expect(page).toHaveURL(/\/splines$/);
+  await expect(page).toHaveURL(/\/xyPolynomial$/);
   await expect(page.locator('.trajectory-demo')).toBeVisible();
   await page.clock.fastForward(12500);
   await expect(page.locator('.drive-road')).toBeVisible();

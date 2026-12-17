@@ -4,7 +4,7 @@ test('payload selection follows story playback and can be explored manually', as
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.clock.install();
   await page.goto('/#action-representation/polynomials');
-  await expect(page.getByText(/At 48 bytes, XY splines/)).toBeVisible();
+  await expect(page.getByText(/With eight coefficients, cubic actions/)).toBeVisible();
   const panel = page.locator('.payload-plot aside');
   await expect(panel).toContainText('2.51 cm');
   await page.locator('.story-playback').click();
@@ -23,12 +23,12 @@ test('payload selection follows story playback and can be explored manually', as
   await expect(panel).toContainText('48 bytes');
   await expect(page.locator('.payload-squares i')).toHaveCount(12);
   await expect(page.locator('.payload-squares .initial-state')).toHaveCount(4);
-  await expect(panel).toContainText('6 XY samples');
-  await expect(panel).toContainText('3.40 cm');
+  await expect(panel).toContainText('4 pairs');
+  await expect(panel).toContainText('9.76 cm');
   await page.getByRole('slider').press('End');
   await expect(panel).toContainText('408 bytes');
-  await expect(panel).toContainText('51 XY samples');
-  await expect(page.locator('.payload-squares i')).toHaveCount(102);
+  await expect(panel).toContainText('51 pairs');
+  await expect(page.locator('.payload-squares i')).toHaveCount(106);
   const xy = page.locator('.payload-plot svg g.positions').first();
   const endpoint = await xy
     .locator('circle')
@@ -40,8 +40,8 @@ test('payload selection follows story playback and can be explored manually', as
       return [last.x, last.y];
     }),
   ).toEqual(endpoint);
-  await page.getByRole('button', { name: /^16 bytes/ }).click();
-  await expect(panel).toContainText('2 XY samples');
+  await page.getByRole('button', { name: /^2 values/ }).click();
+  await expect(panel).toContainText('2 pairs');
   await page.locator('.story-next').click();
   await expect(page.locator('.fit-scene')).toBeVisible();
 });

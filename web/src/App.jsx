@@ -250,7 +250,7 @@ export default function App() {
   const ActionFigure = {
     actions: ActionRepresentationFigure,
     representations: TrajectoryFigure,
-    splines: TrajectoryFigure,
+    xyPolynomial: TrajectoryFigure,
     maneuver: TrajectoryFigure,
     polynomials: SamplingFigure,
   }[scenes?.[beat]?.id];

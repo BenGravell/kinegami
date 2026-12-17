@@ -7,10 +7,10 @@ export const actionBeats = [
     duration: 12000,
   },
   {
-    id: 'splines',
-    title: 'Bend the lines',
+    id: 'xyPolynomial',
+    title: 'Fit the bend',
     introduction:
-      'Keep the same four dots. Fit a smooth curve through each coordinate over time. On this drive, cubic splines cut the average error from 9.76 cm to 4.08 cm without storing another number.',
+      'What else could we store in eight numbers? Fit one cubic polynomial to x and another to y across all 51 frames. Four coefficients per curve bring the mean error down from 9.76 cm to 3.49 cm.',
     duration: 12000,
   },
   {
@@ -22,14 +22,14 @@ export const actionBeats = [
     id: 'maneuver',
     title: 'Describe the maneuver',
     introduction:
-      'Fit one cubic polynomial to acceleration and another to curvature. Eight numbers now describe how the driver moves through the bend. What if they steered a little more? Change the constant term of the curvature polynomial to try a different path.',
+      'Fit one cubic polynomial to acceleration and another to curvature. Start from the car’s recorded position, heading and speed, then replay those fitted actions. How closely does the car follow the bend?',
     duration: 15000,
   },
   {
     id: 'polynomials',
     title: 'What makes a good representation?',
     introduction:
-      'At 48 bytes, XY splines remember this drive best. But how do we imagine a drive we’ve never seen? With actions, we can vary how the driver brakes or turns, then simulate each choice from the same starting state. How many coefficients do we need?',
+      'With eight coefficients, cubic actions fit this drive best. At 48 bytes, XY curves can use twelve coefficients because they need no starting state. They now fit best. But what if we want to imagine a new drive? With actions, we can change how the driver brakes or turns and simulate the result.',
     duration: 12000,
   },
 ];

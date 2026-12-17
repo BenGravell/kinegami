@@ -2050,7 +2050,7 @@ footer a {
 .payload-plot .positions {
   color: var(--color-text-primary);
 }
-.payload-plot .splines {
+.payload-plot .xyPolynomial {
   color: var(--color-fit-linear);
 }
 .payload-plot .sampled {

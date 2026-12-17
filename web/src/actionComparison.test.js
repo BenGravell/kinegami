@@ -46,24 +46,21 @@ test('the storage comparison uses the Lagom rollout and a stored initial state',
   const rows = comparePayloads(drive, bank, report.sample_rate);
   const { models } = compareActionModels(drive, bank, report.sample_rate);
   const lookup = (bytes) => rows.find((row) => row.bytes === bytes);
-  assert.equal(lookup(16).sampled, null);
-  assert.equal(lookup(16).splines, lookup(16).positions);
-  assert.equal(lookup(32).splines.toFixed(5), '0.04075');
-  assert.equal(lookup(48).splines.toFixed(5), '0.01247');
-  assert.equal(lookup(48).sampled.toFixed(5), '0.83595');
-  assert.ok(lookup(64).polynomial < lookup(64).splines);
-  assert.equal(rows.at(-1).splines, 0);
-  assert.equal(lookup(16).polynomial, null);
-  assert.equal(lookup(32).polynomial, models[0].meanGap);
-  assert.equal(lookup(184).polynomial, models[1].meanGap);
-  assert.equal(lookup(48).polynomial, models[2].meanGap);
-  assert.equal(lookup(48).positions.toFixed(5), '0.03398');
-  assert.equal(rows.at(-1).positions, 0);
-  assert.equal(rows.at(-1).bytes, drive.actions.length * 8);
-  assert.ok(rows.at(-1).polynomial > 0);
-  for (const row of rows.slice(1)) {
-    assert.equal(row.bytes, 4 * (row.coefficients + 4));
+  assert.equal(lookup(16).polynomial, models[0].meanGap);
+  assert.equal(lookup(168).polynomial, models[1].meanGap);
+  const cubic = lookup(32);
+  assert.equal(cubic.polynomial, models[2].meanGap);
+  assert.equal(cubic.actionBytes, 48);
+  assert.equal(cubic.positions.toFixed(5), '0.09757');
+  assert.equal(cubic.xyPolynomial.toFixed(5), '0.03491');
+  assert.equal(cubic.sampled.toFixed(5), '0.83595');
+  assert.ok(cubic.polynomial < cubic.xyPolynomial);
+  assert.ok(lookup(cubic.actionBytes).xyPolynomial < cubic.polynomial);
+  for (const row of rows) {
+    assert.equal(row.bytes, 4 * row.coefficients);
+    assert.equal(row.actionBytes, row.bytes + 16);
     assert.equal(row.coefficients, 2 * (row.degree + 1));
-    assert.equal(row.polynomial < row.positions, row.bytes >= 48 && row.bytes < 408);
   }
+  for (const key of ['positions', 'xyPolynomial', 'sampled', 'polynomial'])
+    assert.equal(rows.at(-1)[key], 0);
 });
