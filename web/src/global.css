@@ -1266,7 +1266,6 @@ footer a {
     max-block-size: 32dvh;
     padding-block: max(var(--spacing-1), env(safe-area-inset-top)) var(--spacing-1);
     background: var(--color-background-surface);
-    border-block-end: var(--border-width) solid var(--color-border);
   }
 
   .story-spread:not(.story-cover, .story-fit) .story-evidence {
