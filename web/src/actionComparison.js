@@ -28,18 +28,16 @@ function legendreModes(frames, degree) {
   return modes;
 }
 
-function lateralModes(frames, degree) {
-  // In the initial ego frame y'(0) = 0. Keep the constant, skip t, and
-  // generate t² through t^degree without forming high powers directly.
+function positionModes(frames, pairs) {
+  // Both residuals start at order two because position and velocity are known.
   const time = Array.from({ length: frames }, (_, t) => t / (frames - 1));
-  const basis = orthonormalize([time.map(() => 1)]);
+  const basis = [];
   let next = time.map((t) => t * t);
-  for (let n = 2; n <= degree; n++) {
+  for (let n = 0; n < pairs; n++) {
     // A second pass keeps the highest degrees orthogonal near the frame count.
     orthonormalize([next], basis, 2);
     const mode = basis.at(-1);
-    // Remove the constant before multiplying so no linear term reappears.
-    next = time.map((t, i) => t * (mode[i] - mode[0]));
+    next = time.map((t, i) => t * mode[i]);
   }
   return basis;
 }
@@ -51,14 +49,14 @@ function fitChannel(series, basis) {
   return series.map((_, t) => basis.reduce((sum, mode, i) => sum + mode[t] * coefficients[i], 0));
 }
 
-function fit(series, xBasis, yBasis = xBasis) {
+function fit(series, basis) {
   const x = fitChannel(
     series.map((pair) => pair[0]),
-    xBasis,
+    basis,
   );
   const y = fitChannel(
     series.map((pair) => pair[1]),
-    yBasis,
+    basis,
   );
   return x.map((value, t) => [value, y[t]]);
 }
@@ -81,14 +79,25 @@ export function compareActionModels(drive, bank, rate, degrees = [1, 20, 3]) {
     orthonormalize([next], complex);
   }
   const referencePath = rolloutActions(actions, speed, rate);
-  const lateral = lateralModes(frames, maxDegree);
+  // Subtract the known straight-line motion in metres before fitting. At the
+  // same byte budget as degree d actions, XY can fit powers 2 through d + 2.
+  const baseline = referencePath.map((_, t) => (speed * t) / rate);
+  const residual = referencePath.map(([x, y], t) => [x - baseline[t], y]);
+  const positionBasis = positionModes(frames, Math.min(maxDegree + 1, frames - 1));
   const models = degrees.map((degree) => {
     const basis = (degree <= 3 ? cubic : complex).slice(0, degree + 1);
     const fitted = fit(actions, basis);
     const path = rolloutActions(fitted, speed, rate);
 
     return {
-      xyPath: fit(referencePath, basis, lateral.slice(0, Math.max(1, degree))),
+      // With one free pair per noninitial frame the residual fit is exact.
+      xyPath:
+        degree + 1 >= frames - 1
+          ? referencePath
+          : fit(residual, positionBasis.slice(0, degree + 1)).map(([x, y], t) => [
+              x + baseline[t],
+              y,
+            ]),
       fitted,
       path,
       terms: basis.length * 2,
@@ -137,7 +146,25 @@ export function replaySamples(drive, rate, count) {
     start = end;
   }
   const { points } = rollout(drive.actions.length, (t) => actions[t], drive.speed, rate);
-  return { times, path: points };
+  return { times, path: points, actions };
+}
+
+// Estimate the controls at interior frames from the two adjacent displacements.
+// At a polyline corner the change in speed and heading spans one frame.
+export function inferControls(path, rate) {
+  const steps = path.slice(1).map(([x, y], i) => {
+    const dx = x - path[i][0];
+    const dy = y - path[i][1];
+    return { length: Math.hypot(dx, dy), heading: Math.atan2(dy, dx) };
+  });
+  return steps.slice(1).map((next, i) => {
+    const previous = steps[i];
+    const turn = next.heading - previous.heading;
+    const distance = (next.length + previous.length) / 2;
+    const curvature =
+      previous.length && next.length ? Math.atan2(Math.sin(turn), Math.cos(turn)) / distance : 0;
+    return [(next.length - previous.length) * rate ** 2, curvature];
+  });
 }
 
 export function meanGap(reference, path) {
@@ -148,26 +175,23 @@ export function meanGap(reference, path) {
 }
 
 export function comparePayloads(drive, bank, rate) {
-  // Every pair costs eight bytes. Actions reserve two pairs for the initial state.
+  // The starting state is shared. Each method gets the same number of float pairs.
   const frames = drive.actions.length;
-  const budgets = [2, 3, 4, 5, 6, 8, 10, 14, 18, 23, 33, 41].filter((n) => n < frames);
-  budgets.push(frames);
-  const degrees = [...new Set(budgets.flatMap((n) => [n - 1, n - 3]).filter((d) => d >= 0))];
+  const budgets = [2, 3, 4, 5, 6, 8, 10, 12, 16, 21, 33, 41].filter((n) => n < frames - 1);
+  budgets.push(frames - 1);
+  const degrees = budgets.map((pairs) => pairs - 1);
   const { models, referencePath } = compareActionModels(drive, bank, rate, degrees);
-  const byDegree = new Map(degrees.map((degree, i) => [degree, models[i]]));
-  return budgets.map((pairs) => {
-    const xyDegree = pairs - 1;
-    const actionPairs = pairs - 2;
-    const actionDegree = actionPairs ? actionPairs - 1 : null;
-    const sampled = actionPairs ? replaySamples(drive, rate, actionPairs).path : null;
+  return budgets.map((pairs, i) => {
+    const sampled = replaySamples(drive, rate, pairs);
     return {
-      xyDegree,
-      actionDegree,
+      actionDegree: degrees[i],
+      xyDegree: pairs + 1,
+      positionsCount: pairs + 1,
       bytes: pairs * 2 * Float32Array.BYTES_PER_ELEMENT,
-      polynomial: byDegree.get(actionDegree)?.meanGap ?? null,
-      positions: meanGap(referencePath, samplePairs(referencePath, pairs).path),
-      xyPolynomial: meanGap(referencePath, byDegree.get(xyDegree).xyPath),
-      sampled: sampled ? meanGap(referencePath, sampled) : null,
+      polynomial: models[i].meanGap,
+      positions: meanGap(referencePath, samplePairs(referencePath, pairs + 1).path),
+      xyPolynomial: meanGap(referencePath, models[i].xyPath),
+      sampled: meanGap(referencePath, sampled.path),
     };
   });
 }

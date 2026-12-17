@@ -1,51 +1,63 @@
-import FitPlot from './FitPlot.jsx';
+import FitScene from './FitScene.jsx';
 import plotBounds from './plotBounds.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Slider } from '@astryxdesign/core/Slider';
-import { compareActionModels, replaySamples, samplePairs, meanGap } from './actionComparison.js';
+import {
+  compareActionModels,
+  inferControls,
+  replaySamples,
+  samplePairs,
+} from './actionComparison.js';
+import { defaultErrors, distributions } from './trajectoryErrors.js';
 import useLagomDrive from './useLagomDrive.js';
 import { now } from './storyClock.js';
 
-function trajectory(report, id) {
+function trajectory({ drive, bank, sample_rate: rate }, id) {
   const {
     referencePath,
-    models: [{ path: actionPath, xyPath }],
-  } = compareActionModels(report.drive, report.bank, report.sample_rate, [3]);
-  const rate = report.sample_rate;
-  const {
-    path: estimate,
-    times,
-    label,
-    payload,
-  } = {
+    models: [cubic],
+  } = compareActionModels(drive, bank, rate, [3]);
+  const model = {
     representations: {
-      ...samplePairs(referencePath, 4),
-      label: 'XY samples',
-      payload: '4 positions · 32 bytes',
+      ...samplePairs(referencePath, 5),
+      key: 'positions',
+      payload: '5 positions',
     },
     xyPolynomial: {
-      path: xyPath,
-      label: 'XY polynomials',
-      payload: '8 coefficients · 32 bytes',
+      path: cubic.xyPath,
+      key: 'xyPolynomial',
+      payload: '8 free coefficients',
     },
     actionSamples: {
-      ...replaySamples(report.drive, rate, 4),
-      label: 'Action samples',
-      payload: '4 action pairs · 48 bytes',
+      ...replaySamples(drive, rate, 4),
+      key: 'sampled',
+      payload: '4 action pairs',
     },
     maneuver: {
-      path: actionPath,
-      label: 'Cubic actions',
-      payload: '8 coefficients · 48 bytes',
+      path: cubic.path,
+      actions: cubic.fitted,
+      key: 'polynomial',
+      payload: '8 coefficients',
     },
   }[id];
+  const controls = model.actions ?? inferControls(model.path, rate);
+  const actionPlots = ['Acceleration (m/s²)', 'Curvature (m⁻¹)'].map((title, channel) => {
+    const reference = drive.actions.map((pair, t) => [t / rate, pair[channel]]);
+    // Repeat the value on both ends of a held interval to draw a step.
+    const fitted =
+      model.key === 'sampled'
+        ? controls.flatMap((pair, t) => [
+            [t / rate, pair[channel]],
+            [(t + 1) / rate, pair[channel]],
+          ])
+        : controls.map((pair, t) => [(t + (model.actions ? 0 : 1)) / rate, pair[channel]]);
+    return { title, reference, fitted, bounds: plotBounds([reference, fitted], true) };
+  });
   return {
+    ...model,
     referencePath,
-    estimate,
-    times,
-    label,
-    payload,
-    bounds: plotBounds([referencePath, estimate]),
+    actionPlots,
+    pathBounds: plotBounds([referencePath, model.path]),
   };
 }
 
@@ -60,7 +72,7 @@ export default function TrajectoryFigure({
   const comparison = useMemo(() => report && trajectory(report, scene.id), [report, scene.id]);
   const end = report ? report.frames - 1 : 0;
   const [selected, setFrame] = useState(null);
-  const frame = selected ?? (autoplay ? 0 : Math.round(end / 4));
+  const frame = selected ?? (autoplay ? 0 : Math.round(end / 3));
   useEffect(() => {
     if (!autoplay || !end) return;
     return startPhaseProgress('Representing motion', scene.duration, now(), (progress) => {
@@ -71,40 +83,35 @@ export default function TrajectoryFigure({
 
   if (error) return <p role="alert">{error}</p>;
   if (!comparison) return <p role="status">Loading recorded drive…</p>;
-  const { referencePath, estimate, times, label, payload, bounds } = comparison;
+  const { referencePath, path, times, payload, key, actionPlots, pathBounds } = comparison;
   const rate = report.sample_rate;
-  const gap = Math.hypot(...estimate[frame].map((v, i) => v - referencePath[frame][i]));
+  const gap = Math.hypot(...path[frame].map((v, i) => v - referencePath[frame][i]));
   return (
-    <figure className="action-turn trajectory-demo">
-      <FitPlot
-        map
-        reference={referencePath}
-        fitted={estimate}
-        bounds={bounds}
-        frame={frame}
-        samples={times}
-        label={`Five-second drive with independently scaled axes. Dashed is the recorded drive, solid is the path from ${label}. Orange lines show the gap at each frame.`}
-      />
-      <figcaption>
-        <ul className="fit-legend" aria-label="Plot legend">
-          <li>
-            <i className="fit-key fit-key-reference" />
-            Recorded drive
-          </li>
-          <li>
-            <i className="fit-key fit-key-model" />
-            {label}
-          </li>
-        </ul>
-        <p>
-          {payload} · Mean error {(meanGap(referencePath, estimate) * 100).toFixed(2)} cm
-        </p>
-      </figcaption>
-      <output>
-        Time {(frame / rate).toFixed(1)} s · Gap {(gap * 100).toFixed(2)} cm
-      </output>
+    <FitScene
+      id={scene.id}
+      label={scene.model}
+      referenceLabel="Example drive"
+      actionPlots={actionPlots}
+      referencePath={referencePath}
+      path={path}
+      pathBounds={pathBounds}
+      seconds={end / rate}
+      frame={frame}
+      samples={times}
+      metricLabel={payload}
+      metric="32 bytes"
+      error={defaultErrors[key]}
+      counts={distributions[key]}
+      histogramMax={Math.max(...Object.values(distributions).flat())}
+      readout={
+        <output>
+          Time {(frame / rate).toFixed(1)} s · Example gap {(gap * 100).toFixed(2)} cm
+        </output>
+      }
+    >
       <Slider
         label="Time in seconds"
+        isLabelHidden
         min={0}
         max={end}
         step={1}
@@ -116,6 +123,6 @@ export default function TrajectoryFigure({
           setFrame(value);
         }}
       />
-    </figure>
+    </FitScene>
   );
 }

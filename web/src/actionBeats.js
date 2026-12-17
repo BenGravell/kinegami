@@ -1,16 +1,19 @@
+import { defaultErrors, windowCount } from './trajectoryErrors.js';
+
 export const actionBeats = [
   {
     id: 'representations',
+    model: 'XY samples',
     title: 'Connect the dots',
     introduction:
-      'Where was the car during these five seconds? Keep four positions and join them with straight lines. Scrub through the bend to see where the car slips away from our estimate. The vertical scale exaggerates the bend.',
+      'Join the start and four stored positions with straight lines. Estimate the controls from the path. Why do acceleration and curvature spike at the joins?',
     duration: 12000,
   },
   {
     id: 'xyPolynomial',
+    model: 'XY polynomials',
     title: 'Fit the bend',
-    introduction:
-      'Fit a cubic to each coordinate. We aligned the x-axis with the car’s starting heading, so the y curve must start with zero slope. With that constraint, mean error drops from 9.76 cm for four positions to 8.70 cm.',
+    introduction: `The known start fixes two terms per curve. Fit two quintics and estimate the controls from the path. Across ${windowCount} windows, mean error falls from ${(defaultErrors.positions * 100).toFixed(2)} cm to ${(defaultErrors.xyPolynomial * 100).toFixed(2)} cm.`,
     duration: 12000,
   },
   {
@@ -20,23 +23,25 @@ export const actionBeats = [
   },
   {
     id: 'actionSamples',
+    model: 'Action samples',
     title: 'Average the controls',
     introduction:
-      'Split the drive into four segments. Each circle marks the start of a segment. Replay it with the average acceleration and curvature for that segment, holding both constant until the next one.',
+      'Each circle starts a segment. Hold its average acceleration and curvature constant until the next circle. The steps show when the controls change.',
     duration: 15000,
   },
   {
     id: 'maneuver',
+    model: 'Cubic actions',
     title: 'Describe the maneuver',
     introduction:
-      'Fit one cubic polynomial to acceleration and another to curvature. Start from the car’s recorded position, heading and speed, then replay those fitted actions. How closely does the car follow the bend?',
+      'Fit a cubic to acceleration and another to curvature. Replay both from the known starting state. How closely does the car follow the bend?',
     duration: 15000,
   },
   {
     id: 'polynomials',
     title: 'What makes a good representation?',
     introduction:
-      'With eight coefficients, cubic actions fit this drive best. At 48 bytes, XY curves can use twelve coefficients because they need no starting state. They now fit best. But what if we want to imagine a new drive? With actions, we can change how the driver brakes or turns and simulate the result.',
+      'At 32 bytes, XY polynomials have the lowest mean error across all windows. Cubic actions give us a different advantage. We can change how the driver brakes or turns and simulate where the car would go.',
     duration: 12000,
   },
 ];

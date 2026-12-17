@@ -7,15 +7,15 @@ import {
 } from './storyClock.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import histogram from '../../data/models/action-error-histogram.json';
+import { actionError } from './trajectoryErrors.js';
 import { compareActionModels } from './actionComparison.js';
-import FitPlot from './FitPlot.jsx';
-import { Grid, GridSpan } from '@astryxdesign/core/Grid';
+import FitScene from './FitScene.jsx';
 
 function useFitTransition(beat, models) {
   const target = useMemo(
     () => ({
       terms: models[beat].terms,
-      error: models[beat].meanGap,
+      error: actionError(models[beat].terms),
       counts: histogram.counts[beat],
     }),
     [beat, models],
@@ -48,41 +48,6 @@ function useFitTransition(beat, models) {
   }, [beat, target]);
 
   return { ...transition, progress: transition.beat === beat ? transition.progress : 0 };
-}
-
-function ErrorHistogram({ beat, counts }) {
-  const max = Math.max(...histogram.counts.flat());
-  return (
-    <figure className="fit-histogram">
-      <figcaption>
-        Time-averaged position error across {histogram.windows.toLocaleString()} windows
-      </figcaption>
-      <svg
-        viewBox={`0 0 ${counts.length * 20} 100`}
-        preserveAspectRatio="none"
-        role="img"
-        aria-label={`Distribution of time-averaged position error. ${histogram.counts[beat].map((count, i) => `${histogram.edges_m[i]}${i === counts.length - 1 ? ' metres or more' : ` to ${histogram.edges_m[i + 1]} metres`}: ${count} windows`).join('; ')}.`}
-      >
-        {counts.map((count, i) => (
-          <rect
-            key={histogram.edges_m[i]}
-            x={i * 20}
-            y={100 - (count / max) * 100}
-            width="18"
-            height={(count / max) * 100}
-          />
-        ))}
-      </svg>
-      <p className="fit-histogram-axis">
-        {histogram.edges_m.map((edge, i) => (
-          <bdi key={edge}>
-            {edge}
-            {i === histogram.edges_m.length - 1 ? '+' : ''}
-          </bdi>
-        ))}
-      </p>
-    </figure>
-  );
 }
 
 function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgress }) {
@@ -136,62 +101,22 @@ function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgre
   const seconds = (report.frames - 1) / report.sample_rate;
 
   return (
-    <section className="fit-scene" data-scene={scene.id} aria-label="Compare three action models">
-      <ul className="fit-legend" aria-label="Plot legend">
-        <li>
-          <i className="fit-key fit-key-reference" />
-          Recorded actions
-        </li>
-        <li>
-          <i className="fit-key fit-key-model" />
-          Fitted actions
-        </li>
-      </ul>
-      <section className="fit-charts" aria-label="Action and path charts">
-        <Grid columns={2} gap={2}>
-          {actionPlots.map(({ title, reference, curves, bounds }) => (
-            <figure key={title}>
-              <figcaption>{title}</figcaption>
-              <FitPlot
-                reference={reference}
-                fitted={curves[beat]}
-                progress={transition.progress}
-                bounds={bounds}
-                label={`${title} over ${seconds} seconds. Dashed is recorded, solid is the ${scene.model.toLowerCase()} fit.`}
-              />
-              <p className="fit-axis">
-                <bdi>0 s</bdi>
-                <bdi>{seconds} s</bdi>
-              </p>
-            </figure>
-          ))}
-          <GridSpan columns="full">
-            <figure className="fit-position">
-              <figcaption>Path</figcaption>
-              <FitPlot
-                reference={referencePath}
-                fitted={model.path}
-                progress={transition.progress}
-                bounds={pathBounds}
-                label={`Top-down view with independently scaled axes. Dashed is the rollout of recorded actions, solid is the rollout from the ${scene.model.toLowerCase()} fit. Orange lines connect corresponding poses. Time-averaged position error ${model.meanGap.toFixed(2)} metres.`}
-                map
-              />
-            </figure>
-          </GridSpan>
-        </Grid>
-      </section>
-      <dl className="fit-metrics">
-        <section>
-          <dt>Coefficients</dt>
-          <dd aria-label={String(model.terms)}>{Math.round(transition.terms)}</dd>
-        </section>
-        <section className="fit-error">
-          <dt>Time-averaged position error</dt>
-          <dd aria-label={`${model.meanGap.toFixed(2)} metres`}>{transition.error.toFixed(2)} m</dd>
-        </section>
-      </dl>
-      <ErrorHistogram beat={beat} counts={transition.counts} />
-    </section>
+    <FitScene
+      id={scene.id}
+      label={scene.model}
+      referenceLabel="Recorded actions"
+      seconds={seconds}
+      actionPlots={actionPlots.map(({ curves, ...plot }) => ({ ...plot, fitted: curves[beat] }))}
+      referencePath={referencePath}
+      path={model.path}
+      pathBounds={pathBounds}
+      progress={transition.progress}
+      metricLabel="Coefficients"
+      metric={Math.round(transition.terms)}
+      error={transition.error}
+      counts={transition.counts}
+      targetCounts={histogram.counts[beat]}
+    />
   );
 }
 

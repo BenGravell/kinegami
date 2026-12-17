@@ -530,21 +530,48 @@ export default function App() {
         </section>
       ) : actionRepresentation ? (
         <section
-          className={`story-spread story-action-representation action-scene-${scenes[beat].id}`}
+          className={`story-spread story-action-representation action-scene-${scenes[beat].id}${scenes[beat].model ? ' story-fit' : ''}`}
           aria-labelledby="chapter-title"
         >
           <header className="story-intro">
             <h1 id="chapter-title" tabIndex={-1} ref={heading}>
               {chapter.title}
             </h1>
-            <section className="story-prose action-representation-prose" aria-label="Chapter prose">
-              {scenes.map((scene, index) => (
-                <section key={scene.id} aria-hidden={index !== beat}>
-                  <h2>{scene.title}</h2>
-                  {scene.id === 'actions' ? <CarModel /> : <p>{scene.introduction}</p>}
+            {scenes[beat].model ? (
+              <>
+                <section className="fit-scene-heading" aria-label="Trajectory representation">
+                  <section className="fit-scene-title">
+                    <p>{scenes[beat].model}</p>
+                    <h2>{scenes[beat].title}</h2>
+                  </section>
                 </section>
-              ))}
-            </section>
+                <section className="story-prose" aria-label="Chapter prose">
+                  {scenes
+                    .filter((scene) => scene.model)
+                    .map((scene) => (
+                      <p
+                        key={scene.id}
+                        className="story-lead"
+                        aria-hidden={scene.id !== scenes[beat].id}
+                      >
+                        {scene.introduction}
+                      </p>
+                    ))}
+                </section>
+              </>
+            ) : (
+              <section
+                className="story-prose action-representation-prose"
+                aria-label="Chapter prose"
+              >
+                {scenes.map((scene, index) => (
+                  <section key={scene.id} aria-hidden={index !== beat}>
+                    <h2>{scene.title}</h2>
+                    {scene.id === 'actions' ? <CarModel /> : <p>{scene.introduction}</p>}
+                  </section>
+                ))}
+              </section>
+            )}
           </header>
           <section
             className="story-evidence"
@@ -562,7 +589,7 @@ export default function App() {
         </section>
       ) : (
         <section
-          className={`story-spread${dataset ? ' story-paths' : cubicScene ? ' story-cubics' : page === 'highway' ? ' story-road' : ''}`}
+          className={`story-spread${dataset ? ' story-paths' : cubicScene ? ' story-cubics story-fit' : page === 'highway' ? ' story-road' : ''}`}
           aria-labelledby="chapter-title"
         >
           <header className="story-intro">

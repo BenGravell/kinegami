@@ -24,6 +24,7 @@ test('fit metrics and histogram move together and respect reduced motion', async
     location.hash = '#cubics/just-right';
   });
   await expect(metric).toHaveText('8');
+  await expect(page.locator('.fit-error dd')).toHaveText('2.47 cm');
   await expect
     .poll(async () => Number(await bar.getAttribute('height')))
     .toBeCloseTo((histogram.counts[2][0] / largestBin) * 100, 1);

@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   compareActionModels,
   comparePayloads,
+  inferControls,
   replaySamples,
   rolloutActions,
 } from './actionComparison.js';
@@ -65,44 +66,63 @@ test('action samples hold both means over each segment and exclude the terminal 
   assert.deepEqual(replaySamples(drive, 10, 5).path, rolloutActions(drive.actions, 10, 10));
 });
 
-test('XY fits start parallel to the forward axis in the normalized frame', () => {
+test('XY fits match the starting position, heading and speed in the normalized frame', () => {
   const drive = report.examples.find(({ id }) => id === 52175);
   const bank = report.banks[report.candidates[report.selected_index].family];
-  const { models } = compareActionModels(drive, bank, report.sample_rate, [1, 3, 5]);
+  const { models, referencePath } = compareActionModels(drive, bank, report.sample_rate, [1, 2, 3]);
   // This forward derivative is exact for polynomials through degree five.
   for (const { xyPath } of models) {
+    assert.deepEqual(xyPath[0], referencePath[0]);
     const derivative = (channel) =>
       [-137, 300, -300, 200, -75, 12].reduce(
         (sum, weight, i) => sum + weight * xyPath[i][channel],
         0,
       ) / 60;
-    assert.ok(derivative(0) > 0);
+    assert.ok(Math.abs(derivative(0) * report.sample_rate - drive.speed) < 1e-10);
     assert.ok(Math.abs(derivative(1)) < 1e-12);
   }
 });
 
-test('the storage comparison uses the Lagom rollout and a stored initial state', () => {
+test('the storage comparison uses the Lagom rollout and a shared initial state', () => {
   const drive = report.examples.find(({ id }) => id === 52175);
   const bank = report.banks[report.candidates[report.selected_index].family];
   const rows = comparePayloads(drive, bank, report.sample_rate);
   const { models } = compareActionModels(drive, bank, report.sample_rate);
   const lookup = (bytes) => rows.find((row) => row.bytes === bytes);
-  assert.equal(lookup(16).polynomial, null);
-  assert.equal(lookup(16).sampled, null);
-  assert.equal(lookup(24).actionDegree, 0);
-  assert.equal(lookup(32).polynomial, models[0].meanGap);
-  assert.equal(lookup(184).polynomial, models[1].meanGap);
-  assert.equal(lookup(32).xyPolynomial.toFixed(5), '0.08699');
-  const cubic = lookup(48);
+  assert.equal(lookup(16).polynomial, models[0].meanGap);
+  assert.equal(lookup(168).polynomial, models[1].meanGap);
+  const cubic = lookup(32);
   assert.equal(cubic.polynomial, models[2].meanGap);
-  assert.equal(cubic.positions.toFixed(5), '0.03398');
-  assert.equal(cubic.xyPolynomial.toFixed(5), '0.01131');
+  assert.equal(cubic.positions.toFixed(5), '0.05068');
+  assert.equal(cubic.xyPolynomial.toFixed(5), '0.01569');
   assert.equal(cubic.sampled.toFixed(5), '0.08534');
   for (const row of rows) {
-    assert.equal(row.bytes, 8 * (row.xyDegree + 1));
-    if (row.bytes > 16) assert.equal(row.bytes, 16 + 8 * (row.actionDegree + 1));
+    assert.equal(row.bytes, 8 * (row.actionDegree + 1));
+    assert.equal(row.bytes, 8 * (row.xyDegree - 1));
+    assert.equal(row.bytes, 8 * (row.positionsCount - 1));
+    assert.ok(Number.isFinite(row.sampled));
   }
+  assert.equal(rows.at(-1).sampled, 0);
+  assert.equal(rows.at(-1).bytes, 400);
+  assert.ok(rows.at(-1).polynomial > 0 && rows.at(-1).polynomial < 1e-6);
   assert.equal(rows.at(-1).positions, 0);
-  assert.ok(rows.at(-1).xyPolynomial > 0 && rows.at(-1).xyPolynomial < 1e-6);
-  assert.ok(rows.at(-1).polynomial > 0);
+  assert.equal(rows.at(-1).xyPolynomial, 0);
+});
+
+test('inferred controls measure speed and heading changes at interior frames', () => {
+  const values = inferControls(
+    [
+      [0, 0],
+      [1, 0],
+      [3, 0],
+      [3, 2],
+      [3, 2],
+    ],
+    2,
+  );
+  assert.deepEqual(values, [
+    [4, 0],
+    [0, Math.PI / 4],
+    [-8, 0],
+  ]);
 });

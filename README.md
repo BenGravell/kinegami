@@ -128,7 +128,10 @@ After running `task setup`, rebuild the dictionary from the Parquet corpus.
 python -m scripts.build_continuous_speed_bank
 python -m scripts.export_rollout_coverage
 python -m scripts.export_action_error_histogram
+python -m scripts.export_trajectory_errors
 ```
+
+The trajectory error export writes `data/models/trajectory-errors.json` for the representation and action-fit charts. It averages Euclidean position error in metres over the 51 frames of each window, then weights all 482,970 windows equally. The reference is a replay of the original controls. All methods share the known initial state.
 
 The coverage export replays the entire fitted corpus and verifies the match counts for every batch size and starting-speed band. It renders all endpoints to images for the interactive plot.
 

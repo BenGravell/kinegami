@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import { comparePayloads } from './actionComparison.js';
+import { useEffect, useState } from 'react';
+import { payloadRows as rows, windowCount } from './trajectoryErrors.js';
 import { now } from './storyClock.js';
-import useLagomDrive from './useLagomDrive.js';
 
 const tour = [1, 1, 2, 3, 3, 5, 7, 11, 15, 20, 20, 20, 11, 5, 3, 3, 3];
 const highlights = new Set([0, 1, 3, 20]);
@@ -25,7 +24,6 @@ const ticks = [
 ];
 
 function formatGap(metres) {
-  if (metres === null) return 'Unavailable';
   if (metres === 0) return '0 cm';
   if (metres >= 0.01) return (metres * 100).toFixed(2) + ' cm';
   if (metres >= 0.0001) return (metres * 1000).toFixed(2) + ' mm';
@@ -34,7 +32,7 @@ function formatGap(metres) {
 
 function PayloadPlot({ rows, selected, select }) {
   const row = rows[selected];
-  const best = Math.min(...methods.map(([key]) => row[key] ?? Infinity));
+  const best = Math.min(...methods.map(([key]) => row[key]));
   const min = rows[0].bytes;
   const max = rows.at(-1).bytes;
   const x = (i) => 76 + (378 * Math.log(rows[i].bytes / min)) / Math.log(max / min);
@@ -54,7 +52,7 @@ function PayloadPlot({ rows, selected, select }) {
         role="group"
       >
         <text x="8" y="16" className="plot-title">
-          Mean position error
+          Mean error across {windowCount} windows
         </text>
         {ticks.map(([tick, label]) => (
           <g key={tick} transform={`translate(0 ${y(tick)})`}>
@@ -71,48 +69,40 @@ function PayloadPlot({ rows, selected, select }) {
         {methods.map(([key, , dash]) => (
           <g key={key} className={key}>
             <polyline
-              points={rows
-                .map((d, i) => (d[key] === null ? '' : [x(i), y(d[key])].join(',')))
-                .join(' ')}
+              points={rows.map((d, i) => [x(i), y(d[key])].join(',')).join(' ')}
               fill="none"
               stroke="currentColor"
               strokeWidth="2.5"
               strokeDasharray={dash}
             />
-            {rows.map(
-              (d, i) =>
-                d[key] !== null && (
-                  <circle
-                    key={d.bytes}
-                    cx={x(i)}
-                    cy={y(d[key])}
-                    r={
-                      (key === 'polynomial' && highlights.has(d.actionDegree)) ||
-                      (key === 'xyPolynomial' && highlights.has(d.xyDegree))
-                        ? 5
-                        : 3.5
-                    }
-                    fill="currentColor"
-                  />
-                ),
-            )}
+            {rows.map((d, i) => (
+              <circle
+                key={d.bytes}
+                cx={x(i)}
+                cy={y(d[key])}
+                r={
+                  (key === 'polynomial' && highlights.has(d.actionDegree)) ||
+                  (key === 'xyPolynomial' && highlights.has(d.xyDegree))
+                    ? 5
+                    : 3.5
+                }
+                fill="currentColor"
+              />
+            ))}
           </g>
         ))}
-        {methods.map(
-          ([key]) =>
-            row[key] !== null && (
-              <circle
-                key={key}
-                className={key + ' payload-focus'}
-                cx={cx}
-                cy={y(row[key])}
-                r="7"
-                stroke="currentColor"
-                strokeWidth="2"
-                fill="none"
-              />
-            ),
-        )}
+        {methods.map(([key]) => (
+          <circle
+            key={key}
+            className={key + ' payload-focus'}
+            cx={cx}
+            cy={y(row[key])}
+            r="7"
+            stroke="currentColor"
+            strokeWidth="2"
+            fill="none"
+          />
+        ))}
         {rows.map((d, i) => (
           <g
             key={d.bytes}
@@ -128,7 +118,7 @@ function PayloadPlot({ rows, selected, select }) {
               }
             }}
           >
-            {[16, 32, 48, 80, 112, 184, 264, max].includes(d.bytes) && (
+            {[16, 32, 48, 80, 128, 168, 264, max].includes(d.bytes) && (
               <text x={x(i)} y="379" textAnchor="middle">
                 {d.bytes}
               </text>
@@ -148,17 +138,14 @@ function PayloadPlot({ rows, selected, select }) {
           <strong>{row.bytes} bytes</strong>
           <div className="payload-squares" aria-label={row.bytes / 4 + ' 32-bit floats'}>
             {Array.from({ length: row.bytes / 4 }, (_, i) => (
-              <i key={i} className={i < 4 ? 'initial-state' : undefined} />
+              <i key={i} />
             ))}
           </div>
         </section>
         <small>
-          XY · {row.xyDegree + 1} pairs · {describe(row.xyDegree)}
+          XY · {row.positionsCount} positions · {describe(row.xyDegree)}
           <br />
-          Actions ·{' '}
-          {row.actionDegree === null
-            ? 'State only'
-            : `${row.actionDegree + 1} ${row.actionDegree === 0 ? 'pair' : 'pairs'} · ${describe(row.actionDegree)}`}
+          Actions · {row.actionDegree + 1} pairs · {describe(row.actionDegree)}
         </small>
         {methods.map(([key, label, dash]) => (
           <p key={key} className={key}>
@@ -178,21 +165,14 @@ function PayloadPlot({ rows, selected, select }) {
 }
 
 export default function SamplingFigure({ scene, autoplay, onExplore, startPhaseProgress }) {
-  const { report, error } = useLagomDrive();
-  const rows = useMemo(
-    () => report && comparePayloads(report.drive, report.bank, report.sample_rate),
-    [report],
-  );
   const [selected, setSelected] = useState(null);
   useEffect(() => {
-    if (!autoplay || !rows) return;
+    if (!autoplay) return;
     return startPhaseProgress('Representing motion', scene.duration, now(), (fraction) => {
       const degree = tour[Math.min(tour.length - 1, Math.floor(fraction * tour.length))];
       setSelected(rows.findIndex((row) => row.actionDegree === degree));
     });
-  }, [autoplay, rows, scene, startPhaseProgress]);
-  if (error) return <p role="alert">{error}</p>;
-  if (!rows) return <p role="status">Loading recorded drive…</p>;
+  }, [autoplay, scene, startPhaseProgress]);
   const index = selected ?? rows.findIndex((row) => row.actionDegree === 3);
   function select(index) {
     onExplore();
@@ -216,24 +196,24 @@ export default function SamplingFigure({ scene, autoplay, onExplore, startPhaseP
       <details>
         <summary>How do we compare the four?</summary>
         <p>
-          Each method gets the same total number of bytes. At 48 bytes, XY can store six positions
-          or two quintic polynomials. Actions can store four acceleration and curvature pairs or two
-          cubics alongside the starting state.
+          Each square represents one 32-bit float (IEEE 754 binary32). We already know the starting
+          position, heading and speed. At 32 bytes we can store four more positions, four action
+          pairs, two quintic XY curves or two cubic action curves.
         </p>
         <p>
-          We join XY samples with straight lines. For action samples, we divide the drive into equal
-          time segments and hold each segment’s average acceleration and curvature constant. We
-          round sample times and segment boundaries to the nearest frame. We fit polynomials by
-          least squares over all 51 frames. The car starts facing along the x-axis, so we fix the
-          linear coefficient of y to zero and keep its slot in the payload.
+          We join the known start and the stored positions with straight lines. For action samples,
+          we hold the average acceleration and curvature constant over each segment. We space
+          samples and segment boundaries evenly in time, rounding to the nearest frame.
         </p>
         <p>
-          Each square represents one 32-bit float (IEEE 754 binary32). XY uses every square for
-          samples or coefficients. Both action methods reserve the four outlined squares for initial
-          x, y, heading and speed. We simulate acceleration and curvature from that state.
+          We fit polynomials by least squares over all 51 frames. The car starts at the origin
+          facing along the x-axis. The initial slope of x is the starting speed and the initial
+          slope of y is zero. That gives us the constant and linear terms of both XY curves for
+          free. We store only the terms from the quadratic up.
         </p>
         <p>
-          We average distance from the full action replay over all frames before float32 rounding. A
+          For each window, we average the distance from the full action replay over all 51 frames
+          before float32 rounding. We then average those errors across all {windowCount} windows. A
           check marks the lowest mean error at the selected payload size. The horizontal axis is
           logarithmic. The error axis is logarithmic except near zero.
         </p>

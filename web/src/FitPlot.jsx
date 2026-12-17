@@ -109,8 +109,9 @@ export default function FitPlot({
         context.fillStyle = styles.getPropertyValue('--color-text-secondary').trim() || color;
         context.textAlign = 'right';
         context.textBaseline = 'middle';
-        for (let i = 0; i <= 4; i++) {
-          const y = minY + ((maxY - minY) * i) / 4;
+        const intervals = height - 14 < 5 * parseFloat(styles.fontSize) ? 2 : 4;
+        for (let i = 0; i <= intervals; i++) {
+          const y = minY + ((maxY - minY) * i) / intervals;
           line(
             [
               [minX, y],
@@ -150,6 +151,17 @@ export default function FitPlot({
       }
       line(points, color, map ? 3 : 2);
       line(reference, 'rgb(38 32 29 / 86%)', map ? 1.3 : 1.4, [4, 4]);
+      if (!map && cursor >= 0) {
+        const time = reference[cursor][0];
+        line(
+          [
+            [time, minY],
+            [time, maxY],
+          ],
+          styles.getPropertyValue('--color-text-accent').trim(),
+          1,
+        );
+      }
       if (map) {
         context.setLineDash([]);
         for (const t of samples ?? []) {
