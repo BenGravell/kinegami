@@ -1,3 +1,4 @@
+import useFitTransition from './useFitTransition.js';
 import FitScene from './FitScene.jsx';
 import plotBounds from './plotBounds.js';
 import { useEffect, useMemo, useState } from 'react';
@@ -21,36 +22,45 @@ function trajectory({ drive, bank, sample_rate: rate }, id) {
     representations: {
       ...samplePairs(referencePath, 5),
       key: 'positions',
-      payload: '5 positions',
+      terms: 5,
+      unit: 'positions',
     },
     xyPolynomial: {
       path: cubic.xyPath,
       key: 'xyPolynomial',
-      payload: '8 free coefficients',
+      terms: 8,
+      unit: 'free coefficients',
     },
     actionSamples: {
       ...replaySamples(drive, rate, 4),
       key: 'sampled',
-      payload: '4 action pairs',
+      terms: 4,
+      unit: 'action pairs',
     },
     maneuver: {
       path: cubic.path,
       actions: cubic.fitted,
       key: 'polynomial',
-      payload: '8 coefficients',
+      terms: 8,
+      unit: 'coefficients',
     },
   }[id];
   const controls = model.actions ?? inferControls(model.path, rate);
   const actionPlots = ['Acceleration (m/s²)', 'Curvature (m⁻¹)'].map((title, channel) => {
     const reference = drive.actions.map((pair, t) => [t / rate, pair[channel]]);
-    // Repeat the value on both ends of a held interval to draw a step.
-    const fitted =
-      model.key === 'sampled'
-        ? controls.flatMap((pair, t) => [
-            [t / rate, pair[channel]],
-            [(t + 1) / rate, pair[channel]],
-          ])
-        : controls.map((pair, t) => [(t + (model.actions ? 0 : 1)) / rate, pair[channel]]);
+    // Two endpoints per interval keep every curve aligned during transitions.
+    // Held controls have a vertical jump at a boundary. XY estimates are only
+    // defined at interior frames, so repeat the nearest endpoint there.
+    const point = (t) => {
+      const index = model.actions ? t : Math.max(1, Math.min(t, controls.length)) - 1;
+      return [(model.actions ? t : index + 1) / rate, controls[index][channel]];
+    };
+    const fitted = reference
+      .slice(1)
+      .flatMap((_, t) => [
+        point(t),
+        model.key === 'sampled' ? [(t + 1) / rate, controls[t][channel]] : point(t + 1),
+      ]);
     return { title, reference, fitted, bounds: plotBounds([reference, fitted], true) };
   });
   return {
@@ -61,16 +71,15 @@ function trajectory({ drive, bank, sample_rate: rate }, id) {
   };
 }
 
-export default function TrajectoryFigure({
-  scene,
-  autoplay,
-  onAdvance,
-  onExplore,
-  startPhaseProgress,
-}) {
-  const { report, error } = useLagomDrive();
-  const comparison = useMemo(() => report && trajectory(report, scene.id), [report, scene.id]);
-  const end = report ? report.frames - 1 : 0;
+function Detail({ report, scene, autoplay, onAdvance, onExplore, startPhaseProgress }) {
+  const comparison = useMemo(() => trajectory(report, scene.id), [report, scene.id]);
+  const end = report.frames - 1;
+  const transition = useFitTransition(scene.id, {
+    terms: comparison.terms,
+    path: comparison.path,
+    error: defaultErrors[comparison.key],
+    counts: distributions[comparison.key],
+  });
   const [selected, setFrame] = useState(null);
   const frame = selected ?? (autoplay ? 0 : Math.round(end / 3));
   useEffect(() => {
@@ -81,11 +90,9 @@ export default function TrajectoryFigure({
     });
   }, [autoplay, end, scene.duration, startPhaseProgress, onAdvance]);
 
-  if (error) return <p role="alert">{error}</p>;
-  if (!comparison) return <p role="status">Loading recorded drive…</p>;
-  const { referencePath, path, times, payload, key, actionPlots, pathBounds } = comparison;
+  const { referencePath, path, times, unit, key, actionPlots, pathBounds } = comparison;
   const rate = report.sample_rate;
-  const gap = Math.hypot(...path[frame].map((v, i) => v - referencePath[frame][i]));
+  const gap = Math.hypot(...transition.path[frame].map((v, i) => v - referencePath[frame][i]));
   return (
     <FitScene
       id={scene.id}
@@ -98,10 +105,12 @@ export default function TrajectoryFigure({
       seconds={end / rate}
       frame={frame}
       samples={times}
-      metricLabel={payload}
+      metricLabel={`${Math.round(transition.terms)} ${unit}`}
       metric="32 bytes"
-      error={defaultErrors[key]}
-      counts={distributions[key]}
+      progress={transition.progress}
+      error={transition.error}
+      counts={transition.counts}
+      targetCounts={distributions[key]}
       histogramMax={Math.max(...Object.values(distributions).flat())}
       readout={
         <output>
@@ -125,4 +134,11 @@ export default function TrajectoryFigure({
       />
     </FitScene>
   );
+}
+
+export default function TrajectoryFigure(props) {
+  const { report, error } = useLagomDrive();
+  if (error) return <p role="alert">{error}</p>;
+  if (!report) return <p role="status">Loading recorded drive…</p>;
+  return <Detail report={report} {...props} />;
 }

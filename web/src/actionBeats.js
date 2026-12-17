@@ -2,6 +2,11 @@ import { defaultErrors, windowCount } from './trajectoryErrors.js';
 
 export const actionBeats = [
   {
+    id: 'actions',
+    title: 'What makes a car drive?',
+    duration: 24000,
+  },
+  {
     id: 'representations',
     model: 'XY samples',
     title: 'Connect the dots',
@@ -15,11 +20,6 @@ export const actionBeats = [
     title: 'Fit the bend',
     introduction: `The known start fixes two terms per curve. Fit two quintics and estimate the controls from the path. Across ${windowCount} windows, mean error falls from ${(defaultErrors.positions * 100).toFixed(2)} cm to ${(defaultErrors.xyPolynomial * 100).toFixed(2)} cm.`,
     duration: 12000,
-  },
-  {
-    id: 'actions',
-    title: 'What makes a car drive?',
-    duration: 24000,
   },
   {
     id: 'actionSamples',

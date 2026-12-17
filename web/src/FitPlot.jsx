@@ -27,18 +27,16 @@ export default function FitPlot({
     const { color } = getComputedStyle(element);
     const styles = getComputedStyle(element);
     const tickFont = `${styles.fontSize} ${styles.fontFamily}`;
-    const [minX, minY, maxX, maxY] = bounds;
+    let [minX, minY, maxX, maxY] = bounds;
     const previous = visible.current;
-    const from =
-      previous?.bounds === bounds && previous.points.length === fitted.length
-        ? previous.points
-        : null;
+    const from = previous?.points.length === fitted.length ? previous.points : null;
     let width, height, sx, sy, x0, y0;
     let drawn = from ?? fitted;
     let cursor = -1;
 
     function paint(points) {
       if (!width || !height) return;
+      project();
       context.clearRect(0, 0, width, height);
       context.fillStyle = styles.getPropertyValue('--color-background-muted').trim();
       context.fillRect(x0 + minX * sx, y0 - maxY * sy, (maxX - minX) * sx, (maxY - minY) * sy);
@@ -197,18 +195,22 @@ export default function FitPlot({
       element.width = Math.round(width * ratio);
       element.height = Math.round(height * ratio);
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      paint(drawn);
+    }
+
+    function project() {
       const left = map ? 40 : 43;
       const bottom = map ? 35 : 7;
       sx = (width - left - 7) / (maxX - minX);
       sy = (height - bottom - 7) / (maxY - minY);
       x0 = (left + width - 7 - (maxX + minX) * sx) / 2;
       y0 = (7 + height - bottom + (maxY + minY) * sy) / 2;
-      paint(drawn);
     }
 
-    function update(points) {
+    function update(points, limits) {
+      [minX, minY, maxX, maxY] = limits;
       drawn = points;
-      visible.current = { bounds, points };
+      visible.current = { bounds: limits, points };
       paint(points);
     }
 
@@ -217,7 +219,14 @@ export default function FitPlot({
     observer.observe(element);
     drawProgress.current = (value, index) => {
       cursor = index;
-      update(from ? mixPoints(from, fitted, value) : fitted);
+      if (!from || value === 1) {
+        update(fitted, bounds);
+        return;
+      }
+      const limits = bounds.map(
+        (limit, i) => previous.bounds[i] + (limit - previous.bounds[i]) * value,
+      );
+      update(mixPoints(from, fitted, value), limits);
     };
     return () => {
       drawProgress.current = null;

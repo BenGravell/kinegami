@@ -5,50 +5,12 @@ import {
   requestFrame as storyRequestFrame,
   cancelFrame as storyCancelFrame,
 } from './storyClock.js';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import histogram from '../../data/models/action-error-histogram.json';
 import { actionError } from './trajectoryErrors.js';
 import { compareActionModels } from './actionComparison.js';
+import useFitTransition from './useFitTransition.js';
 import FitScene from './FitScene.jsx';
-
-function useFitTransition(beat, models) {
-  const target = useMemo(
-    () => ({
-      terms: models[beat].terms,
-      error: actionError(models[beat].terms),
-      counts: histogram.counts[beat],
-    }),
-    [beat, models],
-  );
-  const [transition, setTransition] = useState(() => ({ ...target, beat, progress: 1 }));
-  const visible = useRef(transition);
-
-  useLayoutEffect(() => {
-    const from = visible.current;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let frame;
-    const start = storyNow();
-    function update(time) {
-      const linear = reduced.matches ? 1 : Math.min(1, Math.max(0, (time - start) / 840));
-      const progress = 1 - (1 - linear) ** 3;
-      const mix = (a, b) => a + (b - a) * progress;
-      const next = {
-        beat,
-        progress,
-        terms: mix(from.terms, target.terms),
-        error: mix(from.error, target.error),
-        counts: target.counts.map((count, i) => mix(from.counts[i], count)),
-      };
-      visible.current = next;
-      setTransition(next);
-      if (linear < 1) frame = storyRequestFrame(update);
-    }
-    update(start);
-    return () => storyCancelFrame(frame);
-  }, [beat, target]);
-
-  return { ...transition, progress: transition.beat === beat ? transition.progress : 0 };
-}
 
 function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgress }) {
   useEffect(() => {
@@ -97,7 +59,11 @@ function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgre
     return { models, actionPlots, pathBounds, referencePath };
   }, [bank, drive, report.sample_rate]);
   const model = models[beat];
-  const transition = useFitTransition(beat, models);
+  const transition = useFitTransition(beat, {
+    terms: model.terms,
+    error: actionError(model.terms),
+    counts: histogram.counts[beat],
+  });
   const seconds = (report.frames - 1) / report.sample_rate;
 
   return (

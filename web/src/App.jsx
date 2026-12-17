@@ -578,7 +578,7 @@ export default function App() {
             aria-label="Trajectory representation interactive figure"
           >
             <ActionFigure
-              key={`${beat}-${playbackRun}`}
+              key={playbackRun}
               scene={scenes[beat]}
               autoplay={autoplay}
               onAdvance={advanceBeat}
