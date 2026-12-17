@@ -4,7 +4,8 @@ import { now } from './storyClock.js';
 import useLagomDrive from './useLagomDrive.js';
 
 const tour = [1, 1, 2, 3, 3, 5, 7, 11, 15, 20, 20, 20, 11, 5, 3, 3, 3];
-const highlights = { 1: 'Linear', 3: 'Cubic', 20: 'Degree 20' };
+const highlights = new Set([0, 1, 3, 20]);
+const degreeNames = ['Constant', 'Linear', 'Quadratic', 'Cubic', 'Quartic', 'Quintic'];
 const methods = [
   ['positions', 'XY samples', '6 4'],
   ['xyPolynomial', 'XY polynomials', ''],
@@ -24,6 +25,7 @@ const ticks = [
 ];
 
 function formatGap(metres) {
+  if (metres === null) return 'Unavailable';
   if (metres === 0) return '0 cm';
   if (metres >= 0.01) return (metres * 100).toFixed(2) + ' cm';
   if (metres >= 0.0001) return (metres * 1000).toFixed(2) + ' mm';
@@ -32,23 +34,23 @@ function formatGap(metres) {
 
 function PayloadPlot({ rows, selected, select }) {
   const row = rows[selected];
-  const best = Math.min(...methods.map(([key]) => row[key]));
-  const min = rows[0].coefficients / 2;
-  const max = rows.at(-1).coefficients / 2;
-  const x = (i) => 76 + (378 * Math.log(rows[i].coefficients / 2 / min)) / Math.log(max / min);
+  const best = Math.min(...methods.map(([key]) => row[key] ?? Infinity));
+  const min = rows[0].bytes;
+  const max = rows.at(-1).bytes;
+  const x = (i) => 76 + (378 * Math.log(rows[i].bytes / min)) / Math.log(max / min);
   const boundary = (i) => (i === 0 ? 57 : i === rows.length ? 474 : (x(i - 1) + x(i)) / 2);
   // A 10 nm linear region keeps zero and the smallest fitted error distinct.
   const symlog = (gap) => Math.sign(gap) * Math.log1p(Math.abs(gap) / 1e-8);
   const y = (gap) => 348 - (305 * symlog(gap)) / symlog(4);
   const cx = x(selected);
 
-  const model = highlights[row.degree] ?? 'Degree ' + row.degree;
+  const describe = (degree) => degreeNames[degree] ?? 'Degree ' + degree;
   return (
     <section className="payload-plot">
       <svg
         preserveAspectRatio="xMaxYMid meet"
         viewBox="0 0 510 416"
-        aria-label="Values per channel versus time-averaged position error"
+        aria-label="Payload size (bytes) versus time-averaged position error"
         role="group"
       >
         <text x="8" y="16" className="plot-title">
@@ -63,13 +65,15 @@ function PayloadPlot({ rows, selected, select }) {
           </g>
         ))}
         <text x="254" y="408" textAnchor="middle" className="plot-title">
-          Samples or coefficients per channel
+          Payload size (bytes)
         </text>
         <line x1={cx} x2={cx} y1="30" y2="357" stroke="currentColor" opacity=".45" />
         {methods.map(([key, , dash]) => (
           <g key={key} className={key}>
             <polyline
-              points={rows.map((d, i) => [x(i), y(d[key])].join(',')).join(' ')}
+              points={rows
+                .map((d, i) => (d[key] === null ? '' : [x(i), y(d[key])].join(',')))
+                .join(' ')}
               fill="none"
               stroke="currentColor"
               strokeWidth="2.5"
@@ -79,11 +83,12 @@ function PayloadPlot({ rows, selected, select }) {
               (d, i) =>
                 d[key] !== null && (
                   <circle
-                    key={d.coefficients / 2}
+                    key={d.bytes}
                     cx={x(i)}
                     cy={y(d[key])}
                     r={
-                      (key === 'polynomial' || key === 'xyPolynomial') && highlights[d.degree]
+                      (key === 'polynomial' && highlights.has(d.actionDegree)) ||
+                      (key === 'xyPolynomial' && highlights.has(d.xyDegree))
                         ? 5
                         : 3.5
                     }
@@ -110,11 +115,11 @@ function PayloadPlot({ rows, selected, select }) {
         )}
         {rows.map((d, i) => (
           <g
-            key={d.coefficients / 2}
+            key={d.bytes}
             role="button"
             tabIndex="0"
             aria-pressed={i === selected}
-            aria-label={`${d.coefficients / 2} values per channel, ${methods.map(([key, label]) => label + ' ' + formatGap(d[key])).join(', ')}`}
+            aria-label={`${d.bytes} bytes, ${methods.map(([key, label]) => label + ' ' + formatGap(d[key])).join(', ')}`}
             onClick={() => select(i)}
             onKeyDown={(event) => {
               if (['Enter', ' '].includes(event.key)) {
@@ -123,9 +128,9 @@ function PayloadPlot({ rows, selected, select }) {
               }
             }}
           >
-            {[2, 3, 4, 6, 10, 16, 21, 31, max].includes(d.coefficients / 2) && (
+            {[16, 32, 48, 80, 112, 184, 264, max].includes(d.bytes) && (
               <text x={x(i)} y="379" textAnchor="middle">
-                {d.coefficients / 2}
+                {d.bytes}
               </text>
             )}
             <rect
@@ -140,19 +145,20 @@ function PayloadPlot({ rows, selected, select }) {
       </svg>
       <aside aria-live="polite">
         <section>
-          <strong>{model}</strong>
-          <div className="payload-squares" aria-label={row.actionBytes / 4 + ' 32-bit floats'}>
-            {Array.from({ length: row.actionBytes / 4 }, (_, i) => (
+          <strong>{row.bytes} bytes</strong>
+          <div className="payload-squares" aria-label={row.bytes / 4 + ' 32-bit floats'}>
+            {Array.from({ length: row.bytes / 4 }, (_, i) => (
               <i key={i} className={i < 4 ? 'initial-state' : undefined} />
             ))}
           </div>
         </section>
         <small>
-          {row.coefficients / 2} pairs · {row.coefficients} values
+          XY · {row.xyDegree + 1} pairs · {describe(row.xyDegree)}
           <br />
-          XY · {row.bytes} bytes
-          <br />
-          Actions · {row.actionBytes} bytes
+          Actions ·{' '}
+          {row.actionDegree === null
+            ? 'State only'
+            : `${row.actionDegree + 1} ${row.actionDegree === 0 ? 'pair' : 'pairs'} · ${describe(row.actionDegree)}`}
         </small>
         {methods.map(([key, label, dash]) => (
           <p key={key} className={key}>
@@ -182,12 +188,12 @@ export default function SamplingFigure({ scene, autoplay, onExplore, startPhaseP
     if (!autoplay || !rows) return;
     return startPhaseProgress('Representing motion', scene.duration, now(), (fraction) => {
       const degree = tour[Math.min(tour.length - 1, Math.floor(fraction * tour.length))];
-      setSelected(rows.findIndex((row) => row.degree === degree));
+      setSelected(rows.findIndex((row) => row.actionDegree === degree));
     });
   }, [autoplay, rows, scene, startPhaseProgress]);
   if (error) return <p role="alert">{error}</p>;
   if (!rows) return <p role="status">Loading recorded drive…</p>;
-  const index = selected ?? rows.findIndex((row) => row.degree === 3);
+  const index = selected ?? rows.findIndex((row) => row.actionDegree === 3);
   function select(index) {
     onExplore();
     setSelected(index);
@@ -196,33 +202,37 @@ export default function SamplingFigure({ scene, autoplay, onExplore, startPhaseP
     <figure className="action-turn turn-panel sampling-figure">
       <PayloadPlot rows={rows} selected={index} select={select} />
       <label className="payload-scrubber">
-        Values per channel
+        Payload
         <input
           type="range"
           min="0"
           max={rows.length - 1}
           value={index}
-          aria-valuetext={rows[index].coefficients / 2 + ' values per channel'}
+          aria-valuetext={rows[index].bytes + ' bytes'}
           onChange={(event) => select(event.target.valueAsNumber)}
         />
-        <output>{rows[index].coefficients / 2}</output>
+        <output>{rows[index].bytes} bytes</output>
       </label>
       <details>
         <summary>How do we compare the four?</summary>
         <p>
-          Each method gets the same number of values per channel. We connect evenly spaced samples
-          with straight lines, rounding sample times to the nearest frame. For both polynomial
-          methods, we fit each channel by least squares over all 51 frames using the same basis and
-          degree. Four values per channel give us two cubic curves.
+          Each method gets the same total number of bytes. At 48 bytes, XY can store six positions
+          or two quintic polynomials. Actions can store four acceleration and curvature pairs or two
+          cubics alongside the starting state.
         </p>
         <p>
-          Each square represents one 32-bit float (IEEE 754 binary32). Filled squares store samples
-          or coefficients. Both action methods also need the four outlined values for initial x, y,
-          heading and speed. We simulate acceleration and curvature from that state.
+          We interpolate samples linearly at evenly spaced times rounded to the nearest frame. A
+          single action pair stays constant. We fit polynomials by least squares over all 51 frames,
+          using the same basis for both methods.
+        </p>
+        <p>
+          Each square represents one 32-bit float (IEEE 754 binary32). XY uses every square for
+          samples or coefficients. Both action methods reserve the four outlined squares for initial
+          x, y, heading and speed. We simulate acceleration and curvature from that state.
         </p>
         <p>
           We average distance from the full action replay over all frames before float32 rounding. A
-          check marks the lowest mean error at the selected count. The horizontal axis is
+          check marks the lowest mean error at the selected payload size. The horizontal axis is
           logarithmic. The error axis is logarithmic except near zero.
         </p>
       </details>

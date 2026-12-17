@@ -29,16 +29,17 @@ test('move through four representations to storage and Finding Lagom', async ({ 
     const plot = page.locator('.payload-plot');
     await expect(plot.locator('.plot-title')).toHaveText([
       'Mean position error',
-      'Samples or coefficients per channel',
+      'Payload size (bytes)',
     ]);
     await expect(plot.locator('aside')).toContainText('48 bytes');
     await expect(plot.locator('.payload-focus')).toHaveCount(4);
-    await expect(plot.locator('aside .xyPolynomial')).toContainText('3.49 cm');
+    await expect(plot.locator('aside .xyPolynomial')).toContainText('9.94 mm');
     await expect(plot.locator('aside .sampled')).toContainText('Action samples');
     await expect(plot.locator('aside .sampled')).toContainText('83.59 cm');
     await expect(plot.locator('aside .polynomial')).toBeInViewport();
-    await expect(plot.locator('aside .polynomial')).toContainText('✓');
+    await expect(plot.locator('aside .xyPolynomial')).toContainText('✓');
     await page.getByRole('slider').press('Home');
+    await expect(plot.locator('aside .polynomial')).toContainText('Unavailable');
     await expect(plot.locator('aside .xyPolynomial')).toContainText('✓');
     await page.locator('.sampling-figure summary').click();
     await expect(page.locator('.sampling-figure details')).toContainText('IEEE 754 binary32');

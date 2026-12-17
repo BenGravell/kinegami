@@ -46,21 +46,22 @@ test('the storage comparison uses the Lagom rollout and a stored initial state',
   const rows = comparePayloads(drive, bank, report.sample_rate);
   const { models } = compareActionModels(drive, bank, report.sample_rate);
   const lookup = (bytes) => rows.find((row) => row.bytes === bytes);
-  assert.equal(lookup(16).polynomial, models[0].meanGap);
-  assert.equal(lookup(168).polynomial, models[1].meanGap);
-  const cubic = lookup(32);
+  assert.equal(lookup(16).polynomial, null);
+  assert.equal(lookup(16).sampled, null);
+  assert.equal(lookup(24).actionDegree, 0);
+  assert.equal(lookup(32).polynomial, models[0].meanGap);
+  assert.equal(lookup(184).polynomial, models[1].meanGap);
+  assert.equal(lookup(32).xyPolynomial.toFixed(5), '0.03491');
+  const cubic = lookup(48);
   assert.equal(cubic.polynomial, models[2].meanGap);
-  assert.equal(cubic.actionBytes, 48);
-  assert.equal(cubic.positions.toFixed(5), '0.09757');
-  assert.equal(cubic.xyPolynomial.toFixed(5), '0.03491');
+  assert.equal(cubic.positions.toFixed(5), '0.03398');
+  assert.equal(cubic.xyPolynomial.toFixed(5), '0.00994');
   assert.equal(cubic.sampled.toFixed(5), '0.83595');
-  assert.ok(cubic.polynomial < cubic.xyPolynomial);
-  assert.ok(lookup(cubic.actionBytes).xyPolynomial < cubic.polynomial);
   for (const row of rows) {
-    assert.equal(row.bytes, 4 * row.coefficients);
-    assert.equal(row.actionBytes, row.bytes + 16);
-    assert.equal(row.coefficients, 2 * (row.degree + 1));
+    assert.equal(row.bytes, 8 * (row.xyDegree + 1));
+    if (row.bytes > 16) assert.equal(row.bytes, 16 + 8 * (row.actionDegree + 1));
   }
-  for (const key of ['positions', 'xyPolynomial', 'sampled', 'polynomial'])
-    assert.equal(rows.at(-1)[key], 0);
+  assert.equal(rows.at(-1).positions, 0);
+  assert.equal(rows.at(-1).xyPolynomial, 0);
+  assert.ok(rows.at(-1).polynomial > 0);
 });

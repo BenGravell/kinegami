@@ -105,25 +105,26 @@ export function meanGap(reference, path) {
 }
 
 export function comparePayloads(drive, bank, rate) {
-  // Each channel gets the same number of samples or coefficients.
+  // Every pair costs eight bytes. Actions reserve two pairs for the initial state.
   const frames = drive.actions.length;
-  const samples = [2, 3, 4, 5, 6, 8, 10, 12, 16, 21, 31, 41].filter((n) => n < frames);
-  samples.push(frames);
-  const degrees = samples.map((n) => n - 1);
+  const budgets = [2, 3, 4, 5, 6, 8, 10, 14, 18, 23, 33, 41].filter((n) => n < frames);
+  budgets.push(frames);
+  const degrees = [...new Set(budgets.flatMap((n) => [n - 1, n - 3]).filter((d) => d >= 0))];
   const { models, referencePath } = compareActionModels(drive, bank, rate, degrees);
-  return samples.map((pairs, index) => {
-    const model = models[index];
-    const bytes = model.terms * Float32Array.BYTES_PER_ELEMENT;
-    const sampled = samplePairs(drive.actions, pairs).path;
+  const byDegree = new Map(degrees.map((degree, i) => [degree, models[i]]));
+  return budgets.map((pairs) => {
+    const xyDegree = pairs - 1;
+    const actionPairs = pairs - 2;
+    const actionDegree = actionPairs ? actionPairs - 1 : null;
+    const sampled = actionPairs ? samplePairs(drive.actions, actionPairs).path : null;
     return {
-      degree: degrees[index],
-      bytes,
-      actionBytes: bytes + 4 * Float32Array.BYTES_PER_ELEMENT,
-      coefficients: model.terms,
-      polynomial: model.meanGap,
+      xyDegree,
+      actionDegree,
+      bytes: pairs * 2 * Float32Array.BYTES_PER_ELEMENT,
+      polynomial: byDegree.get(actionDegree)?.meanGap ?? null,
       positions: meanGap(referencePath, samplePairs(referencePath, pairs).path),
-      xyPolynomial: meanGap(referencePath, model.xyPath),
-      sampled: meanGap(referencePath, rolloutActions(sampled, drive.speed, rate)),
+      xyPolynomial: meanGap(referencePath, byDegree.get(xyDegree).xyPath),
+      sampled: sampled ? meanGap(referencePath, rolloutActions(sampled, drive.speed, rate)) : null,
     };
   });
 }
