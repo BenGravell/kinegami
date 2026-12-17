@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Slider } from '@astryxdesign/core/Slider';
 import { compareActionModels, samplePairs, meanGap } from './actionComparison.js';
 import useLagomDrive from './useLagomDrive.js';
 import { now } from './storyClock.js';
@@ -120,16 +121,17 @@ export default function TrajectoryFigure({
       <output>
         Time {(frame / rate).toFixed(1)} s · Gap {(gap * 100).toFixed(2)} cm
       </output>
-      <input
-        type="range"
-        min="0"
-        max={end / rate}
-        step={1 / rate}
-        value={frame / rate}
-        aria-label="Time in seconds"
-        onChange={(event) => {
+      <Slider
+        label="Time in seconds"
+        min={0}
+        max={end}
+        step={1}
+        value={frame}
+        valueDisplay="none"
+        formatValue={(value) => `${(value / rate).toFixed(1)} s`}
+        onChange={(value) => {
           onExplore();
-          setFrame(Math.round(event.target.valueAsNumber * rate));
+          setFrame(value);
         }}
       />
     </figure>

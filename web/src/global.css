@@ -2166,10 +2166,6 @@ footer a {
   margin: 0;
   font-size: inherit;
 }
-.trajectory-demo input {
-  width: 100%;
-  accent-color: var(--color-story-action);
-}
 @media (max-width: 57rem) {
   .trajectory-demo {
     font-size: var(--font-size-sm);
