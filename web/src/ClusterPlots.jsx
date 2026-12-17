@@ -87,9 +87,13 @@ export default function ClusterPlots({
         </section>
       )}
       {opening}
-      {!opening && showPlayback && (
-        <div className="data-figure-caption cluster-view-caption" style={{ opacity: reveal }}>
-          <section>
+      {!opening && (
+        <div className="data-figure-caption cluster-view-caption">
+          <section style={{ opacity: 1 - reveal }} aria-hidden={reveal > 0.5}>
+            <strong>{clusters.length.toLocaleString()}</strong>
+            Representatives
+          </section>
+          <section style={{ opacity: reveal }} aria-hidden={reveal <= 0.5}>
             <strong>3D</strong>
             view
           </section>
