@@ -17,7 +17,7 @@ test('move through four representations to storage and Finding Lagom', async ({ 
     await time.press('End');
     await expect(page.locator('.trajectory-demo output')).toContainText('Gap 0.00 cm');
     await page.locator('.story-next').click();
-    await expect(page.locator('.trajectory-demo')).toContainText('3.49 cm');
+    await expect(page.locator('.trajectory-demo')).toContainText('8.70 cm');
     await expect(path).toHaveCSS('color', ink);
     await page.locator('.story-next').click();
     await expect(page.locator('.drive-road')).toBeVisible();
@@ -27,7 +27,7 @@ test('move through four representations to storage and Finding Lagom', async ({ 
     await expect(path).toBeInViewport({ ratio: 0.99 });
     await expect(page.locator('.trajectory-demo figcaption')).toContainText('Action samples');
     await expect(page.locator('.trajectory-demo')).toContainText(
-      '4 action pairs · 48 bytes · Mean error 83.59 cm',
+      '4 action pairs · 48 bytes · Mean error 8.53 cm',
     );
     await expect(time).toBeInViewport();
     await time.press('End');
@@ -49,14 +49,14 @@ test('move through four representations to storage and Finding Lagom', async ({ 
     ]);
     await expect(plot.locator('aside')).toContainText('48 bytes');
     await expect(plot.locator('.payload-focus')).toHaveCount(4);
-    await expect(plot.locator('aside .xyPolynomial')).toContainText('9.94 mm');
+    await expect(plot.locator('aside .xyPolynomial')).toContainText('1.13 cm');
     await expect(plot.locator('aside .sampled')).toContainText('Action samples');
-    await expect(plot.locator('aside .sampled')).toContainText('83.59 cm');
+    await expect(plot.locator('aside .sampled')).toContainText('8.53 cm');
     await expect(plot.locator('aside .polynomial')).toBeInViewport();
     await expect(plot.locator('aside .xyPolynomial')).toContainText('✓');
     await page.getByRole('slider').press('Home');
     await expect(plot.locator('aside .polynomial')).toContainText('Unavailable');
-    await expect(plot.locator('aside .xyPolynomial')).toContainText('✓');
+    await expect(plot.locator('aside .positions')).toContainText('✓');
     await page.locator('.sampling-figure summary').click();
     await expect(page.locator('.sampling-figure details')).toContainText('IEEE 754 binary32');
     await expect(page.locator('.sampling-figure summary')).toBeInViewport();
@@ -88,7 +88,7 @@ test('chapter playback pauses, advances to storage and finishes on cubic', async
   await expect(page.locator('.drive-road')).toBeVisible();
   await page.clock.fastForward(24500);
   await expect(page).toHaveURL(/\/actionSamples$/);
-  await expect(page.locator('.trajectory-demo')).toContainText('83.59 cm');
+  await expect(page.locator('.trajectory-demo')).toContainText('8.53 cm');
   await page.clock.fastForward(15500);
   await expect(page).toHaveURL(/\/maneuver$/);
   await expect(page.locator('.trajectory-demo')).toBeVisible();

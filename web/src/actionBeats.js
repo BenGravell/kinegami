@@ -10,7 +10,7 @@ export const actionBeats = [
     id: 'xyPolynomial',
     title: 'Fit the bend',
     introduction:
-      'What else could we store in eight numbers? Fit one cubic polynomial to x and another to y across all 51 frames. Four coefficients per curve bring the mean error down from 9.76 cm to 3.49 cm.',
+      'Fit a cubic to each coordinate. We aligned the x-axis with the car’s starting heading, so the y curve must start with zero slope. With that constraint, mean error drops from 9.76 cm for four positions to 8.70 cm.',
     duration: 12000,
   },
   {
@@ -20,9 +20,9 @@ export const actionBeats = [
   },
   {
     id: 'actionSamples',
-    title: 'Sample the controls',
+    title: 'Average the controls',
     introduction:
-      'Keep acceleration and curvature at four moments, marked by circles. Interpolate between those samples and replay the drive from the same position, heading and speed. Watch how the gap grows through the bend.',
+      'Split the drive into four segments. Each circle marks the start of a segment. Replay it with the average acceleration and curvature for that segment, holding both constant until the next one.',
     duration: 15000,
   },
   {

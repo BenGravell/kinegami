@@ -221,9 +221,11 @@ export default function SamplingFigure({ scene, autoplay, onExplore, startPhaseP
           cubics alongside the starting state.
         </p>
         <p>
-          We interpolate samples linearly at evenly spaced times rounded to the nearest frame. A
-          single action pair stays constant. We fit polynomials by least squares over all 51 frames,
-          using the same basis for both methods.
+          We join XY samples with straight lines. For action samples, we divide the drive into equal
+          time segments and hold each segment’s average acceleration and curvature constant. We
+          round sample times and segment boundaries to the nearest frame. We fit polynomials by
+          least squares over all 51 frames. The car starts facing along the x-axis, so we fix the
+          linear coefficient of y to zero and keep its slot in the payload.
         </p>
         <p>
           Each square represents one 32-bit float (IEEE 754 binary32). XY uses every square for

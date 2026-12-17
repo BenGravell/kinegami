@@ -2,12 +2,14 @@ function dot(left, right) {
   return left.reduce((sum, value, i) => sum + value * right[i], 0);
 }
 
-function orthonormalize(modes, basis = []) {
+function orthonormalize(modes, basis = [], passes = 1) {
   for (const mode of modes) {
     let residual = mode;
-    for (const vector of basis) {
-      const projection = dot(residual, vector);
-      residual = residual.map((value, i) => value - projection * vector[i]);
+    for (let pass = 0; pass < passes; pass++) {
+      for (const vector of basis) {
+        const projection = dot(residual, vector);
+        residual = residual.map((value, i) => value - projection * vector[i]);
+      }
     }
     const norm = Math.hypot(...residual);
     basis.push(residual.map((value) => value / norm));
@@ -26,26 +28,43 @@ function legendreModes(frames, degree) {
   return modes;
 }
 
-function fit(series, basis) {
+function lateralModes(frames, degree) {
+  // In the initial ego frame y'(0) = 0. Keep the constant, skip t, and
+  // generate t² through t^degree without forming high powers directly.
+  const time = Array.from({ length: frames }, (_, t) => t / (frames - 1));
+  const basis = orthonormalize([time.map(() => 1)]);
+  let next = time.map((t) => t * t);
+  for (let n = 2; n <= degree; n++) {
+    // A second pass keeps the highest degrees orthogonal near the frame count.
+    orthonormalize([next], basis, 2);
+    const mode = basis.at(-1);
+    // Remove the constant before multiplying so no linear term reappears.
+    next = time.map((t, i) => t * (mode[i] - mode[0]));
+  }
+  return basis;
+}
+
+function fitChannel(series, basis) {
   // A complete basis projects every recorded frame onto itself exactly.
   if (basis.length === series.length) return series;
-  const coefficients = basis.map((mode) =>
-    [0, 1].map((channel) =>
-      dot(
-        mode,
-        series.map((pair) => pair[channel]),
-      ),
-    ),
+  const coefficients = basis.map((mode) => dot(mode, series));
+  return series.map((_, t) => basis.reduce((sum, mode, i) => sum + mode[t] * coefficients[i], 0));
+}
+
+function fit(series, xBasis, yBasis = xBasis) {
+  const x = fitChannel(
+    series.map((pair) => pair[0]),
+    xBasis,
   );
-  return series.map((_, t) =>
-    [0, 1].map((channel) =>
-      basis.reduce((sum, mode, i) => sum + mode[t] * coefficients[i][channel], 0),
-    ),
+  const y = fitChannel(
+    series.map((pair) => pair[1]),
+    yBasis,
   );
+  return x.map((value, t) => [value, y[t]]);
 }
 
 export { rolloutActions } from './rollout.js';
-import { rolloutActions } from './rollout.js';
+import { rollout, rolloutActions } from './rollout.js';
 
 export function compareActionModels(drive, bank, rate, degrees = [1, 20, 3]) {
   const { actions, speed } = drive;
@@ -62,13 +81,14 @@ export function compareActionModels(drive, bank, rate, degrees = [1, 20, 3]) {
     orthonormalize([next], complex);
   }
   const referencePath = rolloutActions(actions, speed, rate);
+  const lateral = lateralModes(frames, maxDegree);
   const models = degrees.map((degree) => {
     const basis = (degree <= 3 ? cubic : complex).slice(0, degree + 1);
     const fitted = fit(actions, basis);
     const path = rolloutActions(fitted, speed, rate);
 
     return {
-      xyPath: fit(referencePath, basis),
+      xyPath: fit(referencePath, basis, lateral.slice(0, Math.max(1, degree))),
       fitted,
       path,
       terms: basis.length * 2,
@@ -98,8 +118,26 @@ export function samplePairs(series, count) {
 }
 
 export function replaySamples(drive, rate, count) {
-  const { times, path } = samplePairs(drive.actions, count);
-  return { times, path: rolloutActions(path, drive.speed, rate) };
+  // The final frame ends the drive, so its action has no duration.
+  const intervals = drive.actions.length - 1;
+  const actions = new Array(intervals);
+  const times = [];
+  let start = 0;
+  for (let i = 1; i <= count; i++) {
+    const end = Math.round((i * intervals) / count);
+    times.push(start);
+    let acceleration = 0;
+    let curvature = 0;
+    for (let t = start; t < end; t++) {
+      acceleration += drive.actions[t][0];
+      curvature += drive.actions[t][1];
+    }
+    const length = end - start;
+    actions.fill([acceleration / length, curvature / length], start, end);
+    start = end;
+  }
+  const { points } = rollout(drive.actions.length, (t) => actions[t], drive.speed, rate);
+  return { times, path: points };
 }
 
 export function meanGap(reference, path) {
