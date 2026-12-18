@@ -125,7 +125,7 @@ const chapters = [
     label: 'Neighborhood planner',
     title: 'The Little Planner Engine That Could',
     introduction:
-      'At every step, roll out candidate actions, then pick a path that makes progress, follows the winding street, and avoids predicted traffic. Other cars travel at different speeds and sometimes change lanes.',
+      'Leave I-80 in Davis, navigate a neighborhood loop, then merge back onto the freeway. Choose a route or jump to the next leg to watch the planner handle each turn.',
   },
 ];
 

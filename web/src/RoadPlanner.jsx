@@ -10,15 +10,8 @@ import { oceanColor } from './ocean.js';
 import { carLength, carWidth } from './carSprite.js';
 import { drawBackdrop, drawTrails, drawVehicle, strokePath } from './trajectoryDrawing.js';
 import useSceneCanvas from './useSceneCanvas.js';
-import {
-  initialHighway,
-  randomHighway,
-  roadCenter,
-  roadHalfWidth,
-  speedLimit,
-  stepHighway,
-  trafficPose,
-} from './roadPlanner.js';
+import { speedLimit, trafficPose } from './roadPlanner.js';
+import { missions, streets, startMission, stepMission, worldPose } from './mission.js';
 
 function predictionRibbon(points, heading) {
   if (!points.length) return [];
@@ -169,30 +162,60 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
 
 function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths) {
   const { ego, road, traffic, plan } = state;
-  const scale = height / 110;
-  const left = ego.x - 20;
-  const ox = width / 2 - roadCenter(ego.x, road) * scale;
-  const oy = height + left * scale;
-  drawBackdrop(ctx, colors, width, height, scale, ox, oy, visibility.grid);
-  ctx.translate(ox, oy);
-  ctx.rotate(-Math.PI / 2);
-  ctx.scale(scale, scale);
 
+  const pose = ({ x, y, heading }) => worldPose(road, x, y, heading);
+  const project = ([s, d]) => {
+    const { x, y } = worldPose(road, s, d);
+    return [x, y];
+  };
+  const car = pose(ego);
+  const scale = height / (72 + ego.speed * 2);
+  drawBackdrop(
+    ctx,
+    colors,
+    width,
+    height,
+    scale,
+    width / 2,
+    height * 0.74 + ego.x * scale,
+    visibility.grid,
+  );
+  ctx.translate(width / 2, height * 0.74);
+  ctx.rotate(-Math.PI / 2 - car.heading);
+  ctx.scale(scale, scale);
+  ctx.translate(-car.x, -car.y);
   if (visibility.road) {
-    const roadPoint = (x) => [x, roadCenter(x, road)];
-    const centerline = Array.from({ length: 113 }, (_, i) => roadPoint(left - 1 + i));
-    strokePath(ctx, centerline, colors.border, roadHalfWidth * 2 + 0.5);
-    strokePath(ctx, centerline, colors.surface, roadHalfWidth * 2);
-    for (let x = Math.floor(left / 4) * 4; x < left + 110; x += 4) {
-      strokePath(ctx, [roadPoint(x), roadPoint(x + 1), roadPoint(x + 2)], colors.secondary, 0.12);
+    for (const border of [true, false]) {
+      for (const street of streets) {
+        const width = street.kind === 'motorway' ? 10.2 : street.oneWay ? 4.8 : 6.8;
+        strokePath(
+          ctx,
+          street.points,
+          border ? colors.border : colors.surface,
+          width + (border ? 0.55 : 0),
+        );
+      }
     }
+    ctx.setLineDash([2, 2]);
+    for (const street of streets) {
+      for (const stripe of street.stripes) strokePath(ctx, stripe, colors.secondary, 0.13, 0.65);
+    }
+    ctx.setLineDash([]);
+    strokePath(
+      ctx,
+      Array.from({ length: 122 }, (_, i) => project([ego.x + i, 0])),
+      colors.accent,
+      0.7,
+      0.25,
+    );
   }
-  const actors = traffic.map((actor) => trafficPose(actor, road));
+  const actors = traffic.map((actor) => pose(trafficPose(actor, road)));
+  if (road.crossCar) actors.push(pose(road.crossCar));
   if (visibility.predictions) {
     plan?.predictions.forEach((points, index) => {
       strokePath(
         ctx,
-        predictionRibbon(points, actors[index].heading),
+        predictionRibbon(points.map(project), actors[index]?.heading ?? Math.PI / 2),
         colors.secondary,
         carWidth,
         0.16,
@@ -200,9 +223,9 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
     });
   }
   drawTrails(ctx, colors, {
-    past: visibility.ego ? [...(state.past ?? []), [ego.x, ego.y]] : [],
+    past: visibility.ego ? [...(state.past ?? []), [ego.x, ego.y]].map(project) : [],
     // The first step has already been executed by stepHighway.
-    future: visibility.selected && plan ? plan.best.points.slice(1) : [],
+    future: visibility.selected && plan ? plan.best.points.slice(1).map(project) : [],
     paint: colors.accent,
     opacity: 0.8,
   });
@@ -220,7 +243,7 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
       first = end;
     }
     for (const path of visiblePaths) {
-      strokePath(ctx, path.points, costColors.get(path.score), 0.1, 0.65);
+      strokePath(ctx, path.points.map(project), costColors.get(path.score), 0.1, 0.65);
     }
   }
   if (visibility.actors) {
@@ -228,11 +251,11 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
       drawVehicle(ctx, actor.x, actor.y, actor.heading, colors, { actor: true });
     }
   }
-  if (visibility.ego) drawVehicle(ctx, ego.x, ego.y, ego.heading, colors, { body: colors.accent });
+  if (visibility.ego) drawVehicle(ctx, car.x, car.y, car.heading, colors, { body: colors.accent });
   if (visibility.collisions) {
     for (const collision of state.collisions ?? []) {
       ctx.beginPath();
-      ctx.arc(collision.x, collision.y, 2, 0, 2 * Math.PI);
+      ctx.arc(...project([collision.x, collision.y]), 2, 0, 2 * Math.PI);
       ctx.strokeStyle = colors.collision;
       ctx.fillStyle = colors.collision;
       ctx.lineWidth = 0.3;
@@ -244,8 +267,18 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
   }
 }
 
+const streetLayer = (
+  <g fill="none" stroke="var(--color-text-secondary)" strokeOpacity=".42">
+    {streets.map(({ points, kind }, i) => (
+      <polyline key={i} points={points.join(' ')} strokeWidth={kind === 'motorway' ? 20 : 8} />
+    ))}
+  </g>
+);
+
 function Simulation({ bank, running, randomized }) {
-  const [state, setState] = useState(randomized ? randomHighway : initialHighway);
+  const [state, setState] = useState(() =>
+    startMission(randomized ? Math.floor(Math.random() * missions.length) : 0),
+  );
   const [visibilityOpen, setVisibilityOpen] = useState(false);
   const [visibility, setVisibility] = useState({
     grid: true,
@@ -258,11 +291,11 @@ function Simulation({ bank, running, randomized }) {
     collisions: true,
   });
   useEffect(() => {
-    if (!running) return undefined;
+    if (!running || state.complete) return undefined;
     const timer = window.setInterval(
       () =>
         setState((current) => ({
-          ...stepHighway(bank, current),
+          ...stepMission(bank, current),
           past: [...(current.past ?? []).slice(-29), [current.ego.x, current.ego.y]],
           accelerationTrail: [
             ...(current.accelerationTrail ?? []),
@@ -275,8 +308,11 @@ function Simulation({ bank, running, randomized }) {
       simulationIntervalMs,
     );
     return () => window.clearInterval(timer);
-  }, [bank, running]);
-  const { ego, plan } = state;
+  }, [bank, running, state.complete]);
+  const { ego, plan, road, index } = state;
+  const leg = road.legs.findLastIndex((l) => l.s <= ego.x);
+  const next = road.legs[leg + 1];
+  const here = worldPose(road, ego.x);
   const visiblePaths = plan ? [...plan.elites, ...plan.hybrids] : [];
   const canvas = useSceneCanvas((ctx, colors, width, height) =>
     drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths),
@@ -357,6 +393,86 @@ function Simulation({ bank, running, randomized }) {
         </span>
       </header>
       <figure className="highway-figure">
+        <nav className="mission" aria-label="Davis mission">
+          <svg
+            viewBox="-420 -650 1200 1120"
+            role="img"
+            aria-label="Davis street map and current position"
+          >
+            {streetLayer}
+            <polyline
+              points={road.overview}
+              fill="none"
+              stroke="var(--color-text-accent)"
+              strokeWidth="21"
+              strokeLinejoin="round"
+            />
+            <g
+              fontSize="82"
+              fontWeight="bold"
+              fill="var(--color-text-primary)"
+              stroke="var(--color-background-surface)"
+              strokeWidth="23"
+              paintOrder="stroke"
+            >
+              <text x="-380" y="-550">
+                3rd St
+              </text>
+              <text x="285" y="-125" transform="rotate(-44 285 -125)">
+                I-80
+              </text>
+              <text x="-170" y="58" transform="rotate(32 -170 58)">
+                Richards
+              </text>
+              <text x="635" y="-535">
+                N↑
+              </text>
+            </g>
+            <circle
+              cx={here.x}
+              cy={here.y}
+              r="38"
+              fill="var(--color-text-primary)"
+              stroke="var(--color-background-surface)"
+              strokeWidth="14"
+            />
+            <path
+              transform={`translate(${here.x} ${here.y}) rotate(${(here.heading * 180) / Math.PI})`}
+              d="M 75 0 L -25 -34 L -10 0 L -25 34 Z"
+              fill="var(--color-text-primary)"
+              stroke="var(--color-background-surface)"
+              strokeWidth="9"
+            />
+          </svg>
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+            © OpenStreetMap contributors
+          </a>
+          <label>
+            Davis, CA
+            <select
+              aria-label="Mission route"
+              value={index}
+              onChange={(event) => setState(startMission(Number(event.target.value)))}
+            >
+              {missions.map((m, i) => (
+                <option key={m.name} value={i}>
+                  {m.name} loop
+                </option>
+              ))}
+            </select>
+          </label>
+          <strong>{state.complete ? 'Mission complete' : road.legs[leg].name}</strong>
+          <small>
+            {next
+              ? Math.ceil(next.s - ego.x) + ' m → ' + next.name
+              : Math.max(0, Math.ceil(road.length - ego.x)) + ' m remaining'}
+          </small>
+          <Button
+            size="sm"
+            label={next ? 'Next leg' : 'Replay'}
+            onClick={() => setState(startMission(index, next ? leg + 1 : 0))}
+          />
+        </nav>
         <canvas
           ref={canvas}
           role="img"

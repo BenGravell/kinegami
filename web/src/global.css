@@ -2171,3 +2171,49 @@ footer a {
     grid-template-rows: auto minmax(0, 1fr) auto auto minmax(0, 0.38fr);
   }
 }
+.highway-figure {
+  position: relative;
+  overflow: hidden;
+}
+.mission {
+  position: absolute;
+  inset: var(--spacing-2) auto auto var(--spacing-2);
+  display: grid;
+  width: clamp(8rem, 17vw, 12rem);
+  background: var(--color-background-surface);
+  color: var(--color-text-primary);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--spacing-2);
+  gap: var(--spacing-1);
+  font-size: 0.8rem;
+}
+.mission svg {
+  width: 100%;
+  max-height: 22dvh;
+  background: var(--color-background-muted);
+}
+.mission a,
+.mission small {
+  font-size: 0.7rem;
+  color: var(--color-text-secondary);
+}
+.mission select {
+  display: block;
+  width: 100%;
+  background: var(--color-background-surface);
+  color: inherit;
+  font: inherit;
+  border: var(--border-width) solid var(--color-border);
+  padding: var(--spacing-1);
+}
+@media (max-width: 40rem), (max-height: 42rem) {
+  .mission {
+    width: 7.5rem;
+    font-size: 0.7rem;
+    padding: var(--spacing-1);
+  }
+  .mission svg {
+    max-height: 12dvh;
+  }
+}

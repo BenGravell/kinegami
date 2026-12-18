@@ -265,13 +265,19 @@ export function eliteWeightSets(elites) {
 
 export function planHighway(bank, ego, traffic, road) {
   const rows = continuousSpeedCoefficients(bank, ego.speed, 64);
-  const baselines = [-1, 1].map((lane) => ({
+  const baselines = (road?.samples ? [0] : [-1, 1]).map((lane) => ({
     lane,
     coefficients: roadFollowingCoefficients(bank, ego, lane, road),
   }));
   const predictions = traffic.map((car) =>
     predictTraffic(trafficPose(car, road), bank.frames, bank.sample_rate_hz, road),
   );
+  if (road?.crossCar) {
+    const { x, y, speed } = road.crossCar;
+    predictions.push(
+      Array.from({ length: bank.frames }, (_, i) => [x, y + (speed * i) / bank.sample_rate_hz]),
+    );
+  }
   const predictionCenters = predictions.map((prediction) =>
     prediction.map(([x]) => roadCenter(x, road)),
   );
@@ -301,7 +307,7 @@ export function planHighway(bank, ego, traffic, road) {
   // Include constant-speed and braking options even when learned actions lack them.
   for (const { lane, coefficients: baseline } of baselines) {
     candidates.push({ ...makePath(limitCombinedCurvature(bank, baseline)), lane });
-    for (const deceleration of [3, 6]) {
+    for (const deceleration of road?.samples ? [-2, 1, 3, 6] : [3, 6]) {
       const coefficients = baseline.slice();
       coefficients[0] = -deceleration / bank.decoder.modes[0][0];
       candidates.push({ ...makePath(limitCombinedCurvature(bank, coefficients)), lane });
@@ -315,7 +321,8 @@ export function planHighway(bank, ego, traffic, road) {
     for (const [i, [x, y]] of points.entries()) {
       const center = roadCenter(x, road);
       const offset = y - center;
-      roadPenalty += 25000 * Math.max(0, Math.abs(offset) - (roadHalfWidth - 1.5)) ** 2;
+      roadPenalty +=
+        25000 * Math.max(0, Math.abs(offset) - (road?.samples ? 0.45 : roadHalfWidth - 1.5)) ** 2;
       for (let actor = 0; actor < predictions.length; actor++) {
         const [actorX, actorY] = predictions[actor][i];
         // Longitudinal separation is at least the absolute x separation.
@@ -333,7 +340,9 @@ export function planHighway(bank, ego, traffic, road) {
       (20 / bank.sample_rate_hz) *
       speeds.reduce(
         (sum, speed, i) =>
-          sum + (i === 0 || i === speeds.length - 1 ? 0.5 : 1) * Math.max(0, speed - speedLimit),
+          sum +
+          (i === 0 || i === speeds.length - 1 ? 0.5 : 1) *
+            Math.max(0, speed - (road?.limitAt?.(points[i][0]) ?? speedLimit)),
         0,
       );
     path.costTerms = { progress, roadPenalty, trafficPenalty, speedLimitPenalty };
@@ -435,8 +444,14 @@ export function stepHighway(bank, state) {
       ? [{ x: (x + observed.x) / 2, y: (y + observed.y) / 2, type: 'traffic' }]
       : [];
   });
+  if (
+    road?.crossCar &&
+    Math.abs(road.crossCar.x - x) < 3.3 &&
+    Math.abs(road.crossCar.y + road.crossCar.speed * dt - y) < 3.3
+  )
+    collisions.push({ x, y, type: 'cross traffic' });
   const offset = y - roadCenter(x, road);
-  if (Math.abs(offset) > roadHalfWidth - 1) {
+  if (Math.abs(offset) > (road?.samples ? 0.9 : roadHalfWidth - 1)) {
     collisions.push({
       x,
       y: roadCenter(x, road) + Math.sign(offset) * roadHalfWidth,

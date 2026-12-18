@@ -40,3 +40,25 @@ test('planner layers repaint independently while paused and after resizing', asy
   await play.click();
   await expect(distance).not.toHaveText(paused);
 });
+
+test('mission map follows the car and changes neighborhood routes', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 850 });
+  await page.goto('/#highway');
+  const map = page.getByRole('navigation', { name: 'Davis mission' });
+  const marker = map.locator('circle');
+  await expect(marker).toBeVisible();
+  const start = await marker.getAttribute('cx');
+  const route = map.locator('svg > polyline');
+  const original = await route.getAttribute('points');
+  await map.getByLabel('Mission route').selectOption('1');
+  await expect(route).not.toHaveAttribute('points', original);
+  const skip = map.getByRole('button', { name: 'Next leg' });
+  for (let i = 0; i < 3; i++) await skip.click();
+  await expect(map.locator('strong')).toHaveText('E Street');
+  await expect(marker).not.toHaveAttribute('cx', start);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const box = await map.boundingBox();
+  const view = await page.locator('.highway-figure').boundingBox();
+  expect(box.x + box.width).toBeLessThan(view.x + view.width / 2);
+  expect(box.y + box.height).toBeLessThanOrEqual(view.y + view.height);
+});

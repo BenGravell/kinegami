@@ -7,9 +7,10 @@ export default function HighwayAbout() {
     <section id="highway-about" className="highway-about" aria-label="About the planner">
       <Collapsible trigger="About the simulator" defaultIsOpen={false} className="highway-details">
         <Text as="p" type="body">
-          The road has two 3.4 m lanes and a centerline made from two overlapping bends. The speed
-          limit is 20 m/s. The ego car follows a kinematic model: acceleration changes its speed and
-          curvature changes its heading.
+          The north-up map shows Davis, California. A shortest-path search connects the freeway,
+          ramps and neighborhood waypoints using OpenStreetMap road directions. The simulator rounds
+          corners and sets its own speeds for bends and road types. It simplifies lanes and traffic
+          rules. Next leg starts a fresh traffic scene at the next road.
         </Text>
         <Text as="p" type="body">
           The orange car follows the selected orange path. The grey trail behind it shows where it
@@ -24,15 +25,14 @@ export default function HighwayAbout() {
         className="highway-details"
       >
         <Text as="p" type="body">
-          The planner rolls out actions from a speed-dependent action dictionary around a
-          road-following baseline for each lane, including mirrored steering and braking options. It
-          scores the resulting paths, then scores the best candidate, six weighted combinations of
-          the 64 best candidates, and their average before selecting a path.
+          The planner rolls out actions from a speed-dependent action dictionary around a baseline
+          in route coordinates, including mirrored steering and braking options. It scores the
+          resulting paths, then scores the best candidate, six weighted combinations of the 64 best
+          candidates, and their average before selecting a path.
         </Text>
         <Text as="p" type="body">
-          Other actors are predicted toward their target lane five seconds ahead at their current
-          speed. An actor changing lanes targets its destination lane; otherwise it targets its
-          current lane. The ego executes the first step of its selected path and replans.
+          The planner predicts traffic five seconds ahead at its current speed along the route or
+          across the intersection. The ego executes the first step of its selected path and replans.
         </Text>
       </Collapsible>
       <Collapsible
@@ -41,14 +41,12 @@ export default function HighwayAbout() {
         className="highway-details"
       >
         <Text as="p" type="body">
-          The score combines three terms:
+          The score combines four terms.
         </Text>
         <List listStyle="disc" density="compact">
           <ListItem
             label={
-              <Text type="body">
-                Forward progress rewards distance along the road’s x direction.
-              </Text>
+              <Text type="body">Forward progress rewards distance along the selected route.</Text>
             }
           />
           <ListItem
@@ -67,6 +65,13 @@ export default function HighwayAbout() {
               </Text>
             }
           />
+          <ListItem
+            label={
+              <Text type="body">
+                The speed penalty increases above the local target, which falls before tight turns.
+              </Text>
+            }
+          />
         </List>
         <Text as="p" type="body">
           Boundary and traffic penalties are summed across the rollout.
@@ -75,8 +80,8 @@ export default function HighwayAbout() {
       <Collapsible trigger="About the actors" defaultIsOpen={false} className="highway-details">
         <Text as="p" type="body">
           Traffic cars follow the Intelligent Driver Model, adjusting acceleration for their desired
-          speed, following gap, and relative speed to the car ahead. They periodically attempt a
-          lane change when the target lane has enough space; a change takes four seconds.
+          speed, following gap, and relative speed to the car ahead. A crossing car enters 2nd
+          Street when there is a gap in the lead traffic.
         </Text>
       </Collapsible>
     </section>
