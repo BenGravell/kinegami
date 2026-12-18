@@ -3,13 +3,13 @@ import { createReadStream } from 'node:fs';
 import { mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { URL, fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { parseCatalog, readParquetSelection } from './src/columnarCorpus.js';
-import { packStoryPaths } from './src/packedStoryPaths.js';
-import { fittingWindowCatalog, samplePathGroups } from './src/storyPathSample.js';
-import { HULL_RADIUS_METRES } from './src/concaveHull.js';
+import { parseCatalog, readParquetSelection } from './src/features/corpus/columnarCorpus.js';
+import { packStoryPaths } from './src/features/corpus/packedStoryPaths.js';
+import { fittingWindowCatalog, samplePathGroups } from './src/features/corpus/storyPathSample.js';
+import { HULL_RADIUS_METRES } from './src/math/concaveHull.js';
 
 const moduleId = 'virtual:story-corpus';
-const cacheDirectory = new URL('../.tools/story-corpus/', import.meta.url);
+const cacheDirectory = new URL('../.tools/story-corpus', import.meta.url);
 const digestLength = 32;
 
 const digest = (bytes) => createHash('sha256').update(bytes).digest();

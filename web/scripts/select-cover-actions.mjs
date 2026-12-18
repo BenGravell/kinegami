@@ -2,7 +2,7 @@
 // Run: node web/scripts/select-cover-actions.mjs
 import { readFile, writeFile } from 'node:fs/promises';
 import { format } from 'prettier';
-import { continuousSpeedCoefficients } from '../src/continuousSpeed.js';
+import { continuousSpeedCoefficients } from '../src/model/continuousSpeed.js';
 
 const bank = JSON.parse(
   await readFile(new URL('../../data/models/continuous-speed-bank.json', import.meta.url)),
@@ -57,7 +57,7 @@ while (candidates.length && selected.length < count) {
   selected.push(candidates.splice(best, 1)[0]);
 }
 await writeFile(
-  new URL('../src/cover-action-indices.json', import.meta.url),
+  new URL('../src/features/story/cover-action-indices.json', import.meta.url),
   await format(JSON.stringify(selected.map(({ index }) => index)), {
     parser: 'json',
     printWidth: 100,

@@ -3,7 +3,7 @@ import {
   requestFrame as storyRequestFrame,
   cancelFrame as storyCancelFrame,
   setPaused as setStoryPaused,
-} from './storyClock.js';
+} from './story/storyClock.js';
 import { Button } from '@astryxdesign/core/Button';
 import { Icon } from '@astryxdesign/core/Icon';
 import { Popover } from '@astryxdesign/core/Popover';
@@ -19,21 +19,21 @@ import {
   SkipForward,
 } from 'lucide-react';
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import ActionRepresentationFigure from './ActionRepresentationFigure.jsx';
-import SamplingFigure from './SamplingFigure.jsx';
-import TrajectoryFigure from './TrajectoryFigure.jsx';
-import CoverTrajectories from './CoverTrajectories.jsx';
-import HighwayAbout from './HighwayAbout.jsx';
-import useStoryCorpus from './useStoryCorpus.js';
-import { preloadStory } from './preloadStory.js';
-import { actionBeats } from './actionBeats.js';
-import { cubicBeats } from './cubicBeats.js';
-import FitSceneIntro from './FitSceneIntro.jsx';
+import ActionRepresentationFigure from './features/story/ActionRepresentationFigure.jsx';
+import SamplingFigure from './features/story/SamplingFigure.jsx';
+import TrajectoryFigure from './features/fit/TrajectoryFigure.jsx';
+import CoverTrajectories from './features/story/CoverTrajectories.jsx';
+import HighwayAbout from './features/planner/HighwayAbout.jsx';
+import useStoryCorpus from './features/corpus/useStoryCorpus.js';
+import { preloadStory } from './story/preloadStory.js';
+import { actionBeats } from './features/story/actionBeats.js';
+import { cubicBeats } from './features/story/cubicBeats.js';
+import FitSceneIntro from './features/fit/FitSceneIntro.jsx';
 
-const CorpusExplorer = lazy(() => import('./CorpusExplorer.jsx'));
-const PrimitiveExplorer = lazy(() => import('./PrimitiveExplorer.jsx'));
-const RolloutDictionary = lazy(() => import('./RolloutDictionary.jsx'));
-const HighwayPlanner = lazy(() => import('./RoadPlanner.jsx'));
+const CorpusExplorer = lazy(() => import('./features/corpus/CorpusExplorer.jsx'));
+const PrimitiveExplorer = lazy(() => import('./features/fit/PrimitiveExplorer.jsx'));
+const RolloutDictionary = lazy(() => import('./features/rollout/RolloutDictionary.jsx'));
+const HighwayPlanner = lazy(() => import('./features/planner/RoadPlanner.jsx'));
 
 const datasetPhases = {
   'Organizing paths': [0, 0.4],

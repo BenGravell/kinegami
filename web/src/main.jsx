@@ -1,8 +1,8 @@
 import { useLayoutEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Theme } from '@astryxdesign/core/theme';
-import { themes, defaultThemeSlug } from './instrument-theme';
-import './astryx-themes';
+import { themes, defaultThemeSlug } from './themes/instrument-theme';
+import './themes/astryx-themes';
 import App from './App';
 import '@astryxdesign/core/reset.css';
 import '@astryxdesign/core/astryx.css';
