@@ -37,7 +37,7 @@ export const actionBeats = [
     id: 'polynomials',
     title: 'What makes a good representation?',
     introduction:
-      'Position polynomials are Pareto-optimal here, yielding the lowest approximation error at every payload size. Action polynomials give us a different advantage. We can change how the driver brakes or turns and simulate where the car would go.',
+      'Position polynomials give the lowest position error at every payload size we tested. Differentiating the fitted path also gives us acceleration and curvature. Action polynomials let us vary them independently. We can brake harder by changing just the acceleration coefficients while preserving the same curvature profile.',
     duration: 12000,
   },
 ];

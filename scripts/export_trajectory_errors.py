@@ -1,4 +1,4 @@
-"""Export mean position errors for the trajectory chapter over the full window grid."""
+"""Export position error and jerk for the trajectory chapter over the full window grid."""
 
 import json
 from pathlib import Path
@@ -46,7 +46,23 @@ def operators(frames, budgets):
         yield interpolation - identity, xy_error, averages, action[:, :pairs] @ action[:, :pairs].T
 
 
-def window_errors(actions, speeds, rate, transforms):
+def path_jerk(path, rate):
+    """RMS vehicle-frame jerk from the same sampled positions for every method."""
+    dx, dy = np.diff(path, axis=1).transpose(2, 0, 1)
+    # Project each second difference onto the centered tangent and its normal.
+    tx = dx[:, 1:] + dx[:, :-1]
+    ty = dy[:, 1:] + dy[:, :-1]
+    length = np.sqrt(tx**2 + ty**2)
+    scale = np.divide(rate**2, length, out=np.zeros_like(length), where=length > 1e-12)
+    ax, ay = np.diff(dx, axis=1), np.diff(dy, axis=1)
+    longitudinal = (ax * tx + ay * ty) * scale
+    lateral = (ay * tx - ax * ty) * scale
+    return rate * np.sqrt(
+        (np.diff(longitudinal, axis=1) ** 2 + np.diff(lateral, axis=1) ** 2).mean(axis=1)
+    )
+
+
+def window_metrics(actions, speeds, rate, transforms):
     reference = rollout(actions, speeds, rate)
     residual = reference.copy()
     residual[:, :, 0] -= speeds[:, None] * np.arange(actions.shape[1]) / rate
@@ -57,17 +73,17 @@ def window_errors(actions, speeds, rate, transforms):
     def gap(delta):
         return np.hypot(delta[:, :, 0], delta[:, :, 1]).mean(axis=1)
 
-    return np.array(
-        [
-            [
-                gap(apply(interpolation, reference)),
-                gap(apply(xy_error, residual)),
-                gap(rollout(apply(averages, actions), speeds, rate) - reference),
-                gap(rollout(apply(fitted, actions), speeds, rate) - reference),
-            ]
-            for interpolation, xy_error, averages, fitted in transforms
+    errors, jerks = [], []
+    for interpolation, xy_error, averages, fitted in transforms:
+        deltas = [
+            apply(interpolation, reference),
+            apply(xy_error, residual),
+            rollout(apply(averages, actions), speeds, rate) - reference,
+            rollout(apply(fitted, actions), speeds, rate) - reference,
         ]
-    )
+        errors.append([gap(delta) for delta in deltas])
+        jerks.append([path_jerk(reference + delta, rate) for delta in deltas])
+    return np.array(errors), np.array(jerks)
 
 
 def main():
@@ -86,6 +102,7 @@ def main():
     budgets = [2, 3, 4, 5, 6, 8, 10, 12, 16, 21, 33, 41, frames - 1]
     transforms = list(operators(frames, budgets))
     sums = np.zeros((len(budgets), 4))
+    jerk_sums = np.zeros_like(sums)
     histogram = json.loads((ROOT / "data/models/action-error-histogram.json").read_text())
     edges = np.array(histogram["edges_m"])
     counts = np.zeros((4, len(edges)), dtype=np.int64)
@@ -94,8 +111,9 @@ def main():
         actions = np.stack([w[4] for w in batch]).astype(float)
         speeds = np.array([w[3] for w in batch])
         # Only the four 32-byte detail pages need per-window distributions.
-        errors = window_errors(actions, speeds, rate, transforms)
+        errors, jerks = window_metrics(actions, speeds, rate, transforms)
         sums += errors.sum(axis=2)
+        jerk_sums += jerks.sum(axis=2)
         for i, values in enumerate(errors[budgets.index(4)]):
             counts[i] += np.bincount(
                 np.searchsorted(edges, values, side="right") - 1, minlength=len(edges)
@@ -104,8 +122,14 @@ def main():
             print(f"Processed {first + len(batch):,} windows", flush=True)
     keys = ("positions", "xyPolynomial", "sampled", "polynomial")
     rows = [
-        {"bytes": pairs * 8, **dict(zip(keys, means.tolist(), strict=True))}
-        for pairs, means in zip(budgets, sums / len(windows), strict=True)
+        {
+            "bytes": pairs * 8,
+            **dict(zip(keys, means.tolist(), strict=True)),
+            "jerk": dict(zip(keys, jerk.tolist(), strict=True)),
+        }
+        for pairs, means, jerk in zip(
+            budgets, sums / len(windows), jerk_sums / len(windows), strict=True
+        )
     ]
     if counts[3].tolist() != histogram["counts"][2]:
         raise ValueError("Cubic error bins differ from Finding Lagom")

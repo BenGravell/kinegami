@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { payloadRows as rows, windowCount } from './trajectoryErrors.js';
 import { now } from './storyClock.js';
 
@@ -11,17 +11,15 @@ const methods = [
   ['sampled', 'Action samples', '2 3'],
   ['polynomial', 'Action polynomials', ''],
 ];
-const ticks = [
+const errorTicks = [
   [1, '1 m'],
-  [0.1, '10 cm'],
   [0.01, '1 cm'],
-  [0.001, '1 mm'],
   [0.0001, '0.1 mm'],
-  [0.00001, '10 µm'],
   [0.000001, '1 µm'],
-  [0.0000001, '0.1 µm'],
   [0, '0'],
 ];
+const jerkTicks = [0.2, 0.5, 1, 5, 20].map((value) => [value, String(value)]);
+const formatJerk = (value) => value.toFixed(2) + ' m/s³';
 
 function formatGap(metres) {
   if (metres === 0) return '0 cm';
@@ -31,6 +29,16 @@ function formatGap(metres) {
 }
 
 function PayloadPlot({ rows, selected, select }) {
+  const chart = useRef(null);
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const observer = new ResizeObserver(([{ contentRect }]) => {
+      setCompact(contentRect.height < 270 && contentRect.width > contentRect.height * 1.25);
+    });
+    observer.observe(chart.current);
+    return () => observer.disconnect();
+  }, []);
+  const height = compact ? 310 : 490;
   const row = rows[selected];
   const best = Math.min(...methods.map(([key]) => row[key]));
   const min = rows[0].bytes;
@@ -39,77 +47,102 @@ function PayloadPlot({ rows, selected, select }) {
   const boundary = (i) => (i === 0 ? 57 : i === rows.length ? 474 : (x(i - 1) + x(i)) / 2);
   // A 10 nm linear region keeps zero and the smallest fitted error distinct.
   const symlog = (gap) => Math.sign(gap) * Math.log1p(Math.abs(gap) / 1e-8);
-  const y = (gap) => 348 - (305 * symlog(gap)) / symlog(4);
   const cx = x(selected);
+  const panels = [
+    {
+      title: `Mean error across ${windowCount} windows`,
+      ticks: compact ? errorTicks.filter((_, i) => i % 2 === 0) : errorTicks,
+      top: 34,
+      bottom: compact ? 109 : 199,
+      scale: (gap) => symlog(gap) / symlog(4),
+      value: (d, key) => d[key],
+    },
+    {
+      title: 'Mean RMS jerk (m/s³)',
+      ticks: compact ? jerkTicks.filter((_, i) => i % 2 === 0) : jerkTicks,
+      top: compact ? 168 : 258,
+      bottom: height - 67,
+      scale: (jerk) => Math.log(jerk / 0.1) / Math.log(400),
+      value: (d, key) => d.jerk[key],
+    },
+  ];
 
   const describe = (degree) => degreeNames[degree] ?? 'Degree ' + degree;
   return (
     <section className="payload-plot">
       <svg
-        preserveAspectRatio="xMaxYMid meet"
-        viewBox="0 0 510 416"
-        aria-label="Payload size (bytes) versus time-averaged position error"
+        ref={chart}
+        preserveAspectRatio="xMidYMid meet"
+        viewBox={`0 0 510 ${height}`}
+        aria-label="Mean position error and RMS jerk by payload size in bytes"
         role="group"
       >
-        <text x="8" y="16" className="plot-title">
-          Mean error across {windowCount} windows
-        </text>
-        {ticks.map(([tick, label]) => (
-          <g key={tick} transform={`translate(0 ${y(tick)})`}>
-            <text x="65" y="5" textAnchor="end">
-              {label}
-            </text>
-            <line x1="76" x2="454" stroke="var(--color-border)" />
-          </g>
-        ))}
-        <text x="254" y="408" textAnchor="middle" className="plot-title">
+        {panels.map(({ title, ticks, top, bottom, scale, value }) => {
+          const y = (v) => bottom - (bottom - top) * scale(v);
+          return (
+            <g key={title}>
+              <text x="8" y={top - 15} className="plot-title">
+                {title}
+              </text>
+              {ticks.map(([tick, label]) => (
+                <g key={tick} transform={`translate(0 ${y(tick)})`}>
+                  <text x="65" y="5" textAnchor="end">
+                    {label}
+                  </text>
+                  <line x1="76" x2="454" stroke="var(--color-border)" />
+                </g>
+              ))}
+              <line x1={cx} x2={cx} y1={top} y2={bottom + 6} stroke="currentColor" opacity=".45" />
+              {methods.map(([key, , dash]) => (
+                <g key={key} className={key}>
+                  <polyline
+                    points={rows.map((d, i) => [x(i), y(value(d, key))].join(',')).join(' ')}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeDasharray={dash}
+                  />
+                  {rows.map((d, i) => (
+                    <circle
+                      key={d.bytes}
+                      cx={x(i)}
+                      cy={y(value(d, key))}
+                      r={
+                        (key === 'polynomial' && highlights.has(d.actionDegree)) ||
+                        (key === 'xyPolynomial' && highlights.has(d.xyDegree))
+                          ? 5
+                          : 3.5
+                      }
+                      fill="currentColor"
+                    />
+                  ))}
+                </g>
+              ))}
+              {methods.map(([key]) => (
+                <circle
+                  key={key}
+                  className={key + ' payload-focus'}
+                  cx={cx}
+                  cy={y(value(row, key))}
+                  r="7"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  fill="none"
+                />
+              ))}
+            </g>
+          );
+        })}
+        <text x="265" y={height - 8} textAnchor="middle" className="plot-title">
           Payload size (bytes)
         </text>
-        <line x1={cx} x2={cx} y1="30" y2="357" stroke="currentColor" opacity=".45" />
-        {methods.map(([key, , dash]) => (
-          <g key={key} className={key}>
-            <polyline
-              points={rows.map((d, i) => [x(i), y(d[key])].join(',')).join(' ')}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeDasharray={dash}
-            />
-            {rows.map((d, i) => (
-              <circle
-                key={d.bytes}
-                cx={x(i)}
-                cy={y(d[key])}
-                r={
-                  (key === 'polynomial' && highlights.has(d.actionDegree)) ||
-                  (key === 'xyPolynomial' && highlights.has(d.xyDegree))
-                    ? 5
-                    : 3.5
-                }
-                fill="currentColor"
-              />
-            ))}
-          </g>
-        ))}
-        {methods.map(([key]) => (
-          <circle
-            key={key}
-            className={key + ' payload-focus'}
-            cx={cx}
-            cy={y(row[key])}
-            r="7"
-            stroke="currentColor"
-            strokeWidth="2"
-            fill="none"
-          />
-        ))}
         {rows.map((d, i) => (
           <g
             key={d.bytes}
             role="button"
             tabIndex="0"
             aria-pressed={i === selected}
-            aria-label={`${d.bytes} bytes, ${methods.map(([key, label]) => label + ' ' + formatGap(d[key])).join(', ')}`}
+            aria-label={`${d.bytes} bytes, ${methods.map(([key, label]) => label + ' error ' + formatGap(d[key]) + ', jerk ' + formatJerk(d.jerk[key])).join(', ')}`}
             onClick={() => select(i)}
             onKeyDown={(event) => {
               if (['Enter', ' '].includes(event.key)) {
@@ -118,8 +151,8 @@ function PayloadPlot({ rows, selected, select }) {
               }
             }}
           >
-            {[16, 32, 48, 80, 128, 168, 264, max].includes(d.bytes) && (
-              <text x={x(i)} y="379" textAnchor="middle">
+            {[16, 32, 48, 80, 168, 264, max].includes(d.bytes) && (
+              <text x={x(i)} y={height - 40} textAnchor="middle">
                 {d.bytes}
               </text>
             )}
@@ -127,7 +160,7 @@ function PayloadPlot({ rows, selected, select }) {
               x={boundary(i)}
               y="25"
               width={boundary(i + 1) - boundary(i)}
-              height="360"
+              height={height - 59}
               fill="transparent"
             />
           </g>
@@ -154,8 +187,11 @@ function PayloadPlot({ rows, selected, select }) {
             </svg>
             {label}
             <strong>
-              {formatGap(row[key])}
-              {row[key] === best && <span aria-label="Lowest error"> ✓</span>}
+              <bdi>
+                {formatGap(row[key])}
+                {row[key] === best && <span aria-label="Lowest error"> ✓</span>}
+              </bdi>
+              <bdi>{formatJerk(row.jerk[key])}</bdi>
             </strong>
           </p>
         ))}
@@ -216,6 +252,12 @@ export default function SamplingFigure({ scene, autoplay, onExplore, startPhaseP
           before float32 rounding. We then average those errors across all {windowCount} windows. A
           check marks the lowest mean error at the selected payload size. The horizontal axis is
           logarithmic. The error axis is logarithmic except near zero.
+        </p>
+        <p>
+          Jerk measures how quickly acceleration changes. For all four methods, we estimate forward
+          and sideways acceleration from successive positions 0.1 seconds apart. We take the root
+          mean square of their combined rate of change within each window, then average across
+          windows. Lower values mean smoother motion. The jerk axis is logarithmic.
         </p>
       </details>
     </figure>

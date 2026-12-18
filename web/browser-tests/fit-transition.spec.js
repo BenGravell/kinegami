@@ -11,6 +11,9 @@ test('fit metrics and histogram move together and respect reduced motion', async
   await page.goto('/#cubics/simple');
   const metric = page.locator('.fit-metrics dd').first();
   const bar = page.locator('.fit-histogram rect').first();
+  const jerk = page.getByRole('img', { name: /RMS jerk/ });
+  await expect(jerk).toBeInViewport();
+  await expect(jerk.locator('rect')).toHaveCount(histogram.jerk.edges.length);
   await expect(metric).toHaveText('4');
   const initialBar = Number(await bar.getAttribute('height'));
   await page.evaluate(() => {
@@ -25,6 +28,9 @@ test('fit metrics and histogram move together and respect reduced motion', async
   });
   await expect(metric).toHaveText('8');
   await expect(page.locator('.fit-error dd')).toHaveText('2.47 cm');
+  await expect
+    .poll(async () => Number(await jerk.locator('rect').first().getAttribute('height')))
+    .toBeCloseTo((histogram.jerk.counts[2][0] / histogram.windows) * 100, 1);
   await expect
     .poll(async () => Number(await bar.getAttribute('height')))
     .toBeCloseTo((histogram.counts[2][0] / largestBin) * 100, 1);

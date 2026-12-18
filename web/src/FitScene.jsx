@@ -2,33 +2,37 @@ import histogram from '../../data/models/action-error-histogram.json';
 import FitPlot from './FitPlot.jsx';
 import { Grid, GridSpan } from '@astryxdesign/core/Grid';
 
-function ErrorHistogram({ counts, targetCounts, max }) {
+function Distribution({ counts, targetCounts, max, edges, label }) {
+  const ranges = targetCounts.map(
+    (count, i) =>
+      `${edges[i]}${i === edges.length - 1 ? ' or more' : ` to ${edges[i + 1]}`}: ${count.toLocaleString('en-US')} windows`,
+  );
   return (
-    <figure className="fit-histogram">
-      <figcaption>
-        Mean position error (m) across {histogram.windows.toLocaleString('en-US')} windows
-      </figcaption>
+    <figure className="fit-distribution">
+      <figcaption>{label}</figcaption>
       <svg
         viewBox={`0 0 ${counts.length * 20} 100`}
         preserveAspectRatio="none"
         role="img"
-        aria-label={`Distribution of time-averaged position error. ${targetCounts.map((count, i) => `${histogram.edges_m[i]}${i === counts.length - 1 ? ' metres or more' : ` to ${histogram.edges_m[i + 1]} metres`}: ${count} windows`).join('; ')}.`}
+        aria-label={`${label} across ${histogram.windows.toLocaleString('en-US')} windows. ${ranges.join('; ')}.`}
       >
         {counts.map((count, i) => (
           <rect
-            key={histogram.edges_m[i]}
+            key={edges[i]}
             x={i * 20}
             y={100 - (count / max) * 100}
             width="18"
             height={(count / max) * 100}
-          />
+          >
+            <title>{ranges[i]}</title>
+          </rect>
         ))}
       </svg>
       <p className="fit-histogram-axis">
-        {histogram.edges_m.map((edge, i) => (
+        {edges.map((edge, i) => (
           <bdi key={edge}>
             {edge}
-            {i === histogram.edges_m.length - 1 ? '+' : ''}
+            {i === edges.length - 1 ? '+' : ''}
           </bdi>
         ))}
       </p>
@@ -52,6 +56,8 @@ export default function FitScene({
   error,
   counts,
   targetCounts = counts,
+  jerkCounts,
+  targetJerkCounts,
   histogramMax = Math.max(...histogram.counts.flat()),
   readout,
   children,
@@ -119,7 +125,28 @@ export default function FitScene({
           <dd>{(error * 100).toFixed(2)} cm</dd>
         </section>
       </dl>
-      <ErrorHistogram max={histogramMax} counts={counts} targetCounts={targetCounts} />
+      <section className="fit-histogram" aria-label="Distribution across windows">
+        <Distribution
+          max={histogramMax}
+          counts={counts}
+          targetCounts={targetCounts}
+          edges={histogram.edges_m}
+          label={
+            jerkCounts
+              ? 'Mean path error (m)'
+              : `Mean position error (m) across ${histogram.windows.toLocaleString('en-US')} windows`
+          }
+        />
+        {jerkCounts && (
+          <Distribution
+            max={histogram.windows}
+            counts={jerkCounts}
+            targetCounts={targetJerkCounts}
+            edges={histogram.jerk.edges}
+            label="RMS jerk (m/s³)"
+          />
+        )}
+      </section>
     </section>
   );
 }

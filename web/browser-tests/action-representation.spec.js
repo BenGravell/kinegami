@@ -47,16 +47,28 @@ test('move through four representations to storage and Finding Lagom', async ({ 
     const plot = page.locator('.payload-plot');
     await expect(plot.locator('.plot-title')).toHaveText([
       'Mean error across 482,970 windows',
+      'Mean RMS jerk (m/s³)',
       'Payload size (bytes)',
     ]);
     await expect(plot.locator('aside')).toContainText('32 bytes');
-    await expect(plot.locator('.payload-focus')).toHaveCount(4);
+    await expect(plot.locator('.payload-focus')).toHaveCount(8);
+    const jerk = plot.locator('aside .polynomial bdi').last();
+    await expect(jerk).toHaveText(/m\/s³$/);
+    const cubicJerk = await jerk.textContent();
+    const markers = plot.locator('.payload-focus');
+    const checkSharedAxis = async () => {
+      const xs = await markers.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('cx')));
+      expect(new Set(xs).size).toBe(1);
+    };
+    await checkSharedAxis();
     await expect(plot.locator('aside .xyPolynomial')).toContainText('1.38 cm');
     await expect(plot.locator('aside .sampled')).toContainText('Action samples');
     await expect(plot.locator('aside .sampled')).toContainText('9.59 cm');
     await expect(plot.locator('aside .polynomial')).toBeInViewport();
     await expect(plot.locator('aside .xyPolynomial')).toContainText('✓');
     await page.getByRole('slider').press('Home');
+    await expect(jerk).not.toHaveText(cubicJerk);
+    await checkSharedAxis();
     await expect(plot.locator('aside .polynomial')).toContainText('22.26 cm');
     await expect(plot.locator('aside .xyPolynomial')).toContainText('✓');
     await page.locator('.sampling-figure summary').click();
@@ -111,9 +123,7 @@ test('detail pages roll metrics and morph all three plots together', async ({ pa
   const metric = page.locator('.fit-scene .fit-error dd');
   await expect(metric).toHaveText('7.02 cm');
   const snapshot = () =>
-    page
-      .locator('.fit-scene canvas')
-      .evaluateAll((plots) => plots.map((plot) => plot.toDataURL()));
+    page.locator('.fit-scene canvas').evaluateAll((plots) => plots.map((plot) => plot.toDataURL()));
   const firstBar = page.locator('.fit-histogram rect').first();
   const before = await snapshot();
   const start = Number(await firstBar.getAttribute('height'));

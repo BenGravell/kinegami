@@ -812,6 +812,22 @@ footer a {
 
 .fit-histogram {
   display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--spacing-2);
+  min-block-size: 0;
+  container-type: inline-size;
+}
+
+@container (width < 32rem) {
+  .fit-distribution:not(:only-child) .fit-histogram-axis bdi:nth-child(even) {
+    visibility: hidden;
+  }
+}
+
+.fit-distribution {
+  display: grid;
   min-block-size: 0;
   grid-template-rows: auto minmax(0, 1fr) auto auto;
   color: var(--fit-ink);
@@ -2099,6 +2115,16 @@ footer a {
   font-size: var(--font-size-xl);
   color: inherit;
 }
+.payload-plot aside p strong {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-1);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+}
+.payload-plot aside p {
+  margin: 0;
+}
 .payload-squares {
   display: grid;
   grid-template-columns: repeat(17, 1fr);
@@ -2147,6 +2173,7 @@ footer a {
     border-block-start: 2px solid currentColor;
   }
   .payload-plot aside p,
+  .payload-plot aside p strong,
   .payload-plot aside small {
     font-size: var(--font-size-xs);
     line-height: 1.1;

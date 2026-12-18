@@ -17,7 +17,7 @@ function trajectory({ drive, bank, sample_rate: rate }, id) {
     referencePath,
     models: [cubic],
   } = compareActionModels(drive, bank, rate, [3]);
-  const model = {
+  const models = {
     representations: {
       ...samplePairs(referencePath, 5),
       key: 'positions',
@@ -43,24 +43,37 @@ function trajectory({ drive, bank, sample_rate: rate }, id) {
       terms: 8,
       unit: 'coefficients',
     },
-  }[id];
-  const controls = model.actions ?? inferControls(model.path, rate);
+  };
+  const model = models[id];
   const actionPlots = ['Acceleration (m/s²)', 'Curvature (m⁻¹)'].map((title, channel) => {
     const reference = drive.actions.map((pair, t) => [t / rate, pair[channel]]);
     // Two endpoints per interval keep every curve aligned during transitions.
     // Held controls have a vertical jump at a boundary. XY estimates are only
     // defined at interior frames, so repeat the nearest endpoint there.
-    const point = (t) => {
-      const index = model.actions ? t : Math.max(1, Math.min(t, controls.length)) - 1;
-      return [(model.actions ? t : index + 1) / rate, controls[index][channel]];
+    const curve = (candidate) => {
+      const controls = candidate.actions ?? inferControls(candidate.path, rate);
+      const point = (t) => {
+        const index = candidate.actions ? t : Math.max(1, Math.min(t, controls.length)) - 1;
+        return [(candidate.actions ? t : index + 1) / rate, controls[index][channel]];
+      };
+      return reference
+        .slice(1)
+        .flatMap((_, t) => [
+          point(t),
+          candidate.key === 'sampled' ? [(t + 1) / rate, controls[t][channel]] : point(t + 1),
+        ]);
     };
-    const fitted = reference
-      .slice(1)
-      .flatMap((_, t) => [
-        point(t),
-        model.key === 'sampled' ? [(t + 1) / rate, controls[t][channel]] : point(t + 1),
-      ]);
-    return { title, reference, fitted, bounds: plotBounds([reference, fitted], true) };
+    const fitted = curve(model);
+    const bounds = plotBounds(
+      [
+        reference,
+        ...Object.values(models)
+          .filter(({ key }) => key !== 'positions')
+          .map(curve),
+      ],
+      true,
+    );
+    return { title, reference, fitted, bounds };
   });
   return {
     ...model,

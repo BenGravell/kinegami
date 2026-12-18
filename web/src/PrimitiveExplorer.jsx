@@ -34,6 +34,7 @@ function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgre
     terms: model.terms,
     error: actionError(model.terms),
     counts: histogram.counts[beat],
+    jerkCounts: histogram.jerk.counts[beat],
   });
   const seconds = (report.frames - 1) / report.sample_rate;
 
@@ -52,6 +53,8 @@ function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgre
       error={transition.error}
       counts={transition.counts}
       targetCounts={histogram.counts[beat]}
+      jerkCounts={transition.jerkCounts}
+      targetJerkCounts={histogram.jerk.counts[beat]}
     />
   );
 }

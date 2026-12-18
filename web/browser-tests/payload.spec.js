@@ -4,7 +4,7 @@ test('payload selection follows story playback and can be explored manually', as
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.clock.install();
   await page.goto('/#action-representation/polynomials');
-  await expect(page.getByText(/At 32 bytes, Position polynomials/)).toBeVisible();
+  await expect(page.getByText('What makes a good representation?', { exact: true })).toBeVisible();
   const panel = page.locator('.payload-plot aside');
   await expect(panel).toContainText('2.47 cm');
   await page.locator('.story-playback').click();
@@ -21,6 +21,7 @@ test('payload selection follows story playback and can be explored manually', as
   await expect(page.locator('.payload-squares i')).toHaveCount(42);
   await page.clock.fastForward(6000);
   await expect(panel).toContainText('32 bytes');
+  await expect(panel.locator('p bdi:last-child')).toHaveCount(4);
   await expect(page.locator('.payload-squares i')).toHaveCount(8);
   await expect(panel).toContainText('4 pairs · Cubic');
   await expect(panel).toContainText('5 positions · Quintic');
@@ -28,6 +29,8 @@ test('payload selection follows story playback and can be explored manually', as
   await expect(panel).toContainText('1.38 cm');
   await page.getByRole('slider').press('End');
   await expect(panel).toContainText('400 bytes');
+  const jerkValues = await panel.locator('p bdi:last-child').allTextContents();
+  expect(new Set(jerkValues.slice(0, 3)).size).toBe(1);
   await expect(panel).toContainText('51 positions');
   await expect(page.locator('.payload-squares i')).toHaveCount(100);
   const xy = page.locator('.payload-plot svg g.positions').first();

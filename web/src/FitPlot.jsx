@@ -147,8 +147,34 @@ export default function FitPlot({
           if (reference[index]) line([reference[index], point], accent, 1);
         });
       }
+      context.save();
+      context.beginPath();
+      context.rect(x0 + minX * sx, y0 - maxY * sy, (maxX - minX) * sx, (maxY - minY) * sy);
+      context.clip();
       line(points, color, map ? 3 : 2);
       line(reference, 'rgb(38 32 29 / 86%)', map ? 1.3 : 1.4, [4, 4]);
+      context.restore();
+      if (!map) {
+        context.setLineDash([]);
+        for (const [data, fill] of [
+          [points, color],
+          [reference, 'rgb(38 32 29 / 86%)'],
+        ]) {
+          context.fillStyle = fill;
+          for (const [x, y] of data) {
+            if (y >= minY && y <= maxY) continue;
+            const edge = y > maxY ? y0 - maxY * sy : y0 - minY * sy;
+            const direction = y > maxY ? 1 : -1;
+            const px = x0 + x * sx;
+            context.beginPath();
+            context.moveTo(px, edge);
+            context.lineTo(px - 4, edge + direction * 7);
+            context.lineTo(px + 4, edge + direction * 7);
+            context.closePath();
+            context.fill();
+          }
+        }
+      }
       if (!map && cursor >= 0) {
         const time = reference[cursor][0];
         line(
