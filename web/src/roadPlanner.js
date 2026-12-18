@@ -5,7 +5,7 @@ export const laneWidth = 3.4;
 export const roadHalfWidth = laneWidth;
 export const speedLimit = 20;
 // Five seconds at the speed limit, with clearance for the vehicle's footprint.
-const trafficRecycleDistance = 5 * speedLimit + 20;
+export const trafficRecycleDistance = 5 * speedLimit + 20;
 
 // Superimposed long and short bends form a continuous neighborhood route.
 export function roadCenter(x, road = { phase: 0 }) {
@@ -39,7 +39,16 @@ export function trafficCollisionCost(longitudinal, lateral) {
   const distance = Math.max(Math.abs(longitudinal) / 8, Math.abs(lateral) / 2.3);
   return 50000 * Math.max(0, 1 - distance) ** 2;
 }
+// The route origin shifts toward the ramp while through lanes stay on I-80.
+function freewayY(x, lane, road) {
+  const i = Math.min(Math.floor(x), road.samples.length - 2);
+  const a = road.samples[i].offset;
+  const offset = a + (road.samples[i + 1].offset - a) * (x - i);
+  return laneWidth + (lane * laneWidth) / 2 - offset;
+}
+
 export function trafficPose(car, road) {
+  if (car.through) return { ...car, ...road.throughPose(car.x, car.lane) };
   const change = car.laneChange;
   const progress = change ? Math.min(1, change.elapsed / change.duration) : 0;
   const blend = progress * progress * (3 - 2 * progress);
@@ -49,7 +58,10 @@ export function trafficPose(car, road) {
     : 0;
   return {
     ...car,
-    y: roadCenter(car.x, road) + (lane * laneWidth) / 2,
+    y:
+      car.freeway && road?.samples
+        ? freewayY(car.x, lane, road)
+        : roadCenter(car.x, road) + (lane * laneWidth) / 2,
     heading: roadHeading(car.x, road) + Math.atan2(lateralSpeed, Math.max(car.speed, 0.01)),
     curvature: roadCurvature(car.x, road),
     acceleration: car.acceleration ?? 0,
@@ -129,6 +141,7 @@ export function stepTraffic(traffic, dt, ego, road) {
     const leaders = order.filter(
       (other) =>
         scheduled[other].x > car.x &&
+        (!road?.samples || !!scheduled[other].through === !!car.through) &&
         occupiedLanes(scheduled[other]).some((lane) => lanes.includes(lane)),
     );
     const leaderIndex = leaders.at(-1);
@@ -147,6 +160,20 @@ export function stepTraffic(traffic, dt, ego, road) {
 
 // Cubic Hermite interpolation matches the current and target positions and velocities.
 export function predictTraffic(car, frames, rate, road) {
+  if (road?.samples) {
+    const points = [];
+    for (let i = 0; i < frames; i++) {
+      const x = (car.station ?? car.x) + (car.speed * i) / rate;
+      if (car.through) {
+        const pose = road.throughPose(x, car.lane);
+        points.push([pose.x, pose.y]);
+        continue;
+      }
+      if (x >= road.samples.length) break;
+      points.push([x, car.freeway ? freewayY(x, car.lane, road) : car.y]);
+    }
+    return points;
+  }
   const horizon = 5;
   if (car.speed < 0.01) return Array.from({ length: frames }, () => [car.x, car.y]);
   const targetLane = car.laneChange?.to ?? car.lane;
@@ -274,9 +301,12 @@ export function planHighway(bank, ego, traffic, road) {
     predictTraffic(trafficPose(car, road), bank.frames, bank.sample_rate_hz, road),
   );
   if (road?.crossCar) {
-    const { x, y, speed } = road.crossCar;
+    const cross = road.crossCar;
     predictions.push(
-      Array.from({ length: bank.frames }, (_, i) => [x, y + (speed * i) / bank.sample_rate_hz]),
+      Array.from({ length: bank.frames }, (_, i) => {
+        const { x, y } = cross.at(cross.time + i / bank.sample_rate_hz);
+        return [x, y];
+      }),
     );
   }
   const predictionCenters = predictions.map((prediction) =>
@@ -339,6 +369,7 @@ export function planHighway(bank, ego, traffic, road) {
           25000 * Math.max(0, Math.abs(offset) - (road?.samples ? 0.45 : roadHalfWidth - 1.5)) ** 2;
       }
       for (let actor = 0; actor < predictions.length; actor++) {
+        if (i >= predictions[actor].length) continue;
         const [actorX, actorY] = predictions[actor][i];
         // Longitudinal separation is at least the absolute x separation.
         if (Math.abs(actorX - x) >= 8) continue;
@@ -468,11 +499,8 @@ export function stepHighway(bank, state) {
       ? [{ x: (x + observed.x) / 2, y: (y + observed.y) / 2, type: 'traffic' }]
       : [];
   });
-  if (
-    road?.crossCar &&
-    Math.abs(road.crossCar.x - x) < 3.3 &&
-    Math.abs(road.crossCar.y + road.crossCar.speed * dt - y) < 3.3
-  )
+  const crossing = road?.crossCar && plan.predictions.at(-1)[1];
+  if (crossing && Math.abs(crossing[0] - x) < 3.3 && Math.abs(crossing[1] - y) < 3.3)
     collisions.push({ x, y, type: 'cross traffic' });
   const offset = y - roadCenter(x, road);
   const outside = road?.freewayAt?.(x)

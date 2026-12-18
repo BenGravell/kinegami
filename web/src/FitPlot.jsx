@@ -167,9 +167,9 @@ export default function FitPlot({
             const direction = y > maxY ? 1 : -1;
             const px = x0 + x * sx;
             context.beginPath();
-            context.moveTo(px, edge);
-            context.lineTo(px - 4, edge + direction * 7);
-            context.lineTo(px + 4, edge + direction * 7);
+            context.moveTo(px, edge - direction * 7);
+            context.lineTo(px - 4, edge - direction);
+            context.lineTo(px + 4, edge - direction);
             context.closePath();
             context.fill();
           }

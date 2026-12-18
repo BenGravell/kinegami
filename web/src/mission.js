@@ -1,5 +1,11 @@
 import map from './davis.json' with { type: 'json' };
-import { stepHighway, laneWidth } from './roadPlanner.js';
+import {
+  stepHighway,
+  laneWidth,
+  speedLimit,
+  trafficRecycleDistance,
+  trafficPose,
+} from './roadPlanner.js';
 
 const { nodes, ways } = map;
 const distance = ([x, y], [u, v]) => Math.hypot(x - u, y - v);
@@ -68,14 +74,13 @@ function describe({ kind, name }, returning) {
 
 // Round junctions with quadratic curves, then sample the driving lane by
 // distance. The local planner's x is arc length and y is lateral deviation.
-function buildRoute() {
-  // Richards Blvd to one block bounded by E, 2nd, D and 1st Streets.
-  const stops = [959, 441, 401, 141, 146, 798, 587, 141, 401, 415, 477];
+function buildRoute(stops, finish) {
   const edges = stops.slice(1).flatMap((end, i) => routeBetween(stops[i], end));
   const center = [],
     legs = [];
   let returning = false;
   const crossings = [];
+  let finishDistance;
   function append(point, street) {
     const prev = center.at(-1);
     const s = prev ? prev.s + distance(point, prev.point) : 0;
@@ -101,9 +106,10 @@ function buildRoute() {
       append(mix(mix(a, b, t), mix(b, c, t), t), j < 6 ? edge.street : next.street);
       // Olive Drive crosses Richards Boulevard on both legs.
       if (j === 6 && edge.to === 547) crossings.push(center.at(-1).s);
+      if (j === 6 && edge.to === finish) finishDistance = Math.floor(center.at(-1).s);
     }
   }
-  const exit = legs[1].s;
+  const exit = legs[1]?.s ?? 0;
   const merge = legs.at(-1).s;
   const length = Math.floor(center.at(-1).s);
   let k = 1;
@@ -147,29 +153,74 @@ function buildRoute() {
     freewayAt: (s) => s < exit - 50 || s > merge + 50,
     legs,
     samples,
-    length,
+    length: finishDistance ?? length,
     crossings,
     edges,
-    overview: center.map(({ point }) => point.join(',')).join(' '),
+    overview: center
+      .filter(({ s }) => finishDistance === undefined || s <= finishDistance)
+      .map(({ point }) => point.join(','))
+      .join(' '),
     limitAt: (x) => samples[Math.max(0, Math.min(length, Math.round(x)))].limit,
   };
 }
-export const route = buildRoute();
+// Richards Blvd to one block bounded by E, 2nd, D and 1st Streets.
+// Keep mapped pavement beyond the finish for vehicles ahead of the ego.
+export const route = buildRoute([959, 441, 401, 141, 146, 798, 587, 141, 401, 415, 477, 480], 477);
+const throughRoad = buildRoute([959, 441, 415]);
+const oliveRoutes = [buildRoute([902, 547, 645]), buildRoute([645, 547, 902])];
+export const crossingStreets = oliveRoutes[0].edges.map((edge) => edge.street);
+export const throughStreets = throughRoad.edges.map((edge) => edge.street);
 
-export function worldPose(road, s, lateral = 0, yaw = 0) {
-  const i = Math.min(road.length - 1, Math.max(0, Math.floor(s)));
+export function worldPose(road, s, lateral = 0, yaw = 0, centered = false) {
+  const i = Math.min(road.samples.length - 2, Math.max(0, Math.floor(s)));
   const a = road.samples[i],
     b = road.samples[i + 1];
   const t = s - i,
     delta = b.tangent - a.tangent,
     heading =
       a.tangent + Math.max(0, Math.min(1, t)) * Math.atan2(Math.sin(delta), Math.cos(delta));
-  const offset = lateral + a.offset + (b.offset - a.offset) * t;
+  const offset = centered ? lateral : lateral + a.offset + (b.offset - a.offset) * t;
   return {
     x: a.x + t * (b.x - a.x) - offset * Math.sin(heading),
     y: a.y + t * (b.y - a.y) + offset * Math.cos(heading),
     heading: heading + yaw,
   };
+}
+
+// Keep the exact map pose for rendering, and project onto the ego route for scoring.
+function projectActor(road, point, x) {
+  for (let i = 0; i < 4; i++) {
+    const base = worldPose(road, x);
+    x += (point.x - base.x) * Math.cos(base.heading) + (point.y - base.y) * Math.sin(base.heading);
+  }
+  const base = worldPose(road, x);
+  const y =
+    (point.y - base.y) * Math.cos(base.heading) - (point.x - base.x) * Math.sin(base.heading);
+  return { x, y, heading: point.heading - base.heading, world: point };
+}
+
+route.throughPose = (station, lane) => {
+  const offset = laneWidth + (lane * laneWidth) / 2;
+  const point = worldPose(throughRoad, station, offset, 0, true);
+  if (station < route.exit - 20) {
+    const base = worldPose(route, station);
+    const y =
+      (point.y - base.y) * Math.cos(base.heading) - (point.x - base.x) * Math.sin(base.heading);
+    return { station, x: station, y, heading: 0, world: point };
+  }
+  return { station, ...projectActor(route, point, station) };
+};
+
+const crossingApproach = 16;
+function crossingActor(road, crossing) {
+  const olive = oliveRoutes[road.crossings.indexOf(crossing)];
+  const speed = 8;
+  const at = (time) => {
+    const s = olive.crossings[0] + (time - crossingApproach) * speed;
+    const point = worldPose(olive, s);
+    return { ...projectActor(road, point, crossing), speed, time, at };
+  };
+  return at(0);
 }
 
 // Lane numbers use half-lane units, matching trafficPose. Right is zero.
@@ -191,6 +242,7 @@ function freewayTraffic(x, returning) {
     speed,
     cruise: speed,
     freeway: true,
+    through: !returning,
   }));
 }
 
@@ -226,47 +278,66 @@ export function startMission(leg = 0) {
 export function stepMission(bank, state) {
   const { road, time } = state;
   const x = state.ego.x;
-  // Through traffic continues along I-80 instead of following the exit.
-  let actors = state.traffic.filter(
-    (car) => !car.freeway || car.x >= road.merge || (x < road.exit && car.x < road.exit),
-  );
+  const ego = worldPose(road, x, state.ego.y);
+  const dt = 1 / bank.sample_rate_hz;
+  // Allow for both cars moving between the lifecycle check and the displayed frame.
+  const outside = (point) =>
+    Math.hypot(point.x - ego.x, point.y - ego.y) > trafficRecycleDistance + 2 * speedLimit * dt;
+  const actors = [...state.traffic];
   const townTraffic = state.townTraffic || x > road.exit - 65;
-  if (townTraffic && !state.townTraffic) actors.push(...localTraffic(road, road.exit + 35));
-  const finalTraffic = state.finalTraffic || x >= road.merge;
+  if (townTraffic && !state.townTraffic)
+    actors.push(
+      ...localTraffic(road, road.exit + 35).filter((car) => outside(worldPose(road, car.x))),
+    );
+  const finalTraffic = state.finalTraffic || x >= road.merge - 90;
   if (finalTraffic && !state.finalTraffic) {
     const entering = freewayTraffic(road.merge + 55, true);
-    actors = actors.filter((car) =>
-      entering.every((other) => other.lane !== car.lane || Math.abs(other.x - car.x) > 30),
+    actors.push(
+      ...entering.filter(
+        (car) =>
+          outside(worldPose(road, car.x, (car.lane * laneWidth) / 2)) &&
+          actors.every((other) => other.lane !== car.lane || Math.abs(other.x - car.x) > 30),
+      ),
     );
-    actors.push(...entering);
   }
   const traffic = actors.map((car) => ({
     ...car,
-    targetSpeed: Math.min(car.cruise, road.limitAt(car.x)),
+    targetSpeed: car.through ? car.cruise : Math.min(car.cruise, road.limitAt(car.x)),
   }));
   // Cross traffic at straight-through junctions enters only when the IDM platoon leaves a gap.
   // Its forecast also participates in the ego planner's collision cost.
   let crossCar = road.crossCar;
-  const crossing = road.crossings.find((s) => s > x - 15 && s < x + 100);
+  const crossing = road.crossings.find((s) => s > x && s < x + 180);
   if (
     !crossCar &&
     crossing !== undefined &&
     time >= (state.nextCross ?? 0) &&
-    traffic.every((car) => Math.abs(car.x + car.speed * 4 - crossing) > 24)
+    traffic.every((car) => Math.abs(car.x + car.speed * crossingApproach - crossing) > 24)
   ) {
-    crossCar = { x: crossing - 1.7, y: -32, speed: 8, heading: Math.PI / 2 };
+    const candidate = crossingActor(road, crossing);
+    if (outside(candidate.world)) crossCar = candidate;
   }
   const next = stepHighway(bank, { ...state, road: { ...road, crossCar }, traffic });
-  const dt = 1 / bank.sample_rate_hz;
   const turn = worldPose(road, next.ego.x).heading - worldPose(road, state.ego.x).heading;
   next.ego.lateralAcceleration +=
     (next.ego.speed * Math.atan2(Math.sin(turn), Math.cos(turn))) / dt;
   if (crossCar) {
-    next.road.crossCar = { ...crossCar, y: crossCar.y + dt * crossCar.speed };
-    if (next.road.crossCar.y > 40) next.road.crossCar = null;
+    next.road.crossCar =
+      crossCar.time > crossingApproach && outside(crossCar.world)
+        ? null
+        : crossCar.at(crossCar.time + dt);
   }
+  // Through traffic continues along I-80 instead of following the exit.
+  const visible = (car) => {
+    if (car.through) return car.x < road.exit + 150 || !outside(trafficPose(car, road).world);
+    return car.x <= road.length || !outside(worldPose(road, car.x, (car.lane * laneWidth) / 2));
+  };
+  next.plan.predictions = next.plan.predictions.filter((_, i) =>
+    i === traffic.length ? next.road.crossCar : visible(next.traffic[i]),
+  );
   return {
     ...next,
+    traffic: next.traffic.filter(visible),
     townTraffic,
     finalTraffic,
     passes:

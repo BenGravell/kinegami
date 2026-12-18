@@ -11,7 +11,15 @@ import { carLength, carWidth } from './carSprite.js';
 import { drawBackdrop, drawTrails, drawVehicle, strokePath } from './trajectoryDrawing.js';
 import useSceneCanvas from './useSceneCanvas.js';
 import { laneWidth, speedLimit, trafficPose } from './roadPlanner.js';
-import { route, streets, startMission, stepMission, worldPose } from './mission.js';
+import {
+  crossingStreets,
+  throughStreets,
+  route,
+  streets,
+  startMission,
+  stepMission,
+  worldPose,
+} from './mission.js';
 
 function predictionRibbon(points, heading) {
   if (!points.length) return [];
@@ -160,7 +168,9 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
   );
 }
 
-const routeStreets = [...new Set(route.edges.map((edge) => edge.street))];
+const routeStreets = [
+  ...new Set([...route.edges.map((edge) => edge.street), ...crossingStreets, ...throughStreets]),
+];
 const sceneLayers = {
   ego: 'Ego',
   past: 'Past trajectory',
@@ -183,7 +193,7 @@ const sceneLayers = {
 function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths) {
   const { ego, road, traffic, plan } = state;
 
-  const pose = ({ x, y, heading }) => worldPose(road, x, y, heading);
+  const pose = ({ x, y, heading, world }) => world ?? worldPose(road, x, y, heading);
   const project = ([s, d]) => {
     const { x, y } = worldPose(road, s, d);
     return [x, y];

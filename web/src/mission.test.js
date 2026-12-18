@@ -1,7 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { route, worldPose, startMission, stepMission } from './mission.js';
+import {
+  route,
+  worldPose,
+  startMission,
+  stepMission,
+  crossingStreets,
+  throughStreets,
+} from './mission.js';
+import { trafficPose, predictTraffic } from './roadPlanner.js';
 const bank = JSON.parse(
   readFileSync(new URL('../../data/models/continuous-speed-bank.json', import.meta.url)),
 );
@@ -31,6 +39,102 @@ test('the single-block Davis route leaves and rejoins I-80 via directed ramps', 
     assert.ok(samples[s].limit > 0 && samples[s].limit <= 20);
   }
 });
+function distanceToStreet({ x, y }, streets) {
+  let nearest = Infinity;
+  for (const { points } of streets) {
+    for (let i = 1; i < points.length; i++) {
+      const [a, b] = points[i - 1];
+      const dx = points[i][0] - a,
+        dy = points[i][1] - b;
+      const t = Math.max(0, Math.min(1, ((x - a) * dx + (y - b) * dy) / (dx * dx + dy * dy)));
+      nearest = Math.min(nearest, Math.hypot(x - a - t * dx, y - b - t * dy));
+    }
+  }
+  return nearest;
+}
+
+test('cross traffic stays on Olive Drive in both directions', () => {
+  for (const crossing of route.crossings) {
+    const state = startMission(2);
+    state.ego.x = crossing - 170;
+    state.traffic = [];
+    const next = stepMission(bank, state);
+    for (let i = 0; i <= 210; i++) {
+      const car = next.road.crossCar.at(i / 10);
+      const pose = car.world;
+      const distance = distanceToStreet(pose, crossingStreets);
+      assert.ok(distance < 2.4, 'distance from Olive Drive ' + distance);
+      if (i < bank.frames) {
+        const [x, y] = next.plan.predictions[0][i];
+        assert.ok(Math.hypot(x - car.x, y - car.y) < 1e-6);
+      }
+    }
+  }
+});
+
+test('left-lane traffic stays on I-80 as the route shifts onto the ramp', () => {
+  const car = { ...startMission().traffic[2], x: route.exit - 54 };
+  const prediction = predictTraffic(trafficPose(car, route), 51, 10, route);
+  assert.equal(prediction.length, 51);
+  for (const [i, [x, y]] of prediction.entries()) {
+    const pose = trafficPose({ ...car, x: car.x + (car.speed * i) / 10 }, route);
+    assert.deepEqual([x, y], [pose.x, pose.y]);
+    assert.ok(distanceToStreet(worldPose(route, x, y), throughStreets) < 4.1);
+  }
+});
+
+test('traffic persists near ego at the exit, merge and finish', () => {
+  const state = startMission();
+  state.ego.x = route.exit - 0.1;
+  state.townTraffic = true;
+  state.traffic = [{ ...state.traffic[2], x: route.exit - 0.2 }];
+  const exited = stepMission(bank, state);
+  assert.ok(exited.ego.x > route.exit);
+  assert.ok(exited.traffic[0].x > route.exit);
+  assert.equal(exited.plan.predictions.length, 1);
+
+  const merging = startMission(route.legs.length - 2);
+  merging.ego.x = route.merge - 89;
+  merging.traffic = [{ ...merging.traffic[0], x: route.merge + 80 }];
+  const merged = stepMission(bank, merging);
+  assert.equal(merged.traffic[0].cruise, merging.traffic[0].cruise);
+  assert.ok(merged.traffic.length > 1);
+  const ego = worldPose(route, merged.ego.x, merged.ego.y);
+  for (const car of merged.traffic.slice(1)) {
+    const point = worldPose(route, car.x, trafficPose(car, route).y);
+    assert.ok(Math.hypot(point.x - ego.x, point.y - ego.y) > 120);
+  }
+
+  const finishing = startMission(route.legs.length - 1);
+  finishing.ego.x = route.length - 25;
+  finishing.traffic = [{ ...finishing.traffic[0], x: route.length - 0.1 }];
+  const next = stepMission(bank, finishing);
+  assert.ok(next.traffic[0].x > route.length);
+  assert.equal(next.plan.predictions[0].length, bank.frames);
+});
+
+test('cross traffic enters and leaves outside the planning window', () => {
+  for (const crossing of route.crossings) {
+    const state = startMission(2);
+    state.ego.x = crossing - 170;
+    state.traffic = [];
+    const next = stepMission(bank, state);
+    const car = next.road.crossCar;
+    const ego = worldPose(route, next.ego.x, next.ego.y);
+    assert.ok(Math.hypot(car.world.x - ego.x, car.world.y - ego.y) > 120);
+    next.ego.x = crossing;
+    next.road.crossCar = car.at(21.1);
+    const nearby = stepMission(bank, next);
+    assert.ok(nearby.road.crossCar);
+    assert.equal(nearby.plan.predictions.length, 1);
+    nearby.ego.x = crossing + 120;
+    nearby.road.crossCar = car.at(28);
+    const distant = stepMission(bank, nearby);
+    assert.equal(distant.road.crossCar, null);
+    assert.equal(distant.plan.predictions.length, 0);
+  }
+});
+
 test('cross traffic is predicted and the final leg reaches the mission finish', () => {
   const state = startMission(2);
   state.ego.x = state.road.crossings[0] - 45;
@@ -38,7 +142,8 @@ test('cross traffic is predicted and the final leg reaches the mission finish', 
   const next = stepMission(bank, state);
   assert.ok(next.road.crossCar);
   assert.equal(next.plan.predictions.length, 1);
-  assert.ok(next.plan.predictions[0].at(-1)[1] > 0);
+  next.road.crossCar = next.road.crossCar.at(12);
+  assert.ok(stepMission(bank, next).plan.predictions[0].at(-1)[1] > 0);
   let final = startMission(route.legs.length - 1);
   for (let i = 0; i < 650 && !final.complete; i++) final = stepMission(bank, final);
   assert.ok(final.complete);

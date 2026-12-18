@@ -34,7 +34,7 @@ function controls(t) {
 }
 
 function initialDrive() {
-  return { time: 0, x: 0, y: 0, heading: 0, speed: 7, trail: [[0, 0]] };
+  return { time: 0, x: 0, y: 0, heading: 0, speed: 7, trail: [[0, 0]], trailTimes: [0] };
 }
 
 function advance(drive, dt) {
@@ -51,6 +51,7 @@ function advance(drive, dt) {
     heading: drive.heading + turn,
     speed,
     trail: [...drive.trail.slice(-179), [x, y]],
+    trailTimes: [...drive.trailTimes.slice(-179), drive.time + dt],
   };
 }
 
@@ -157,11 +158,11 @@ export default function ActionRepresentationFigure({
         <section className="drive-legend" aria-label="Trajectory legend">
           <p>
             <span className="drive-legend-swatch drive-legend-past" aria-hidden="true" />
-            Past path
+            Past trajectory ({(drive.time - drive.trailTimes[0]).toFixed(1)} s)
           </p>
           <p>
             <span className="drive-legend-swatch drive-legend-future" aria-hidden="true" />
-            Next 3 s with actions held constant
+            Future trajectory (3 s predicted with constant actions)
           </p>
           <p>
             <span className="drive-legend-swatch drive-legend-blue" aria-hidden="true" />

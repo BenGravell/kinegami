@@ -455,7 +455,7 @@ footer a {
 .story-intro {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  align-self: center;
+  align-self: start;
   max-block-size: 100%;
   min-inline-size: 0;
   gap: var(--spacing-4);
@@ -1961,6 +1961,44 @@ footer a {
 }
 .story-road .story-evidence {
   border: 0;
+}
+@media (min-width: 57.001rem) and (min-height: 32.001rem) {
+  .story-spread.story-road {
+    grid-template-columns: minmax(17rem, 3fr) minmax(0, 5fr) 13rem;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: var(--spacing-2);
+    padding: clamp(1rem, 4vmin, 4rem);
+  }
+  .story-road .story-intro {
+    grid-column: 1;
+    grid-row: 1;
+    padding-block: var(--spacing-2);
+  }
+  .story-road .story-evidence,
+  .story-road .highway-panel {
+    display: contents;
+  }
+  .story-road .highway-controls {
+    grid-column: 1;
+    grid-row: 2;
+    align-content: start;
+    align-items: start;
+    overflow-y: auto;
+  }
+  .story-road .highway-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .story-road .highway-figure {
+    grid-column: 2;
+    grid-row: 1 / -1;
+  }
+  .story-road .highway-visibility-desktop {
+    grid-column: 3;
+    grid-row: 1 / -1;
+  }
+  .story-road .highway-visibility-mobile {
+    display: none;
+  }
 }
 .highway-info-button {
   margin-inline-start: var(--spacing-2);
