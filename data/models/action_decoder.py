@@ -39,8 +39,8 @@ def decode_actions(coefficients, schema, initial_speed):
 
 def rollout_actions(actions, initial_speed, sample_rate_hz):
     """Integrate (..., frames, 2) actions into (..., frames, 4) x, y, yaw, v states."""
-    if not np.isfinite(initial_speed) or initial_speed < 0:
-        raise ValueError("initial_speed must be finite and nonnegative")
+    if not np.isfinite(initial_speed):
+        raise ValueError("initial_speed must be finite")
     if not np.isfinite(sample_rate_hz) or sample_rate_hz <= 0:
         raise ValueError("sample_rate_hz must be finite and positive")
     actions = np.asarray(actions, dtype=float)
@@ -57,7 +57,7 @@ def rollout_actions(actions, initial_speed, sample_rate_hz):
     for t in range(actions.shape[-2] - 1):
         x, y, yaw, speed = np.moveaxis(states[..., t, :], -1, 0)
         acceleration, curvature = np.moveaxis(actions[..., t, :], -1, 0)
-        next_speed = np.maximum(0, speed + acceleration * dt)
+        next_speed = speed + acceleration * dt
         distance = (speed + next_speed) * dt / 2
         turn = distance * curvature
         states[..., t + 1, 0] = x + distance * np.cos(yaw + turn / 2)
