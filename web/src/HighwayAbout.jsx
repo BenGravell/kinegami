@@ -10,7 +10,7 @@ export default function HighwayAbout() {
           The north-up map shows Davis, California. A shortest-path search connects the freeway,
           ramps and neighborhood waypoints using OpenStreetMap road directions. The simulator rounds
           corners and sets its own speeds for bends and road types. It simplifies lanes and traffic
-          rules. Next leg starts a fresh traffic scene at the next road.
+          rules. Use the leg selector to start a fresh traffic scene anywhere on the loop.
         </Text>
         <Text as="p" type="body">
           The orange car follows the selected orange path. The grey trail behind it shows where it
@@ -26,13 +26,15 @@ export default function HighwayAbout() {
       >
         <Text as="p" type="body">
           The planner rolls out actions from a speed-dependent action dictionary around a baseline
-          in route coordinates, including mirrored steering and braking options. It scores the
+          for each available lane, including mirrored steering and braking options. It scores the
           resulting paths, then scores the best candidate, six weighted combinations of the 64 best
           candidates, and their average before selecting a path.
         </Text>
         <Text as="p" type="body">
-          The planner predicts traffic five seconds ahead at its current speed along the route or
-          across the intersection. The ego executes the first step of its selected path and replans.
+          On I-80, the planner compares three lanes. It favors staying right when clear and must
+          return to the exit lane before the ramp. The planner predicts traffic five seconds ahead
+          at its current speed along the route or across the intersection. The ego executes the
+          first step of its selected path and replans.
         </Text>
       </Collapsible>
       <Collapsible
@@ -80,8 +82,9 @@ export default function HighwayAbout() {
       <Collapsible trigger="About the actors" defaultIsOpen={false} className="highway-details">
         <Text as="p" type="body">
           Traffic cars follow the Intelligent Driver Model, adjusting acceleration for their desired
-          speed, following gap, and relative speed to the car ahead. A crossing car enters 2nd
-          Street when there is a gap in the lead traffic.
+          speed, following gap, and relative speed to the car ahead. The D Street loop starts with a
+          clear passing lane. C Street adds a car alongside, and F Street starts with two slow cars
+          abreast. Cross traffic enters selected intersections when the lead cars leave a gap.
         </Text>
       </Collapsible>
     </section>

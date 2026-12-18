@@ -265,7 +265,8 @@ export function eliteWeightSets(elites) {
 
 export function planHighway(bank, ego, traffic, road) {
   const rows = continuousSpeedCoefficients(bank, ego.speed, 64);
-  const baselines = (road?.samples ? [0] : [-1, 1]).map((lane) => ({
+  const lanes = road?.samples ? (road.freewayAt(ego.x) ? [0, -2, -4] : [0]) : [-1, 1];
+  const baselines = lanes.map((lane) => ({
     lane,
     coefficients: roadFollowingCoefficients(bank, ego, lane, road),
   }));
@@ -321,8 +322,22 @@ export function planHighway(bank, ego, traffic, road) {
     for (const [i, [x, y]] of points.entries()) {
       const center = roadCenter(x, road);
       const offset = y - center;
-      roadPenalty +=
-        25000 * Math.max(0, Math.abs(offset) - (road?.samples ? 0.45 : roadHalfWidth - 1.5)) ** 2;
+      if (road?.freewayAt?.(x)) {
+        const outside = Math.max(0, offset - 0.45, -2 * laneWidth - offset - 0.45);
+        const laneError = offset - laneWidth * Math.round(offset / laneWidth);
+        // Penalize sharp lateral accelerations, especially on two-lane moves.
+        if (i > 0 && i + 1 < points.length) {
+          const acceleration =
+            (points[i + 1][1] - 2 * y + points[i - 1][1]) * bank.sample_rate_hz ** 2;
+          roadPenalty += 0.08 * Math.max(0, Math.abs(acceleration) - 2.5) ** 2;
+        }
+        // Prefer a centred, right-hand lane once there is room to return.
+        roadPenalty +=
+          25000 * outside ** 2 + 0.055 * laneError ** 2 + (0.026 * Math.abs(offset)) / laneWidth;
+      } else {
+        roadPenalty +=
+          25000 * Math.max(0, Math.abs(offset) - (road?.samples ? 0.45 : roadHalfWidth - 1.5)) ** 2;
+      }
       for (let actor = 0; actor < predictions.length; actor++) {
         const [actorX, actorY] = predictions[actor][i];
         // Longitudinal separation is at least the absolute x separation.
@@ -331,6 +346,14 @@ export function planHighway(bank, ego, traffic, road) {
         const longitudinal = (actorX - x) / cosine;
         const lateral = (actorY - predictionCenters[actor][i] - (y - center)) * cosine;
         trafficPenalty += trafficCollisionCost(longitudinal, lateral);
+        // Prefer overtaking on the left when approaching a slower car.
+        if (
+          road?.freewayAt?.(x) &&
+          lateral < -2.3 &&
+          traffic[actor]?.x > ego.x &&
+          path.rollout.speeds[i] > traffic[actor].speed
+        )
+          trafficPenalty += 0.35;
       }
     }
     const progress = points.at(-1)[0] - ego.x;
@@ -431,6 +454,7 @@ export function stepHighway(bank, state) {
     // Keep both ends of a recycle outside the ego's planning window.
     const newX = Math.max(car.x + 250, ego.x + trafficRecycleDistance);
     if (
+      !road?.samples &&
       car.x < ego.x - trafficRecycleDistance &&
       traffic.every((other, i) => i === index || Math.abs(other.x - newX) >= 25)
     ) {
@@ -451,7 +475,10 @@ export function stepHighway(bank, state) {
   )
     collisions.push({ x, y, type: 'cross traffic' });
   const offset = y - roadCenter(x, road);
-  if (Math.abs(offset) > (road?.samples ? 0.9 : roadHalfWidth - 1)) {
+  const outside = road?.freewayAt?.(x)
+    ? Math.max(offset, -2 * laneWidth - offset)
+    : Math.abs(offset);
+  if (outside > (road?.samples ? 0.9 : roadHalfWidth - 1)) {
     collisions.push({
       x,
       y: roadCenter(x, road) + Math.sign(offset) * roadHalfWidth,

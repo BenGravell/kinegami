@@ -125,7 +125,7 @@ const chapters = [
     label: 'Neighborhood planner',
     title: 'The Little Planner Engine That Could',
     introduction:
-      'Leave I-80 in Davis, navigate a neighborhood loop, then merge back onto the freeway. Choose a route or jump to the next leg to watch the planner handle each turn.',
+      'Watch the planner pass slower traffic on three-lane I-80, exit into Davis, weave through neighborhood intersections and return to the freeway. Choose a loop or jump to any leg.',
   },
 ];
 

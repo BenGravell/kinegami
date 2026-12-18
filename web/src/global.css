@@ -2180,6 +2180,9 @@ footer a {
   inset: var(--spacing-2) auto auto var(--spacing-2);
   display: grid;
   width: clamp(8rem, 17vw, 12rem);
+  grid-template-columns: minmax(0, 1fr);
+  max-height: calc(100% - 2 * var(--spacing-2));
+  overflow: auto;
   background: var(--color-background-surface);
   color: var(--color-text-primary);
   border: var(--border-width) solid var(--color-border);
@@ -2199,6 +2202,7 @@ footer a {
   color: var(--color-text-secondary);
 }
 .mission select {
+  min-width: 0;
   display: block;
   width: 100%;
   background: var(--color-background-surface);

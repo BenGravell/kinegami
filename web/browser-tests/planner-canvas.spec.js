@@ -57,6 +57,10 @@ test('mission map follows the car and changes neighborhood routes', async ({ pag
   await expect(map.locator('strong')).toHaveText('E Street');
   await expect(marker).not.toHaveAttribute('cx', start);
   await page.setViewportSize({ width: 390, height: 844 });
+  const jump = map.getByLabel('Jump to leg');
+  await jump.selectOption({ label: '16. Freeway return' });
+  await expect(map.getByText('Right lane · 0 passes')).toBeVisible();
+  await expect(map.getByRole('button', { name: 'Replay' })).toBeVisible();
   const box = await map.boundingBox();
   const view = await page.locator('.highway-figure').boundingBox();
   expect(box.x + box.width).toBeLessThan(view.x + view.width / 2);

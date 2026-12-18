@@ -10,7 +10,7 @@ import { oceanColor } from './ocean.js';
 import { carLength, carWidth } from './carSprite.js';
 import { drawBackdrop, drawTrails, drawVehicle, strokePath } from './trajectoryDrawing.js';
 import useSceneCanvas from './useSceneCanvas.js';
-import { speedLimit, trafficPose } from './roadPlanner.js';
+import { laneWidth, speedLimit, trafficPose } from './roadPlanner.js';
 import { missions, streets, startMission, stepMission, worldPose } from './mission.js';
 
 function predictionRibbon(points, heading) {
@@ -312,7 +312,16 @@ function Simulation({ bank, running, randomized }) {
   const { ego, plan, road, index } = state;
   const leg = road.legs.findLastIndex((l) => l.s <= ego.x);
   const next = road.legs[leg + 1];
-  const here = worldPose(road, ego.x);
+  const here = worldPose(road, ego.x, ego.y, ego.heading);
+  const onHighway = leg === 0 || leg === road.legs.length - 1;
+  const laneName = ['Right', 'Middle', 'Left'][
+    Math.max(0, Math.min(2, Math.round(-ego.y / laneWidth)))
+  ];
+  const wide = onHighway;
+  const objective =
+    leg === 0 && road.exit - ego.x < 155
+      ? 'Keep right for exit'
+      : ['Pass slower traffic', 'Find a gap', 'Pass the pair'][index];
   const visiblePaths = plan ? [...plan.elites, ...plan.hybrids] : [];
   const canvas = useSceneCanvas((ctx, colors, width, height) =>
     drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths),
@@ -395,7 +404,7 @@ function Simulation({ bank, running, randomized }) {
       <figure className="highway-figure">
         <nav className="mission" aria-label="Davis mission">
           <svg
-            viewBox="-420 -650 1200 1120"
+            viewBox={wide ? '-700 -850 2100 1900' : '-530 -785 1330 1250'}
             role="img"
             aria-label="Davis street map and current position"
           >
@@ -408,7 +417,7 @@ function Simulation({ bank, running, randomized }) {
               strokeLinejoin="round"
             />
             <g
-              fontSize="82"
+              fontSize={wide ? 126 : 82}
               fontWeight="bold"
               fill="var(--color-text-primary)"
               stroke="var(--color-background-surface)"
@@ -424,20 +433,20 @@ function Simulation({ bank, running, randomized }) {
               <text x="-170" y="58" transform="rotate(32 -170 58)">
                 Richards
               </text>
-              <text x="635" y="-535">
+              <text x={wide ? 1150 : 635} y={wide ? -360 : -535}>
                 N↑
               </text>
             </g>
             <circle
               cx={here.x}
               cy={here.y}
-              r="38"
+              r={wide ? 55 : 38}
               fill="var(--color-text-primary)"
               stroke="var(--color-background-surface)"
               strokeWidth="14"
             />
             <path
-              transform={`translate(${here.x} ${here.y}) rotate(${(here.heading * 180) / Math.PI})`}
+              transform={`translate(${here.x} ${here.y}) rotate(${(here.heading * 180) / Math.PI}) scale(${wide ? 1.6 : 1})`}
               d="M 75 0 L -25 -34 L -10 0 L -25 34 Z"
               fill="var(--color-text-primary)"
               stroke="var(--color-background-surface)"
@@ -461,7 +470,30 @@ function Simulation({ bank, running, randomized }) {
               ))}
             </select>
           </label>
-          <strong>{state.complete ? 'Mission complete' : road.legs[leg].name}</strong>
+          <select
+            aria-label="Jump to leg"
+            value={leg}
+            onChange={(event) => setState(startMission(index, Number(event.target.value)))}
+          >
+            {road.legs.map((item, i) => (
+              <option key={i} value={i}>
+                {i + 1}.{' '}
+                {i === 0
+                  ? 'Highway pass'
+                  : i === road.legs.length - 1
+                    ? 'Freeway return'
+                    : item.name}
+              </option>
+            ))}
+          </select>
+          {onHighway && !state.complete && (
+            <small>
+              {laneName} lane · {state.passes} {state.passes === 1 ? 'pass' : 'passes'}
+            </small>
+          )}
+          <strong>
+            {state.complete ? 'Mission complete' : onHighway ? objective : road.legs[leg].name}
+          </strong>
           <small>
             {next
               ? Math.ceil(next.s - ego.x) + ' m → ' + next.name
