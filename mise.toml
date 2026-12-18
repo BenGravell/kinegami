@@ -1,0 +1,44 @@
+[tools]
+node = "22.23.5"
+python = "3.12"
+uv = "0.11.9"
+
+[tasks.setup]
+description = "Install locked dependencies and Git hooks"
+run = [
+  "uv sync --locked --extra dev --extra corpus --extra cluster",
+  "npm --prefix web ci --prefer-offline --no-audit --no-fund",
+  "uv run --no-sync pre-commit install --hook-type pre-commit --hook-type pre-push",
+]
+
+[tasks.corpus]
+description = "Download the pinned AV2 corpus"
+run = "uv run --locked --extra dev --extra corpus --extra cluster python scripts/download_corpus.py"
+
+[tasks.dev]
+description = "Start the viewer dev server"
+run = "npm --prefix web run dev"
+
+[tasks.build]
+description = "Build the viewer"
+run = "npm --prefix web run build"
+
+[tasks.preview]
+description = "Serve the built viewer"
+run = "npm --prefix web run preview"
+
+[tasks.check]
+description = "Run the local Python and web checks"
+run = "uv run --locked --extra dev --extra corpus --extra cluster python scripts/pre_push.py --skip-corpus"
+
+[tasks.ci]
+description = "Run checks including the pinned corpus and build the viewer"
+run = "uv run --locked --extra dev --extra corpus --extra cluster python scripts/pre_push.py"
+
+[tasks.browser-install]
+description = "Install Chromium for browser tests"
+run = "npm --prefix web exec -- playwright install chromium"
+
+[tasks.browser-test]
+description = "Run browser viewport tests"
+run = "npm --prefix web run test:browser"

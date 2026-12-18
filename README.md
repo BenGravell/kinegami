@@ -6,31 +6,31 @@ Read the interactive data story at [https://bengravell.github.io/kinegami/](http
 
 ## Run locally
 
-Install [Task](https://taskfile.dev/docs/installation) and [uv](https://docs.astral.sh/uv/getting-started/installation/) and make them available on your `PATH`. Run setup from the repository root in Bash. On Windows, use Git Bash for this step.
+Install [mise](https://mise.jdx.dev/getting-started.html), then run setup from the repository root in PowerShell, Bash, or another supported shell:
 
-On Windows, stop any running viewer dev server or preview before setup changes web dependencies: a running viewer can keep the Rollup binary locked while npm replaces it.
-
-```bash
-task setup
+```sh
+mise trust
+mise install
+mise run setup
 ```
 
-Setup uses Python 3.12 from `.python-version`, installs Python dependencies from `uv.lock` and web dependencies from `web/package-lock.json`, and installs the Git hooks. It downloads Node.js into `.tools/` if a suitable `node` and `npm` are missing.
+Mise manages Node.js, Python, and uv using the versions in `mise.toml`. Setup installs Python dependencies from `uv.lock`, web dependencies from `web/package-lock.json`, and the Git hooks. On Windows, stop any running viewer dev server or preview before setup changes web dependencies: it can keep the Rollup binary locked.
 
-Download the pinned corpus, then build and preview the viewer. These tasks also work from PowerShell.
+Download the pinned corpus, then build and preview the viewer:
 
-```bash
-task corpus
-task build
-task preview
+```sh
+mise run corpus
+mise run build
+mise run preview
 ```
 
 The corpus is downloaded from a versioned GitHub Release into `data/corpus`. The build creates a compact derived path asset; the Parquet files are not published to GitHub Pages.
 
-Use `task dev` for the Vite dev server and `task check` for Ruff, Black, Python tests, ESLint, Prettier, web tests, and the Vite build. The pre-push hook and Pages workflow use the same check runner and also download and validate the pinned AV2 corpus. Run `task --list` to see the available commands.
+Use `mise run dev` for the Vite dev server and `mise run check` for Ruff, Black, Python tests, ESLint, Prettier, web tests, and the Vite build. The pre-push hook and Pages workflow use the same check runner and also download and validate the pinned AV2 corpus. Run `mise tasks ls` to see all tasks.
 
-For the cover's browser viewport checks, install Chromium once with `uv run --locked python scripts/web_npm.py exec -- playwright install chromium`, then run `uv run --locked python scripts/web_npm.py run test:browser`. The roster covers small phones through desktop displays, including landscape layouts.
+For browser viewport checks, install Chromium once with `mise run browser-install`, then run `mise run browser-test`. The roster covers small phones through desktop displays, including landscape layouts.
 
-After changing Python dependencies, run `uv lock` and include the updated `uv.lock` in the change. Use `npm install` in `web/` to update the web lockfile after changing `web/package.json`.
+After changing Python dependencies, run `mise exec -- uv lock` and include the updated `uv.lock` in the change. Use `mise exec -- npm --prefix web install` to update the web lockfile after changing `web/package.json`.
 
 For the Python commands below, activate the environment with `source .venv/bin/activate` or, in Git Bash on Windows, `source .venv/Scripts/activate`.
 
@@ -117,7 +117,7 @@ actions = ActionBasis.from_record(bank["decoder"], 8).decode(coefficients)
 paths = rollout(actions, initial_speed=8.0, sample_rate=bank["sample_rate_hz"])
 ```
 
-After running `task setup`, rebuild the dictionary from the Parquet corpus.
+After running `mise run setup`, rebuild the dictionary from the Parquet corpus.
 
 ```sh
 python -m scripts.build_continuous_speed_bank

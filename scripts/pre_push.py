@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -12,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def run_commands(commands, env):
     for command in commands:
-        subprocess.run([sys.executable, *command], cwd=ROOT, env=env, check=True)
+        subprocess.run(command, cwd=ROOT, env=env, check=True)
 
 
 def main():
@@ -22,19 +23,28 @@ def main():
         "--parallel-build", action="store_true", help="Run the web build alongside the checks."
     )
     args = parser.parse_args()
+    npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
+    if not npm:
+        parser.error("npm not found; run this check with mise")
     commands = [
-        ["-m", "ruff", "check", "src", "scripts", "tests"],
-        ["-m", "black", "--check", "src", "scripts", "tests"],
-        ["-m", "unittest", "discover", "-s", "tests"],
-        ["scripts/web_npm.py", "run", "check"],
+        [sys.executable, "-m", "ruff", "check", "src", "scripts", "tests"],
+        [sys.executable, "-m", "black", "--check", "src", "scripts", "tests"],
+        [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
+        [npm, "--prefix", "web", "run", "check"],
     ]
-    build = [["scripts/web_npm.py", "run", "build"]]
+    build = [[npm, "--prefix", "web", "run", "build"]]
     env = os.environ.copy()
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(ROOT), env.get("PYTHONPATH")]))
     if not args.skip_corpus:
-        run_commands([["scripts/download_corpus.py"]], env)
+        run_commands([[sys.executable, "scripts/download_corpus.py"]], env)
         commands.insert(
-            0, ["scripts/check_av2_corpus.py", "data/corpus", "--require-source-velocity"]
+            0,
+            [
+                sys.executable,
+                "scripts/check_av2_corpus.py",
+                "data/corpus",
+                "--require-source-velocity",
+            ],
         )
 
     if args.parallel_build:

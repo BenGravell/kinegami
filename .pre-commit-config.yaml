@@ -3,36 +3,36 @@ repos:
     hooks:
       - id: ruff
         name: Ruff lint
-        entry: ruff check --fix
+        entry: mise exec -- uv run --locked --extra dev --extra corpus --extra cluster ruff check --fix
         language: system
         types: [python]
       - id: black
         name: Black format
-        entry: black
+        entry: mise exec -- uv run --locked --extra dev --extra corpus --extra cluster black
         language: system
         types: [python]
       - id: vulture
         name: Vulture dead code
-        entry: python -m vulture src scripts vulture_whitelist.py
+        entry: mise exec -- uv run --locked --extra dev --extra corpus --extra cluster python -m vulture src scripts vulture_whitelist.py
         language: system
         types: [python]
         pass_filenames: false
       - id: pyrefly
         name: Pyrefly type check
-        entry: python -m pyrefly check
+        entry: mise exec -- uv run --locked --extra dev --extra corpus --extra cluster python -m pyrefly check
         language: system
         types: [python]
         pass_filenames: false
       - id: web-check
         name: ESLint and Prettier
-        entry: python scripts/web_npm.py run check
+        entry: mise exec -- npm --prefix web run check
         language: system
         pass_filenames: false
         files: ^web/(src/|index\.html|vite\.config\.js|package(-lock)?\.json|eslint\.config\.js|\.prettierrc)
         stages: [pre-commit]
       - id: pre-push
         name: Full local checks
-        entry: python scripts/pre_push.py --parallel-build
+        entry: mise exec -- uv run --locked --extra dev --extra corpus --extra cluster python scripts/pre_push.py --parallel-build
         language: system
         pass_filenames: false
         always_run: true
