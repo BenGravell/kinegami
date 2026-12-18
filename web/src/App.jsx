@@ -27,7 +27,8 @@ import HighwayAbout from './HighwayAbout.jsx';
 import useStoryCorpus from './useStoryCorpus.js';
 import { preloadStory } from './preloadStory.js';
 import { actionBeats } from './actionBeats.js';
-import { cubicBeats, cubicSlots } from './cubicBeats.js';
+import { cubicBeats } from './cubicBeats.js';
+import FitSceneIntro from './FitSceneIntro.jsx';
 
 const CorpusExplorer = lazy(() => import('./CorpusExplorer.jsx'));
 const PrimitiveExplorer = lazy(() => import('./PrimitiveExplorer.jsx'));
@@ -93,11 +94,11 @@ const chapters = [
   },
   {
     id: 'car-drive',
-    title: 'What makes a car drive?',
+    title: 'What Makes a Car Drive?',
   },
   {
     id: 'action-representation',
-    title: 'Representing a trajectory',
+    title: 'Representing a Trajectory',
   },
   {
     id: 'cubics',
@@ -562,27 +563,11 @@ export default function App() {
               {chapter.title}
             </h1>
             {scenes[beat].model ? (
-              <>
-                <section className="fit-scene-heading" aria-label="Trajectory representation">
-                  <section className="fit-scene-title">
-                    <p>{scenes[beat].model}</p>
-                    <h2>{scenes[beat].title}</h2>
-                  </section>
-                </section>
-                <section className="story-prose" aria-label="Chapter prose">
-                  {scenes
-                    .filter((scene) => scene.model)
-                    .map((scene) => (
-                      <p
-                        key={scene.id}
-                        className="story-lead"
-                        aria-hidden={scene.id !== scenes[beat].id}
-                      >
-                        {scene.introduction}
-                      </p>
-                    ))}
-                </section>
-              </>
+              <FitSceneIntro
+                scenes={scenes.filter((scene) => scene.model)}
+                activeId={scenes[beat].id}
+                label="Trajectory representation"
+              />
             ) : (
               <section
                 className="story-prose action-representation-prose"
@@ -638,28 +623,19 @@ export default function App() {
                 </Popover>
               )}
             </h1>
-            {cubicScene && (
-              <section className="fit-scene-heading" aria-label="Action model">
-                {cubicSlots(cubicScene.id).map((scene) => (
-                  <section key={scene.id} className="fit-scene-title" aria-hidden={!scene.active}>
-                    <p>{scene.model}</p>
-                    <h2>{scene.title}</h2>
-                  </section>
-                ))}
-              </section>
-            )}
-            {page !== 'highway' && (
-              <section className="story-prose" aria-label="Chapter prose" ref={prose}>
-                {cubicScene ? (
-                  cubicSlots(cubicScene.id).map((scene) => (
-                    <p className="story-lead" key={scene.id} aria-hidden={!scene.active}>
-                      {scene.introduction}
-                    </p>
-                  ))
-                ) : (
+            {cubicScene ? (
+              <FitSceneIntro
+                scenes={cubicBeats}
+                activeId={cubicScene.id}
+                label="Action model"
+                proseRef={prose}
+              />
+            ) : (
+              page !== 'highway' && (
+                <section className="story-prose" aria-label="Chapter prose" ref={prose}>
                   <p className="story-lead">{chapter.introduction}</p>
-                )}
-              </section>
+                </section>
+              )
             )}
           </header>
           <section className="story-evidence" aria-label={`${chapter.label} interactive figure`}>

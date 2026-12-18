@@ -3,7 +3,7 @@ import { defaultErrors, windowCount } from './trajectoryErrors.js';
 export const actionBeats = [
   {
     id: 'actions',
-    title: 'What makes a car drive?',
+    title: 'What Makes a Car Drive?',
     duration: 24000,
   },
   {
@@ -12,14 +12,12 @@ export const actionBeats = [
     title: 'Connect the dots',
     introduction:
       'Join the start and four stored positions with straight lines. Estimate the controls from the path. Why do acceleration and curvature spike at the joins?',
-    duration: 12000,
   },
   {
     id: 'xyPolynomial',
     model: 'XY polynomials',
     title: 'Fit the bend',
     introduction: `The known start fixes two terms per curve. Fit two quintics and estimate the controls from the path. Across ${windowCount} windows, mean error falls from ${(defaultErrors.positions * 100).toFixed(2)} cm to ${(defaultErrors.xyPolynomial * 100).toFixed(2)} cm.`,
-    duration: 12000,
   },
   {
     id: 'actionSamples',
@@ -27,7 +25,6 @@ export const actionBeats = [
     title: 'Average the controls',
     introduction:
       'Each circle starts a segment. Hold its average acceleration and curvature constant until the next circle. The steps show when the controls change.',
-    duration: 15000,
   },
   {
     id: 'maneuver',
@@ -35,7 +32,6 @@ export const actionBeats = [
     title: 'Describe the maneuver',
     introduction:
       'Fit a cubic to acceleration and another to curvature. Replay both from the known starting state. How closely does the car follow the bend?',
-    duration: 15000,
   },
   {
     id: 'polynomials',

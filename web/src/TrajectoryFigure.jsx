@@ -1,8 +1,7 @@
 import useFitTransition from './useFitTransition.js';
 import FitScene from './FitScene.jsx';
 import plotBounds from './plotBounds.js';
-import { useEffect, useMemo, useState } from 'react';
-import { Slider } from '@astryxdesign/core/Slider';
+import { useMemo } from 'react';
 import {
   compareActionModels,
   inferControls,
@@ -11,7 +10,7 @@ import {
 } from './actionComparison.js';
 import { defaultErrors, distributions } from './trajectoryErrors.js';
 import useLagomDrive from './useLagomDrive.js';
-import { now } from './storyClock.js';
+import useFitAutoplay from './useFitAutoplay.js';
 
 function trajectory({ drive, bank, sample_rate: rate }, id) {
   const {
@@ -71,39 +70,27 @@ function trajectory({ drive, bank, sample_rate: rate }, id) {
   };
 }
 
-function Detail({ report, scene, autoplay, onAdvance, onExplore, startPhaseProgress }) {
+function Detail({ report, scene, autoplay, onAdvance, startPhaseProgress }) {
   const comparison = useMemo(() => trajectory(report, scene.id), [report, scene.id]);
   const end = report.frames - 1;
   const transition = useFitTransition(scene.id, {
     terms: comparison.terms,
-    path: comparison.path,
     error: defaultErrors[comparison.key],
     counts: distributions[comparison.key],
   });
-  const [selected, setFrame] = useState(null);
-  const frame = selected ?? (autoplay ? 0 : Math.round(end / 3));
-  useEffect(() => {
-    if (!autoplay || !end) return;
-    return startPhaseProgress('Representing motion', scene.duration, now(), (progress) => {
-      setFrame(Math.round(progress * end));
-      if (progress === 1) onAdvance();
-    });
-  }, [autoplay, end, scene.duration, startPhaseProgress, onAdvance]);
+  useFitAutoplay(scene.id, autoplay, onAdvance, startPhaseProgress, 'Representing motion');
 
   const { referencePath, path, times, unit, key, actionPlots, pathBounds } = comparison;
   const rate = report.sample_rate;
-  const gap = Math.hypot(...transition.path[frame].map((v, i) => v - referencePath[frame][i]));
   return (
     <FitScene
       id={scene.id}
       label={scene.model}
-      referenceLabel="Example drive"
       actionPlots={actionPlots}
       referencePath={referencePath}
       path={path}
       pathBounds={pathBounds}
       seconds={end / rate}
-      frame={frame}
       samples={times}
       metricLabel={`${Math.round(transition.terms)} ${unit}`}
       metric="32 bytes"
@@ -112,27 +99,7 @@ function Detail({ report, scene, autoplay, onAdvance, onExplore, startPhaseProgr
       counts={transition.counts}
       targetCounts={distributions[key]}
       histogramMax={Math.max(...Object.values(distributions).flat())}
-      readout={
-        <output>
-          Time {(frame / rate).toFixed(1)} s · Example gap {(gap * 100).toFixed(2)} cm
-        </output>
-      }
-    >
-      <Slider
-        label="Time in seconds"
-        isLabelHidden
-        min={0}
-        max={end}
-        step={1}
-        value={frame}
-        valueDisplay="none"
-        formatValue={(value) => `${(value / rate).toFixed(1)} s`}
-        onChange={(value) => {
-          onExplore();
-          setFrame(value);
-        }}
-      />
-    </FitScene>
+    />
   );
 }
 

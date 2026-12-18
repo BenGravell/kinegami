@@ -1,44 +1,15 @@
 import plotBounds from './plotBounds.js';
 import useLagomDrive from './useLagomDrive.js';
-import {
-  now as storyNow,
-  requestFrame as storyRequestFrame,
-  cancelFrame as storyCancelFrame,
-} from './storyClock.js';
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import histogram from '../../data/models/action-error-histogram.json';
 import { actionError } from './trajectoryErrors.js';
 import { compareActionModels } from './actionComparison.js';
 import useFitTransition from './useFitTransition.js';
 import FitScene from './FitScene.jsx';
+import useFitAutoplay from './useFitAutoplay.js';
 
 function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgress }) {
-  useEffect(() => {
-    if (!autoplay) return;
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    if (motion.matches) return;
-    const duration = 5500;
-    const stopProgress = startPhaseProgress('Comparing action models', duration);
-    const start = storyNow();
-    let timer;
-    function tick(time) {
-      if (time - start < duration) timer = storyRequestFrame(tick);
-      else {
-        stopProgress();
-        onAdvance?.();
-      }
-    }
-    timer = storyRequestFrame(tick);
-    function stop() {
-      storyCancelFrame(timer);
-      stopProgress();
-    }
-    motion.addEventListener('change', stop);
-    return () => {
-      motion.removeEventListener('change', stop);
-      stop();
-    };
-  }, [autoplay, beat, onAdvance, startPhaseProgress]);
+  useFitAutoplay(scene.id, autoplay, onAdvance, startPhaseProgress, 'Comparing action models');
 
   const { drive, bank } = report;
   const { models, actionPlots, pathBounds, referencePath } = useMemo(() => {
@@ -70,7 +41,6 @@ function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgre
     <FitScene
       id={scene.id}
       label={scene.model}
-      referenceLabel="Recorded actions"
       seconds={seconds}
       actionPlots={actionPlots.map(({ curves, ...plot }) => ({ ...plot, fitted: curves[beat] }))}
       referencePath={referencePath}

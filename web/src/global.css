@@ -682,18 +682,16 @@ footer a {
   display: grid;
   color: var(--color-text-primary);
   background: transparent;
-  border-block-end: 0.14rem solid var(--fit-ink);
-}
-
-.fit-scene-title p {
-  font-size: var(--font-size-sm);
-  font-weight: 700;
 }
 
 .fit-scene-title h2 {
   margin: 0;
   font: 700 clamp(1.25rem, min(3.8vw, 6dvh), 3.6rem)/0.99 var(--font-family-heading);
   letter-spacing: -0.06em;
+}
+
+.fit-scene-title h2 span {
+  color: var(--color-text-accent);
 }
 
 .fit-legend {

@@ -39,7 +39,6 @@ function ErrorHistogram({ counts, targetCounts, max }) {
 export default function FitScene({
   id,
   label,
-  referenceLabel,
   seconds,
   actionPlots,
   referencePath,
@@ -66,11 +65,11 @@ export default function FitScene({
       <ul className="fit-legend" aria-label="Plot legend">
         <li>
           <i className="fit-key fit-key-reference" />
-          {referenceLabel}
+          Recorded
         </li>
         <li>
           <i className="fit-key fit-key-model" />
-          {label}
+          Modeled
         </li>
       </ul>
       <section className="fit-charts" aria-label="Action and path charts">
