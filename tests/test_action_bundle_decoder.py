@@ -31,9 +31,18 @@ class ActionBundleDecoderTests(TestCase):
             path, terminal_speed = rollout(
                 expected, speed, bank["sample_rate_hz"], return_terminal_speed=True
             )
-            np.testing.assert_allclose(states[..., :2], path, atol=1e-12)
-            np.testing.assert_allclose(states[..., -1, 3], terminal_speed)
+            # The reference rollout clamps speed; compare where it never reverses.
+            forward = np.all(states[..., 3] >= 0, axis=-1)
+            np.testing.assert_allclose(states[forward, :, :2], path[forward], atol=1e-12)
+            np.testing.assert_allclose(states[forward, -1, 3], terminal_speed[forward])
             np.testing.assert_allclose(decoder.decode_actions(rows[0], bank, speed), actions[0])
             np.testing.assert_allclose(
                 decoder.rollout_actions(actions[0], speed, bank["sample_rate_hz"]), states[0]
             )
+
+    def test_rollout_allows_reverse_velocity(self):
+        actions = np.array([[-2.0, 0.0], [0.0, 0.0]])
+        states = decoder.rollout_actions(actions, 0.5, 1.0)
+        np.testing.assert_allclose(states[-1], [-0.5, 0.0, 0.0, -1.5])
+        states = decoder.rollout_actions(np.zeros((2, 2)), -1.0, 1.0)
+        np.testing.assert_allclose(states[-1], [-1.0, 0.0, 0.0, -1.0])
