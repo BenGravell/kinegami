@@ -10,13 +10,30 @@ export default function HighwayAbout() {
           The north-up map shows Davis, California. A shortest-path search connects the freeway,
           ramps and neighborhood waypoints using OpenStreetMap road directions. The simulator rounds
           corners and sets its own speeds for bends and road types. It simplifies lanes and traffic
-          rules. Use the leg selector to start a fresh traffic scene anywhere on the loop.
+          rules. Use the leg selector to start a fresh traffic scene anywhere on the route.
         </Text>
         <Text as="p" type="body">
           The orange car follows the selected orange path. The grey trail behind it shows where it
           has been. Candidate paths use the Ocean color scale, from dark blue for lower cost to pale
           green for higher cost. Light grey bands show predicted traffic footprints, and red circles
           mark current collisions.
+        </Text>
+      </Collapsible>
+      <Collapsible trigger="About the map" defaultIsOpen={false} className="highway-details">
+        <Text as="p" type="body">
+          The route leaves I-80 at Richards Boulevard, circles one block along E, 2nd, D and 1st
+          Streets in Davis, California, and rejoins I-80.
+        </Text>
+        <Text as="p" type="body">
+          Map data{' '}
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+            © OpenStreetMap contributors
+          </a>
+          , available under the{' '}
+          <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noreferrer">
+            Open Database License
+          </a>
+          .
         </Text>
       </Collapsible>
       <Collapsible
@@ -82,9 +99,9 @@ export default function HighwayAbout() {
       <Collapsible trigger="About the actors" defaultIsOpen={false} className="highway-details">
         <Text as="p" type="body">
           Traffic cars follow the Intelligent Driver Model, adjusting acceleration for their desired
-          speed, following gap, and relative speed to the car ahead. The D Street loop starts with a
-          clear passing lane. C Street adds a car alongside, and F Street starts with two slow cars
-          abreast. Cross traffic enters selected intersections when the lead cars leave a gap.
+          speed, following gap, and relative speed to the car ahead. The first freeway stretch
+          starts with a clear passing lane. On the return, two slow cars drive side by side. Cross
+          traffic enters selected intersections when the lead cars leave a gap.
         </Text>
       </Collapsible>
     </section>

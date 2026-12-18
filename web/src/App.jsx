@@ -125,7 +125,7 @@ const chapters = [
     label: 'Neighborhood planner',
     title: 'The Little Planner Engine That Could',
     introduction:
-      'Watch the planner pass slower traffic on three-lane I-80, exit into Davis, weave through neighborhood intersections and return to the freeway. Choose a loop or jump to any leg.',
+      'Watch the planner pass slower traffic on three-lane I-80, circle one block in Davis and return to the freeway. Jump to any leg to see how the planner handles it.',
   },
 ];
 
@@ -247,7 +247,6 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const [showHighwayAbout, setShowHighwayAbout] = useState(false);
   const [playbackRun, setPlaybackRun] = useState(0);
-  const [plannerRestarts, setPlannerRestarts] = useState(0);
   const index = chapters.findIndex(({ id }) => id === page);
   const chapter = chapters[index];
   const previous = chapters[index - 1];
@@ -397,7 +396,6 @@ export default function App() {
   function restartChapter() {
     setStoryPaused(false);
     setPlaybackRun((run) => run + 1);
-    if (page === 'highway') setPlannerRestarts((count) => count + 1);
     const animated = [
       'dataset',
       'car-drive',
@@ -662,13 +660,7 @@ export default function App() {
                   />
                 )}
                 {page === 'planning' && <RolloutDictionary key={playbackRun} />}
-                {page === 'highway' && (
-                  <HighwayPlanner
-                    key={playbackRun}
-                    running={playing}
-                    randomized={plannerRestarts > 0}
-                  />
-                )}
+                {page === 'highway' && <HighwayPlanner key={playbackRun} running={playing} />}
               </Suspense>
             </FigureBoundary>
           </section>

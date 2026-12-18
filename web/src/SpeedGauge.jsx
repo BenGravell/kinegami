@@ -1,4 +1,4 @@
-export default function SpeedGauge({ value, max }) {
+export default function SpeedGauge({ value, max, limit }) {
   const speedFraction = Math.max(0, Math.min(1, Math.abs(value) / max));
   const speedAngle = ((135 + speedFraction * 270) * Math.PI) / 180;
   return (
@@ -36,6 +36,17 @@ export default function SpeedGauge({ value, max }) {
         strokeWidth="1.5"
       />
       <circle cx="24" cy="24" r="2" fill="currentColor" />
+      {Number.isFinite(limit) && (
+        <path
+          className="highway-limit-mark"
+          transform={`rotate(${135 + 270 * Math.max(0, Math.min(1, limit / max))} 24 24)`}
+          d="M 47 19.5 L 38 24 L 47 28.5 Z"
+          fill="var(--color-text-primary)"
+          stroke="var(--color-background-surface)"
+          strokeWidth="1.25"
+          strokeLinejoin="round"
+        />
+      )}
     </svg>
   );
 }

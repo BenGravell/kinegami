@@ -60,11 +60,6 @@ export function routeBetween(start, end) {
   return path.reverse();
 }
 
-export const missions = [
-  { name: 'D Street', via: [154, 497, 492, 535, 196, 793, 798, 587] },
-  { name: 'C Street', via: [154, 535, 492, 200, 196, 123, 118, 793, 588] },
-  { name: 'F Street', via: [154, 212, 224, 323, 312, 212, 844] },
-];
 function describe({ kind, name }, returning) {
   if (kind === 'motorway') return returning ? 'I-80 west · Finish' : 'I-80 west';
   if (kind === 'motorway_link') return returning ? 'On-ramp to I-80' : 'Exit to Richards Blvd';
@@ -73,8 +68,9 @@ function describe({ kind, name }, returning) {
 
 // Round junctions with quadratic curves, then sample the driving lane by
 // distance. The local planner's x is arc length and y is lateral deviation.
-export function buildRoute(index) {
-  const stops = [959, 441, 401, 141, ...missions[index].via, 141, 401, 415, 477];
+function buildRoute() {
+  // Richards Blvd to one block bounded by E, 2nd, D and 1st Streets.
+  const stops = [959, 441, 401, 141, 146, 798, 587, 141, 401, 415, 477];
   const edges = stops.slice(1).flatMap((end, i) => routeBetween(stops[i], end));
   const center = [],
     legs = [];
@@ -92,7 +88,7 @@ export function buildRoute(index) {
   for (const [i, edge] of edges.entries()) {
     const next = edges[i + 1],
       b = nodes[edge.to];
-    if (edge.to === 154) returning = true;
+    if (edge.to === 587) returning = true;
     if (!next) {
       append(b, edge.street);
       break;
@@ -103,13 +99,8 @@ export function buildRoute(index) {
     for (let j = 0; j <= 12; j++) {
       const t = j / 12;
       append(mix(mix(a, b, t), mix(b, c, t), t), j < 6 ? edge.street : next.street);
-      if (
-        j === 6 &&
-        graph[edge.to].length >= 3 &&
-        edge.street.name === next.street.name &&
-        edge.street.kind === 'residential'
-      )
-        crossings.push(center.at(-1).s);
+      // Olive Drive crosses Richards Boulevard on both legs.
+      if (j === 6 && edge.to === 547) crossings.push(center.at(-1).s);
     }
   }
   const exit = legs[1].s;
@@ -163,7 +154,7 @@ export function buildRoute(index) {
     limitAt: (x) => samples[Math.max(0, Math.min(length, Math.round(x)))].limit,
   };
 }
-export const routes = missions.map((_, i) => buildRoute(i));
+export const route = buildRoute();
 
 export function worldPose(road, s, lateral = 0, yaw = 0) {
   const i = Math.min(road.length - 1, Math.max(0, Math.floor(s)));
@@ -182,26 +173,19 @@ export function worldPose(road, s, lateral = 0, yaw = 0) {
 }
 
 // Lane numbers use half-lane units, matching trafficPose. Right is zero.
-function freewayTraffic(x, index) {
-  const layouts = [
-    [
-      [38, 0, 9],
-      [72, -2, 12],
-      [32, -4, 19],
-    ],
-    [
-      [45, 0, 10],
-      [4, -2, 18],
-      [95, -2, 12],
-      [56, -4, 19],
-    ],
-    [
-      [40, 0, 9],
-      [44, -2, 10],
-      [10, -4, 18],
-    ],
-  ];
-  return [...layouts[index], [185, 0, 10], [230, -2, 11]].map(([gap, lane, speed]) => ({
+function freewayTraffic(x, returning) {
+  const leaders = returning
+    ? [
+        [40, 0, 9],
+        [44, -2, 10],
+        [10, -4, 18],
+      ]
+    : [
+        [38, 0, 9],
+        [72, -2, 12],
+        [32, -4, 19],
+      ];
+  return [...leaders, [185, 0, 10], [230, -2, 11]].map(([gap, lane, speed]) => ({
     x: x + gap,
     lane,
     speed,
@@ -219,12 +203,11 @@ function localTraffic(road, x) {
   }));
 }
 
-export function startMission(index = 0, leg = 0) {
-  const road = routes[index],
+export function startMission(leg = 0) {
+  const road = route,
     x = road.legs[leg].s;
   const speed = road.limitAt(x) * 0.85;
   return {
-    index,
     road,
     ego: { x, y: 0, heading: 0, speed },
     distance: x,
@@ -232,7 +215,7 @@ export function startMission(index = 0, leg = 0) {
     time: 0,
     traffic:
       leg === 0 || leg === road.legs.length - 1
-        ? freewayTraffic(leg === 0 ? x : x + 55, index)
+        ? freewayTraffic(leg === 0 ? x : x + 55, leg !== 0)
         : localTraffic(road, x),
     passes: 0,
     finalTraffic: x >= road.merge,
@@ -251,7 +234,7 @@ export function stepMission(bank, state) {
   if (townTraffic && !state.townTraffic) actors.push(...localTraffic(road, road.exit + 35));
   const finalTraffic = state.finalTraffic || x >= road.merge;
   if (finalTraffic && !state.finalTraffic) {
-    const entering = freewayTraffic(road.merge + 55, state.index);
+    const entering = freewayTraffic(road.merge + 55, true);
     actors = actors.filter((car) =>
       entering.every((other) => other.lane !== car.lane || Math.abs(other.x - car.x) > 30),
     );
@@ -291,7 +274,6 @@ export function stepMission(bank, state) {
       next.traffic.filter((car, i) => car.freeway && traffic[i].x >= x && car.x < next.ego.x)
         .length,
     nextCross: crossCar && !road.crossCar ? time + 11 : state.nextCross,
-    index: state.index,
     time: time + dt,
     complete: next.distance >= road.length,
   };

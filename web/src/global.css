@@ -1842,6 +1842,19 @@ footer a {
   font-size: var(--font-size-sm);
   font-weight: normal;
 }
+.highway-limit-callout {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  margin-top: var(--spacing-1);
+}
+.highway-limit-callout::before {
+  content: '';
+  width: 0.7em;
+  height: 0.7em;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
 .highway-metric-label,
 .highway-kpi-note {
   color: var(--color-text-secondary);
@@ -1942,7 +1955,13 @@ footer a {
   overflow: auto;
 }
 
+.highway-scene-button {
+  background: var(--color-background-surface);
+  color: var(--color-text-primary);
+  border: var(--border-width) solid currentColor;
+}
 .highway-visibility-desktop {
+  overflow-y: auto;
   display: flex;
   min-height: 0;
 }
@@ -1977,11 +1996,9 @@ footer a {
     position: absolute;
     inset-block-start: var(--spacing-2);
     inset-inline-end: var(--spacing-2);
-    background: white;
-    border: 1px solid black;
-    color: black;
   }
-  .visibility-open .highway-visibility-trigger {
+  .visibility-open .highway-visibility-trigger,
+  .visibility-open .mission {
     display: none;
   }
   .highway-visibility-drawer {
@@ -1996,6 +2013,10 @@ footer a {
     border-inline-start: var(--border-width) solid var(--color-border);
   }
   .highway-visibility-drawer-header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--color-background-surface);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -2191,12 +2212,11 @@ footer a {
   gap: var(--spacing-1);
   font-size: 0.8rem;
 }
-.mission svg {
+.mission > svg {
   width: 100%;
   max-height: 22dvh;
   background: var(--color-background-muted);
 }
-.mission a,
 .mission small {
   font-size: 0.7rem;
   color: var(--color-text-secondary);
@@ -2217,7 +2237,7 @@ footer a {
     font-size: 0.7rem;
     padding: var(--spacing-1);
   }
-  .mission svg {
+  .mission > svg {
     max-height: 12dvh;
   }
 }
