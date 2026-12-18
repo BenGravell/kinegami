@@ -73,7 +73,7 @@ const chapters = [
     id: 'cover',
     label: 'Cover',
     title: 'Kinegami',
-    introduction: 'Folding vehicle motion into a compact driving policy',
+    introduction: 'Folding vehicle motion into a compact driving policy.',
   },
   {
     id: 'dataset',
