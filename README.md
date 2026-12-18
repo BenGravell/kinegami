@@ -1,13 +1,8 @@
 # Kinegami: Folding vehicle motion into a compact space
 
-Kinegami (Kinematic Origami) follows recorded trajectories to see how cars drive, then fits five seconds of motion to a compact trajectory generation model. The drives come from [Argoverse 2 Motion Forecasting](https://www.argoverse.org/av2.html) (AV2).
+Kinegami (Kinematic Origami) follows recorded trajectories to see how cars drive, then fits a compact trajectory generation model.
 
 Read the interactive data story at [https://bengravell.github.io/kinegami/](https://bengravell.github.io/kinegami/)
-
-Story references include
-- [Data storytelling](https://www.databricks.com/blog/what-is-data-storytelling)
-- [The anatomy of a data story](https://www.lightsondata.com/data-story-anatomy/)
-- [Midnight Eye’s interview with Hayao Miyazaki](https://old.midnighteye.com/interviews/hayao_miyazaki.shtml)
 
 ## Run locally
 
@@ -136,3 +131,13 @@ The trajectory error export writes `data/models/trajectory-errors.json` for the 
 The coverage export replays the entire fitted corpus and verifies the match counts for every batch size and starting-speed band. It renders all endpoints to images for the interactive plot.
 
 The Python-to-viewer file formats and shared numerical behavior are described in [the data contract](docs/data_contract.md).
+
+## Credits
+
+The recorded driving data come from [Argoverse 2 Motion Forecasting](https://www.argoverse.org/av2.html) (AV2).
+
+Story references include
+- [Data storytelling](https://www.databricks.com/blog/what-is-data-storytelling)
+- [The anatomy of a data story](https://www.lightsondata.com/data-story-anatomy/)
+- [Midnight Eye’s interview with Hayao Miyazaki](https://old.midnighteye.com/interviews/hayao_miyazaki.shtml)
+- 
