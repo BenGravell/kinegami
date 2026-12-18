@@ -6,8 +6,8 @@ const tour = [1, 1, 2, 3, 3, 5, 7, 11, 15, 20, 20, 20, 11, 5, 3, 3, 3];
 const highlights = new Set([0, 1, 3, 20]);
 const degreeNames = ['Constant', 'Linear', 'Quadratic', 'Cubic', 'Quartic', 'Quintic'];
 const methods = [
-  ['positions', 'XY samples', '6 4'],
-  ['xyPolynomial', 'XY polynomials', ''],
+  ['positions', 'Position samples', '6 4'],
+  ['xyPolynomial', 'Position polynomials', ''],
   ['sampled', 'Action samples', '2 3'],
   ['polynomial', 'Action polynomials', ''],
 ];

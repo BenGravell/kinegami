@@ -8,14 +8,14 @@ export const actionBeats = [
   },
   {
     id: 'representations',
-    model: 'XY samples',
+    model: 'Position samples',
     title: 'Connect the dots',
     introduction:
       'Join the start and four stored positions with straight lines. Estimate the controls from the path. Why do acceleration and curvature spike at the joins?',
   },
   {
     id: 'xyPolynomial',
-    model: 'XY polynomials',
+    model: 'Position polynomials',
     title: 'Fit the bend',
     introduction: `The known start fixes two terms per curve. Fit two quintics and estimate the controls from the path. Across ${windowCount} windows, mean error falls from ${(defaultErrors.positions * 100).toFixed(2)} cm to ${(defaultErrors.xyPolynomial * 100).toFixed(2)} cm.`,
   },
@@ -28,7 +28,7 @@ export const actionBeats = [
   },
   {
     id: 'maneuver',
-    model: 'Cubic actions',
+    model: 'Action polynomials',
     title: 'Describe the maneuver',
     introduction:
       'Fit a cubic to acceleration and another to curvature. Replay both from the known starting state. How closely does the car follow the bend?',
@@ -37,7 +37,7 @@ export const actionBeats = [
     id: 'polynomials',
     title: 'What makes a good representation?',
     introduction:
-      'XY polynomials are Pareto-optimal here, yielding the lowest approximation error at every payload size. Cubic actions give us a different advantage. We can change how the driver brakes or turns and simulate where the car would go.',
+      'Position polynomials are Pareto-optimal here, yielding the lowest approximation error at every payload size. Action polynomials give us a different advantage. We can change how the driver brakes or turns and simulate where the car would go.',
     duration: 12000,
   },
 ];

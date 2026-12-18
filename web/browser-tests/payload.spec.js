@@ -4,7 +4,7 @@ test('payload selection follows story playback and can be explored manually', as
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.clock.install();
   await page.goto('/#action-representation/polynomials');
-  await expect(page.getByText(/At 32 bytes, XY polynomials/)).toBeVisible();
+  await expect(page.getByText(/At 32 bytes, Position polynomials/)).toBeVisible();
   const panel = page.locator('.payload-plot aside');
   await expect(panel).toContainText('2.47 cm');
   await page.locator('.story-playback').click();

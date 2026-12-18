@@ -102,7 +102,7 @@ const chapters = [
   },
   {
     id: 'cubics',
-    label: 'Cubic actions',
+    label: 'Action polynomials',
     title: 'Finding Lagom',
   },
   {

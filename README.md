@@ -78,7 +78,7 @@ AV2 is CC BY-NC-SA 4.0, attributed `© 2021 Argo AI, LLC`. The full-data run rep
 
 ## Action primitives
 
-Open the **Cubic actions** chapter to inspect held-out acceleration and curvature traces alongside their cubic fits. Rerun the fit with `python -m scripts.search_primitives`. Use `--frames`, `--limit`, and `--seed` to control the experiment. The bundled report is `data/models/action-primitives.json`.
+Open the **Action polynomials** chapter to inspect held-out acceleration and curvature traces alongside their cubic fits. Rerun the fit with `python -m scripts.search_primitives`. Use `--frames`, `--limit`, and `--seed` to control the experiment. The bundled report is `data/models/action-primitives.json`.
 
 The default fit uses 51-sample, five-second windows from up to 8,192 AV2 ego tracks, split into training, validation, and test sets. The planner vector is `[u0, u1, u2, u3, v0, v1, v2, v3]`, with four ascending Legendre coefficients each for acceleration and curvature. Both cubics have zero offset and use their training channel scale. Zero coefficients give straight, constant-speed motion.
 

@@ -16,9 +16,9 @@ export const cubicBeats = [
   {
     id: 'just-right',
     title: 'Just right',
-    model: 'Cubic actions',
+    model: 'Action polynomials',
     introduction:
-      'With the starting state known, eight coefficients take 32 bytes. Cubic actions give us two curves we can vary to explore new maneuvers.',
+      'With the starting state known, eight coefficients take 32 bytes. Action polynomials give us two curves we can vary to explore new maneuvers.',
   },
 ];
 
