@@ -62,7 +62,8 @@ class FigureBoundary extends Component {
 
 const chapterBeats = {
   'car-drive': actionBeats.slice(0, 1),
-  'action-representation': actionBeats.slice(1),
+  'action-representation': actionBeats.slice(1, -1),
+  'good-representation': actionBeats.slice(-1),
   cubics: cubicBeats,
 };
 
@@ -99,6 +100,10 @@ const chapters = [
     title: 'Representing a Trajectory',
   },
   {
+    id: 'good-representation',
+    title: 'What Makes a Good Representation?',
+  },
+  {
     id: 'cubics',
     label: 'Action polynomials',
     title: 'Finding Lagom',
@@ -121,7 +126,7 @@ const chapters = [
   {
     id: 'highway',
     label: 'Neighborhood planner',
-    title: 'The Little Planner Engine That Could',
+    title: 'A Journey of a Thousand Miles Begins with a Single Plan',
     introduction:
       'Watch the planner pass slower traffic on three-lane I-80, brake for cross traffic in Davis and return to the freeway. Jump to any leg to see how the planner handles it.',
   },
@@ -129,7 +134,8 @@ const chapters = [
 
 function readRoute() {
   const [route, beat] = window.location.hash.slice(1).split('/');
-  const id = route;
+  const id =
+    route === 'action-representation' && beat === 'polynomials' ? 'good-representation' : route;
   const page = chapters.some((chapter) => chapter.id === id) ? id : chapters[0].id;
   return {
     page,
@@ -155,7 +161,7 @@ export default function App() {
   const previous = chapters[index - 1];
   const next = chapters[index + 1];
   const cover = page === 'cover';
-  const actionRepresentation = page === 'action-representation';
+  const actionRepresentation = ['action-representation', 'good-representation'].includes(page);
   const cubicScene = page === 'cubics' ? cubicBeats[beat] : null;
   const scenes = chapterBeats[page];
   const ActionFigure = {
@@ -251,7 +257,7 @@ export default function App() {
     event.preventDefault();
     if (!nextRoute) return;
     setPlaybackComplete(
-      !['dataset', 'car-drive', 'action-representation', 'cubics'].includes(
+      !['dataset', 'car-drive', 'action-representation', 'good-representation', 'cubics'].includes(
         nextRoute.split('/')[0],
       ) ||
         nextRoute === 'cubics/just-right' ||
@@ -259,7 +265,7 @@ export default function App() {
     );
     setStoryPaused(false);
     setPlaying(
-      ['dataset', 'car-drive', 'action-representation', 'cubics'].includes(
+      ['dataset', 'car-drive', 'action-representation', 'good-representation', 'cubics'].includes(
         nextRoute.split('/')[0],
       ) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     );
@@ -267,8 +273,9 @@ export default function App() {
     setRoute({
       ...readRoute(),
       autoplay:
-        !['car-drive', 'action-representation'].includes(nextRoute.split('/')[0]) ||
-        !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        !['car-drive', 'action-representation', 'good-representation'].includes(
+          nextRoute.split('/')[0],
+        ) || !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     });
   }
 
@@ -302,6 +309,7 @@ export default function App() {
       'dataset',
       'car-drive',
       'action-representation',
+      'good-representation',
       'cubics',
       'highway',
     ].includes(page);
@@ -387,7 +395,14 @@ export default function App() {
             variant="primary"
             size="lg"
             isDisabled={
-              !['dataset', 'car-drive', 'action-representation', 'cubics', 'highway'].includes(page)
+              ![
+                'dataset',
+                'car-drive',
+                'action-representation',
+                'good-representation',
+                'cubics',
+                'highway',
+              ].includes(page)
             }
             onClick={toggleStoryPlayback}
             icon={<Icon icon={playing ? Pause : Play} color="inherit" />}
@@ -462,7 +477,6 @@ export default function App() {
             key={playbackRun}
             scene={scenes[beat]}
             autoplay={autoplay}
-            onAdvance={advanceBeat}
             startPhaseProgress={startPhaseProgress}
           >
             <h1 id="chapter-title" tabIndex={-1} ref={heading}>

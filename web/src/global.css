@@ -1472,12 +1472,9 @@ footer a {
 .car-rate math {
   width: 4.65em;
 }
-.car-rate .drive-reading strong {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.3em;
-  min-width: 5.6em;
+.car-rate strong {
+  min-width: 5.2em;
+  text-align: right;
 }
 .drive-instruments :is(.drive-state, .car-equations) .drive-instrument {
   padding-block: var(--spacing-1);
@@ -1715,6 +1712,9 @@ footer a {
   }
 }
 @container (max-width: 35rem) {
+  .car-rate strong {
+    text-align: center;
+  }
   .drive-state .drive-reading,
   .car-rate .drive-reading {
     display: grid;

@@ -125,7 +125,7 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
         index = 0;
       function startAnimation() {
         const start = storyNow(),
-          duration = 5700;
+          duration = 7000;
         let currentCaption = 0;
         setCaptionPhase(0);
         stopProgress = startPhaseProgress('Organizing paths', duration, start);

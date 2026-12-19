@@ -2,7 +2,7 @@ export const actionBeats = [
   {
     id: 'actions',
     title: 'What Makes a Car Drive?',
-    duration: 24000,
+    duration: 15000,
   },
   {
     id: 'representations',
@@ -34,7 +34,7 @@ export const actionBeats = [
   },
   {
     id: 'polynomials',
-    title: 'What makes a good representation?',
+    title: 'What Makes a Good Representation?',
     introduction:
       'Position polynomials give the lowest position error at every payload size we tested. Differentiating the fitted path also gives us acceleration and curvature. Action polynomials let us vary them independently. We can brake harder by changing just the acceleration coefficients while preserving the same curvature profile.',
     duration: 12000,

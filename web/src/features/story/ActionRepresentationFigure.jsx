@@ -312,11 +312,8 @@ function Kinematics({ drive }) {
                 {expression}
               </math>
               <strong>
-                ={' '}
-                <bdi>
-                  {value > 0 ? '+' : ''}
-                  {value.toFixed(2)} <small>{unit}</small>
-                </bdi>
+                {value > 0 ? '+' : ''}
+                {value.toFixed(2)} <small>{unit}</small>
               </strong>
             </section>
           </Card>
@@ -330,7 +327,6 @@ export default function ActionRepresentationFigure({
   children,
   autoplay,
   scene,
-  onAdvance,
   startPhaseProgress,
 }) {
   const driveRef = useRef(initialDrive());
@@ -341,7 +337,6 @@ export default function ActionRepresentationFigure({
     const start = now();
     const stop = autoplay ? startPhaseProgress('Representing motion', scene.duration, start) : null;
     let previous = start;
-    let advanced = false;
     let frame = requestFrame(tick);
     function tick(stamp) {
       // Bound the integration step after a background tab resumes.
@@ -350,17 +345,13 @@ export default function ActionRepresentationFigure({
       const steps = Math.max(1, Math.ceil(elapsed / 0.025));
       for (let i = 0; i < steps; i++) driveRef.current = advance(driveRef.current, elapsed / steps);
       setDrive(driveRef.current);
-      if (autoplay && !advanced && stamp - start >= scene.duration) {
-        advanced = true;
-        onAdvance();
-      }
       frame = requestFrame(tick);
     }
     return () => {
       cancelFrame(frame);
       stop?.();
     };
-  }, [autoplay, scene.duration, onAdvance, startPhaseProgress]);
+  }, [autoplay, scene.duration, startPhaseProgress]);
 
   const { acceleration, curvature } = controls(drive.time);
   const forecast = rollout(
@@ -379,8 +370,8 @@ export default function ActionRepresentationFigure({
       <header className="story-intro">
         {children}
         <p>
-          What if we recorded what the driver did? Acceleration changes velocity. Curvature changes
-          heading as the car travels. Kinematics shows how fast each part of the state is changing.
+          What if we knew what the driver did? Here we have a minimal kinematic model that captures
+          the essence of how cars drive.
         </p>
       </header>
       <section className="story-evidence" aria-label="Trajectory representation interactive figure">
