@@ -67,6 +67,17 @@ const accelerationLimit = accelerationRings.at(-1);
 const plotOffset = (g) => 50 * Math.max(-1, Math.min(1, g / accelerationLimit));
 const speedGaugeMax = speedLimit * 1.25;
 
+function KpiReading({ label, value, unit, secondary = false }) {
+  return (
+    <p className={`highway-kpi-copy${secondary ? ' highway-kpi-secondary' : ''}`}>
+      <small className="highway-metric-label">{label}</small>
+      <strong>
+        {value} <small>{unit}</small>
+      </strong>
+    </p>
+  );
+}
+
 function PlannerMetrics({ ego, terms, candidates, trail }) {
   const longitudinal = (ego.longitudinalAcceleration ?? 0) / 9.81;
   const lateral = (ego.lateralAcceleration ?? 0) / 9.81;
@@ -366,17 +377,20 @@ function Simulation({ bank, running }) {
     if (!running || state.complete) return undefined;
     const timer = window.setInterval(
       () =>
-        setState((current) => ({
-          ...stepMission(bank, current),
-          past: [...(current.past ?? []).slice(-29), [current.ego.x, current.ego.y]],
-          accelerationTrail: [
-            ...(current.accelerationTrail ?? []),
-            {
-              longitudinal: (current.ego.longitudinalAcceleration ?? 0) / 9.81,
-              lateral: (current.ego.lateralAcceleration ?? 0) / 9.81,
-            },
-          ].slice(-(accelerationTrailSamples - 1)),
-        })),
+        setState((current) => {
+          if (current.complete) return current;
+          return {
+            ...stepMission(bank, current),
+            past: [...(current.past ?? []).slice(-29), [current.ego.x, current.ego.y]],
+            accelerationTrail: [
+              ...(current.accelerationTrail ?? []),
+              {
+                longitudinal: (current.ego.longitudinalAcceleration ?? 0) / 9.81,
+                lateral: (current.ego.lateralAcceleration ?? 0) / 9.81,
+              },
+            ].slice(-(accelerationTrailSamples - 1)),
+          };
+        }),
       simulationIntervalMs,
     );
     return () => window.clearInterval(timer);
@@ -431,30 +445,29 @@ function Simulation({ bank, running }) {
         <div className="highway-metrics">
           <Card className="highway-kpi" variant="muted" padding={2}>
             <SpeedGauge value={ego.speed} max={speedGaugeMax} limit={currentLimit} />
-            <div className="highway-kpi-copy">
-              <span className="highway-metric-label">Speed</span>
-              <strong>
-                {Math.round(ego.speed)} <small>m/s</small>
-              </strong>
-              <small className="highway-limit-callout">
-                Limit {Math.round(currentLimit * 10) / 10} m/s
-              </small>
-            </div>
+            <KpiReading label="Speed" value={Math.round(ego.speed)} unit="m/s" />
+            <KpiReading
+              label="Limit"
+              value={Math.round(currentLimit * 10) / 10}
+              unit="m/s"
+              secondary
+            />
           </Card>
           <Card className="highway-kpi highway-distance" variant="muted" padding={2}>
             <span className="highway-kpi-icon" aria-hidden="true">
               <Route size={21} />
             </span>
-            <div className="highway-kpi-copy">
-              <span className="highway-metric-label">Distance Travelled</span>
-              <strong>
-                {Math.round(state.distance).toLocaleString()} <small>m</small>
-              </strong>
-            </div>
-            <aside className="highway-leg-remaining">
-              <small className="highway-metric-label">Left in leg</small>
-              <b>{legRemaining.toLocaleString()} m</b>
-            </aside>
+            <KpiReading
+              label="Distance Travelled"
+              value={Math.round(state.distance).toLocaleString()}
+              unit="m"
+            />
+            <KpiReading
+              label="Left in leg"
+              value={legRemaining.toLocaleString()}
+              unit="m"
+              secondary
+            />
           </Card>
           <PlannerMetrics
             ego={ego}
@@ -514,7 +527,7 @@ function Simulation({ bank, running }) {
                 className="highway-scene-button"
                 label="Next leg"
                 icon={<StepForward size={16} />}
-                isDisabled={state.complete || !next}
+                isDisabled={state.complete}
                 onClick={() => setState(startMission(leg + 1))}
               />
             </section>

@@ -7,7 +7,7 @@ test('planner layers repaint independently while paused and after resizing', asy
   await expect(canvas).toBeVisible();
   const play = page.locator('.story-playback');
   await play.click();
-  const distance = page.locator('.highway-kpi-copy strong').last();
+  const distance = page.locator('.highway-distance .highway-kpi-copy strong').first();
   await expect(distance).not.toHaveText('0 m');
   await play.click();
   const paused = await distance.textContent();
@@ -77,13 +77,13 @@ test('single mission map follows the car and supports jumping between legs', asy
   const previous = map.getByRole('button', { name: 'Previous leg' });
   await expect(previous).toBeDisabled();
   await expect(skip).toHaveText('');
-  const limit = page.locator('.highway-limit-callout');
+  const limit = page.locator('.highway-kpi-secondary strong').first();
   const tick = page.locator('.highway-limit-mark');
-  await expect(limit).toHaveText('Limit 20 m/s');
+  await expect(limit).toHaveText('20 m/s');
   await expect(tick).toBeVisible();
   const freewayAngle = await tick.getAttribute('transform');
   await skip.click();
-  await expect(limit).toHaveText('Limit 14 m/s');
+  await expect(limit).toHaveText('14 m/s');
   await previous.click();
   await expect(jump).toHaveValue('0');
   await skip.click();
@@ -98,13 +98,57 @@ test('single mission map follows the car and supports jumping between legs', asy
   await expect(limit).toBeVisible();
   await expect(tick).toBeVisible();
   await expect(jump).toHaveValue('9');
-  await expect(skip).toBeDisabled();
+  await expect(skip).toBeEnabled();
   await expect(previous).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Reset mission' })).toHaveCount(0);
   const box = await map.boundingBox();
   const view = await page.locator('.highway-figure').boundingBox();
   expect(box.x + box.width).toBeLessThan(view.x + view.width / 2);
   expect(box.y + box.height).toBeLessThanOrEqual(view.y + view.height);
+  const lastLegStart = await marker.getAttribute('cx');
+  await skip.click();
+  await expect(marker).not.toHaveAttribute('cx', lastLegStart);
+  await expect(page.locator('.highway-distance .highway-kpi-secondary strong')).toHaveText('0 m');
+  await expect(page.getByText('Mission complete!')).toBeVisible();
+  await expect(skip).toBeDisabled();
+  await expect(previous).toBeDisabled();
+  await expect(jump).toBeDisabled();
+  await page.getByRole('button', { name: 'Reset mission' }).click();
+  await expect(jump).toHaveValue('0');
+  await expect(skip).toBeEnabled();
+});
+
+test('planner readings share typography and fit in narrow cards', async ({ page }) => {
+  await page.goto('/#highway');
+  await page.getByLabel('Jump to leg').selectOption({ label: '10. Freeway return' });
+  await page.evaluate(() => document.fonts.ready);
+  const cards = page.locator('.highway-kpi');
+  for (const viewport of [
+    { width: 1366, height: 850 },
+    { width: 1024, height: 768 },
+    { width: 390, height: 844 },
+    { width: 320, height: 720 },
+  ]) {
+    await page.setViewportSize(viewport);
+    const readings = await cards.evaluateAll((elements) =>
+      elements.map((card) => {
+        const [primary, secondary] = card.querySelectorAll('.highway-kpi-copy');
+        const numbers = [primary, secondary].map((reading) => reading.querySelector('strong'));
+        const range = document.createRange();
+        range.selectNodeContents(numbers[0]);
+        return {
+          fits: card.scrollWidth <= card.clientWidth,
+          separated: range.getBoundingClientRect().right <= secondary.getBoundingClientRect().left,
+          divider: getComputedStyle(secondary).borderInlineStartWidth,
+          fonts: numbers.map((number) => getComputedStyle(number).font),
+        };
+      }),
+    );
+    expect(
+      readings.every(({ fits, separated, divider }) => fits && separated && divider === '1px'),
+    ).toBe(true);
+    expect(new Set(readings.flatMap(({ fonts }) => fonts)).size).toBe(1);
+  }
 });
 
 test('mission completion celebrates, dims the scene and offers a centered reset', async ({
@@ -121,7 +165,7 @@ test('mission completion celebrates, dims the scene and offers a centered reset'
   const scene = page.locator('.highway-figure');
   const canvas = scene.locator('canvas');
   await jump.selectOption({ label: '10. Freeway return' });
-  await expect(next).toBeDisabled();
+  await expect(next).toBeEnabled();
   await expect(reset).toHaveCount(0);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.locator('.story-playback').click();

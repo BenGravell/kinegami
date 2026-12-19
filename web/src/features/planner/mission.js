@@ -264,16 +264,18 @@ function localTraffic(road, x) {
 
 export function startMission(leg = 0) {
   const road = route,
-    x = road.legs[leg].s;
+    complete = leg === road.legs.length,
+    x = complete ? road.length : road.legs[leg].s;
   const speed = road.limitAt(x) * 0.85;
   return {
     road,
     ego: { x, y: 0, heading: 0, speed },
     distance: x,
+    complete,
     collision: false,
     time: 0,
     traffic:
-      leg === 0 || leg === road.legs.length - 1
+      leg === 0 || leg >= road.legs.length - 1
         ? freewayTraffic(leg === 0 ? x : x + 55, leg !== 0)
         : localTraffic(road, x),
     passes: 0,
