@@ -1,11 +1,11 @@
-import { ArrowRight, CarFront, Fence, Gauge } from 'lucide-react';
+import { ArrowUp, CarFront, Fence, Gauge } from 'lucide-react';
 
 export const plannerCostTerms = [
   {
     term: 'progress',
     label: 'Progress',
     limit: 100,
-    Icon: ArrowRight,
+    Icon: ArrowUp,
     description: 'Forward progress rewards distance along the selected route.',
   },
   {

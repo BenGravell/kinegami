@@ -136,7 +136,7 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
         <span className="highway-metric-label">Cost Terms</span>
         <svg
           className="highway-cost-chart"
-          viewBox="0 0 280 120"
+          viewBox="0 0 280 140"
           role="img"
           aria-label="Cost terms for the selected trajectory and candidate trajectories, from left to right: progress, road safety, traffic safety, and speed limit. Higher bars indicate more progress or lower penalties. Fixed limits are 100 for progress and speed limit penalty, and 50,000 for each safety penalty."
         >
@@ -165,7 +165,7 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
                   />
                 );
               })}
-              <Icon x="23" y="96" size={24} aria-hidden="true" />
+              <Icon x="19" y="106" size={32} aria-hidden="true" />
             </g>
           ))}
         </svg>

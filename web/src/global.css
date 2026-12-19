@@ -1753,6 +1753,9 @@ footer a {
   fill: currentColor;
   font-size: 0.625rem;
 }
+.highway-chart-card .highway-cost-chart {
+  height: 6rem;
+}
 .highway-chart-card small {
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
