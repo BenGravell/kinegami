@@ -896,7 +896,7 @@ footer a {
   isolation: isolate;
 }
 
-.path-story[data-loading-opening] .cluster-dive-stage {
+.path-story[data-loading-opening] .cluster-scene-stage {
   visibility: hidden;
 }
 
@@ -944,7 +944,6 @@ footer a {
 }
 
 .cluster-view-caption {
-  margin: var(--spacing-3);
   pointer-events: none;
 }
 
@@ -979,14 +978,18 @@ footer a {
   block-size: 100%;
 }
 
-.cluster-dive-stage {
+.cluster-scene-stage {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   block-size: 100%;
   overflow: hidden;
 }
 
-.cluster-dive-stage > :is(.cluster-map-stage, .cluster-chase-stage) {
+.cluster-scene {
+  position: relative;
+  margin: var(--spacing-3);
+  overflow: hidden;
+  border-radius: var(--radius-container);
   grid-area: 1 / 1;
   min-block-size: 0;
 }
@@ -997,71 +1000,6 @@ footer a {
 
 .cluster-playback-slot[inert] {
   visibility: hidden;
-}
-
-.cluster-chase-stage {
-  background: var(--color-background-surface);
-}
-
-.trajectory-chase {
-  position: relative;
-  block-size: 100%;
-  margin: 0;
-  padding: var(--spacing-3);
-}
-
-.trajectory-chase-viewport {
-  position: relative;
-  overflow: hidden;
-  inline-size: 100%;
-  block-size: 100%;
-  border-radius: var(--radius-container);
-  background: #fff;
-}
-
-.trajectory-chase canvas {
-  position: absolute;
-  inset: 0;
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-}
-
-.trajectory-chase canvas[data-interactive] {
-  cursor: grab;
-  touch-action: none;
-}
-
-.trajectory-chase canvas[data-interactive]:active {
-  cursor: grabbing;
-}
-
-.trajectory-chase-caption {
-  position: absolute;
-  z-index: 1;
-  pointer-events: none;
-  inset: var(--spacing-5) auto auto var(--spacing-5);
-  padding: var(--spacing-1) var(--spacing-2);
-  color: var(--color-background-surface);
-  background: color-mix(in srgb, var(--color-text-primary) 86%, transparent);
-  border-radius: var(--radius-element);
-  font: 700 var(--font-size-xs) var(--font-family-heading);
-}
-
-.trajectory-chase-legend {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-  gap: var(--spacing-2) var(--spacing-3);
-  margin: var(--spacing-3) 0 0;
-  padding: 0;
-  color: var(--color-text-secondary);
-  font: var(--font-size-xs) var(--font-family-heading);
-}
-
-.trajectory-dive-unavailable {
-  margin: var(--spacing-2) var(--spacing-3) 0;
-  color: var(--color-text-secondary);
-  font: var(--font-size-sm) var(--font-family-heading);
 }
 
 .corpus-cluster-plots {
@@ -1799,10 +1737,6 @@ footer a {
   }
 }
 
-.cluster-map-stage {
-  block-size: 100%;
-  padding: var(--spacing-3);
-}
 .representative-paths {
   display: block;
   width: 100%;

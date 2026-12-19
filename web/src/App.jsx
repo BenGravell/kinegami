@@ -48,10 +48,8 @@ const RolloutDictionary = lazy(() => import('./features/rollout/RolloutDictionar
 const HighwayPlanner = lazy(() => import('./features/planner/RoadPlanner.jsx'));
 
 const datasetPhases = {
-  'Organizing paths': [0, 0.4],
-  'Highlighting path groups': [0.4, 0.6],
-  'Moving into 3D': [0.6, 0.7],
-  'Playing paths': [0.7, 1],
+  'Organizing paths': [0, 0.5],
+  'Playing paths': [0.5, 1],
 };
 
 class FigureBoundary extends Component {

@@ -39,7 +39,6 @@ export async function preloadStory() {
         image.onerror = reject;
         image.src = rasterUrl;
       }),
-    () => import('../features/corpus/TrajectoryDive.jsx'),
     () => import('../features/fit/PrimitiveExplorer.jsx'),
     () => loadStoryJson(reportUrl),
     () => import('../features/rollout/RolloutDictionary.jsx'),

@@ -9,8 +9,9 @@ import {
   drawPathBackdrop,
   trajectoryWidth,
   plotPoint,
+  upwardViewport,
 } from '../../visualization/cartesianPlot.js';
-import { diveViewport } from '../../visualization/trajectoryCamera.js';
+import { sceneColors } from '../../visualization/trajectoryDrawing.js';
 import { exemplarColors } from './exemplarPalette.js';
 import { ease } from '../../visualization/trajectoryPose.js';
 import storyRasterUrl from '../../assets/story-raster.png';
@@ -47,9 +48,16 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
         canvas.getContext('2d').setTransform(ratio, 0, 0, ratio, 0, 0);
       }
       const frame = cartesianFrame(catalog.bounds, catalog.positionScale);
-      const viewport = diveViewport(frame, width, height);
+      const viewport = upwardViewport(frame, width, height, 0.94);
       const { x0, y0, scale } = viewport;
-      drawPathBackdrop(backdrop.current.getContext('2d'), catalog, frame, viewport);
+      drawPathBackdrop(
+        backdrop.current.getContext('2d'),
+        sceneColors(backdrop.current),
+        catalog,
+        viewport,
+        width,
+        height,
+      );
       const prepared = document.createElement('canvas');
       prepared.width = raster.current.width;
       prepared.height = raster.current.height;

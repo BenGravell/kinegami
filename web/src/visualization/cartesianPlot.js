@@ -1,3 +1,5 @@
+import { drawBackdrop } from './trajectoryDrawing.js';
+
 export const hullColor = [37, 34, 32];
 export const hullFillOpacity = 0.05;
 export const hullOutlineOpacity = 0.3;
@@ -77,7 +79,9 @@ export function drawCartesianGrid(context, { grid, axes }, viewport) {
   stroke(axes, 'rgb(45 45 45 / 65%)', 1);
 }
 
-export function drawPathBackdrop(context, catalog, frame, viewport) {
+export function drawPathBackdrop(context, colors, catalog, viewport, width, height) {
+  const { scale, x0, y0 } = viewport;
+  drawBackdrop(context, colors, width, height, scale, x0, y0);
   const hull = catalog.hull?.length >= 3 ? [catalog.hull] : [];
   for (const polygon of hull) {
     context.beginPath();
@@ -90,5 +94,4 @@ export function drawPathBackdrop(context, catalog, frame, viewport) {
     context.stroke();
   }
   context.setLineDash([]);
-  drawCartesianGrid(context, frame, viewport);
 }
