@@ -4,6 +4,7 @@ import { Card } from '@astryxdesign/core/Card';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { ToggleButton, ToggleButtonGroup } from '@astryxdesign/core/ToggleButton';
 import {
+  ChartColumn,
   Eye,
   EyeOff,
   RotateCcw,
@@ -421,6 +422,7 @@ function MissionCompletion({ onReset }) {
 function Simulation({ bank, running }) {
   const [state, setState] = useState(startMission);
   const [visibilityOpen, setVisibilityOpen] = useState(false);
+  const [metricsOpen, setMetricsOpen] = useState(false);
   const [visibility, setVisibility] = useState(() =>
     Object.fromEntries(Object.keys(sceneLayers).map((key) => [key, true])),
   );
@@ -489,11 +491,11 @@ function Simulation({ bank, running }) {
   );
   return (
     <section
-      className={`highway-panel${visibilityDrawerOpen ? ' visibility-open' : ''}`}
+      className={`highway-panel${visibilityDrawerOpen ? ' visibility-open' : ''}${metricsOpen ? ' metrics-open' : ''}`}
       aria-label="Neighborhood driving simulation"
     >
       <header className="highway-controls">
-        <div className="highway-metrics">
+        <section id="planner-metrics" className="highway-metrics" aria-label="Planner metrics">
           <KpiCard
             icon={<SpeedGauge value={ego.speed} max={speedGaugeMax} limit={currentLimit} />}
             label="Speed"
@@ -517,7 +519,7 @@ function Simulation({ bank, running }) {
             candidates={visiblePaths}
             trail={state.accelerationTrail ?? []}
           />
-        </div>
+        </section>
         <span className="highway-collision-status" role="status">
           {state.collision ? 'Collision' : ''}
         </span>
@@ -588,6 +590,14 @@ function Simulation({ bank, running }) {
           aria-controls="scene-visibility-panel"
           isDisabled={state.complete}
           onClick={() => setVisibilityOpen(true)}
+        />
+        <Button
+          className="highway-metrics-trigger highway-scene-button"
+          label={metricsOpen ? 'Hide metrics' : 'Show metrics'}
+          icon={<ChartColumn size={16} />}
+          aria-expanded={metricsOpen}
+          aria-controls="planner-metrics"
+          onClick={() => setMetricsOpen((open) => !open)}
         />
         {state.complete && (
           <MissionCompletion

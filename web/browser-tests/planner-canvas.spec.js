@@ -94,6 +94,7 @@ test('single mission map follows the car and supports jumping between legs', asy
   await expect(marker).not.toHaveAttribute('cx', start);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(skip.locator('svg')).toBeVisible();
+  await page.getByRole('button', { name: 'Show metrics' }).click();
   await jump.selectOption({ label: '10. Freeway return' });
   await expect(limit).toBeVisible();
   await expect(tick).toBeVisible();
@@ -138,6 +139,7 @@ test('planner readings share typography and fit in narrow cards', async ({ page 
     { width: 320, height: 720 },
   ]) {
     await page.setViewportSize(viewport);
+    if (viewport.width === 390) await page.getByRole('button', { name: 'Show metrics' }).click();
     let iconPositions;
     for (const leg of ['0', '3', '9']) {
       await jump.selectOption(leg);
@@ -181,6 +183,51 @@ test('planner readings share typography and fit in narrow cards', async ({ page 
       expect(positions).toEqual(iconPositions);
     }
   }
+});
+
+test('mobile planner metrics expand below the scene and collapse to restore scene space', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#highway');
+  const scene = page.locator('.highway-figure');
+  const metrics = page.locator('#planner-metrics');
+  const toggle = page.locator('.highway-metrics-trigger');
+  const visibility = page.getByRole('button', { name: 'Scene visibility', exact: true });
+  await expect(toggle).toHaveText('Show metrics');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle).toHaveAttribute('aria-controls', 'planner-metrics');
+  await expect(metrics).toBeHidden();
+  const closed = await scene.boundingBox();
+  for (const property of ['background-color', 'color', 'border-color', 'border-radius']) {
+    await expect(toggle).toHaveCSS(
+      property,
+      await visibility.evaluate(
+        (button, property) => getComputedStyle(button).getPropertyValue(property),
+        property,
+      ),
+    );
+  }
+  await toggle.click();
+  await expect(toggle).toHaveText('Hide metrics');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(metrics).toBeVisible();
+  const cards = metrics.locator(':scope > *');
+  await expect(cards).toHaveCount(4);
+  for (const card of await cards.all()) await expect(card).toBeVisible();
+  const expanded = await scene.boundingBox();
+  const metricsBox = await metrics.boundingBox();
+  expect(expanded.height).toBeLessThan(closed.height);
+  expect(metricsBox.y).toBeGreaterThanOrEqual(expanded.y + expanded.height);
+  await toggle.click();
+  await expect(metrics).toBeHidden();
+  await expect.poll(async () => (await scene.boundingBox()).height).toBe(closed.height);
+  await page.setViewportSize({ width: 1366, height: 850 });
+  await expect(metrics).toBeVisible();
+  await expect(toggle).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(metrics).toBeHidden();
+  await expect(toggle).toHaveText('Show metrics');
 });
 
 test('mission completion celebrates, dims the scene and offers a centered reset', async ({
@@ -307,6 +354,7 @@ test('mission overlay fits without scrolling as the scene gets shorter', async (
     { width: 390, height: 480 },
   ]) {
     await page.setViewportSize(viewport);
+    if (viewport.height === 568) await page.getByRole('button', { name: 'Show metrics' }).click();
     const sizes = await mission.evaluate((element) => ({
       scrollWidth: element.scrollWidth,
       clientWidth: element.clientWidth,
@@ -338,6 +386,7 @@ test('planner cost bars align with the acceleration plot and use the explanatory
     { width: 320, height: 720 },
   ]) {
     await page.setViewportSize(viewport);
+    if (viewport.width === 390) await page.getByRole('button', { name: 'Show metrics' }).click();
     const square = await page
       .locator('.highway-gg-chart > rect')
       .evaluate((rect) => rect.getBoundingClientRect().toJSON());

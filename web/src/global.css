@@ -2072,19 +2072,32 @@ footer a {
   min-height: 0;
 }
 .highway-visibility-mobile,
-.highway-visibility-trigger {
+.highway-visibility-trigger,
+.highway-metrics-trigger {
   display: none;
 }
 @media (max-width: 40rem) {
   .highway-panel {
     grid-template-columns: minmax(0, 1fr) 0px;
+    grid-template-rows: minmax(0, 1fr) auto;
     column-gap: 0;
     transition: grid-template-columns 200ms ease;
+  }
+  .highway-panel:not(.metrics-open) {
+    row-gap: 0;
+  }
+  .highway-panel:not(.metrics-open) .highway-metrics {
+    display: none;
+  }
+  .highway-controls {
+    grid-row: 2;
   }
   .highway-panel.visibility-open {
     grid-template-columns: minmax(0, 1fr) min(18rem, 60vw);
   }
   .highway-figure {
+    grid-row: 1;
+    grid-column: 1;
     position: relative;
     overflow: hidden;
   }
@@ -2092,18 +2105,27 @@ footer a {
     display: none;
   }
   .highway-visibility-mobile {
+    grid-row: 1;
+    grid-column: 2;
     display: block;
     min-width: 0;
     min-height: 0;
     overflow: hidden;
   }
-  .highway-visibility-trigger {
+  .highway-visibility-trigger,
+  .highway-metrics-trigger {
     display: inline-flex;
     position: absolute;
-    inset-block-start: var(--spacing-2);
     inset-inline-end: var(--spacing-2);
   }
+  .highway-visibility-trigger {
+    inset-block-start: var(--spacing-2);
+  }
+  .highway-metrics-trigger {
+    inset-block-end: var(--spacing-2);
+  }
   .visibility-open .highway-visibility-trigger,
+  .visibility-open .highway-metrics-trigger,
   .visibility-open .mission {
     display: none;
   }
