@@ -1358,10 +1358,12 @@ footer a {
   line-height: 1.35;
 }
 .car-model-card {
+  --color-background-card: var(--color-background-surface);
   min-inline-size: 0;
   display: grid;
   align-content: start;
   gap: var(--spacing-1);
+  color: var(--color-text-primary);
 }
 .car-model-card h3 {
   margin: 0;
@@ -1385,7 +1387,7 @@ footer a {
   font-size: 1.2em;
 }
 .car-model-components dd {
-  color: var(--color-text-secondary);
+  color: var(--color-text-primary);
   font-size: var(--font-size-base);
 }
 .car-equations {
