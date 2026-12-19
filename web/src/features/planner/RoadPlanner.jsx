@@ -64,7 +64,16 @@ const simulationIntervalMs = 100;
 const accelerationTrailSamples = 2500 / simulationIntervalMs;
 const accelerationRings = [0.2, 0.4, 0.6];
 const accelerationLimit = accelerationRings.at(-1);
-const plotOffset = (g) => 50 * Math.max(-1, Math.min(1, g / accelerationLimit));
+const metricChartWidth = 210;
+const metricChartViewBox = `0 0 ${metricChartWidth} 140`;
+const metricPlotHeight = 100;
+const metricPlotTop = 5;
+const metricPlotBottom = metricPlotTop + metricPlotHeight;
+const plotOffset = (g) => (metricPlotHeight / 2) * Math.max(-1, Math.min(1, g / accelerationLimit));
+const costBarSlotWidth = metricChartWidth / plannerCostTerms.length;
+const costBarInset = 2;
+const costBarWidth = costBarSlotWidth - 2 * costBarInset;
+const costIconSize = 32;
 const speedGaugeMax = speedLimit * 1.25;
 
 function KpiReading({ label, value, unit, secondary = false }) {
@@ -91,11 +100,18 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
         <span className="highway-metric-label">Acceleration</span>
         <svg
           className="highway-gg-chart"
-          viewBox="0 0 210 120"
+          viewBox={metricChartViewBox}
           role="img"
           aria-label={`Acceleration: longitudinal ${longitudinal.toFixed(2)} g, lateral ${lateral.toFixed(2)} g. Plot limits ±${accelerationLimit} g.`}
         >
-          <rect x="55" y="5" width="100" height="100" fill="white" stroke="var(--color-border)" />
+          <rect
+            x="55"
+            y={metricPlotTop}
+            width={metricPlotHeight}
+            height={metricPlotHeight}
+            fill="white"
+            stroke="var(--color-border)"
+          />
           {accelerationRings.map((g) => (
             <circle
               key={g}
@@ -147,28 +163,39 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
         <span className="highway-metric-label">Costs</span>
         <svg
           className="highway-cost-chart"
-          viewBox="0 0 280 140"
+          viewBox={metricChartViewBox}
           role="img"
           aria-label="Costs for the selected trajectory and candidate trajectories, from left to right: progress, road safety, traffic safety, and speed limit. Higher bars indicate more progress or lower penalties. Fixed limits are 100 for progress and speed limit penalty, and 50,000 for each safety penalty."
         >
           {plannerCostTerms.map(({ label, term, limit, Icon }, index) => (
-            <g key={term} transform={`translate(${index * 70} 0)`}>
+            <g key={term} transform={`translate(${index * costBarSlotWidth} 0)`}>
               <title>{label}</title>
-              <rect x="2" y="16" width="66" height="80" fill="white" />
               <rect
-                x="2"
-                y={96 - 80 * (terms ? costBarFraction(terms[term], term, limit) : 0)}
-                width="66"
-                height={80 * (terms ? costBarFraction(terms[term], term, limit) : 0)}
+                x={costBarInset}
+                y={metricPlotTop}
+                width={costBarWidth}
+                height={metricPlotHeight}
+                fill="white"
+              />
+              <rect
+                x={costBarInset}
+                y={
+                  metricPlotBottom -
+                  metricPlotHeight * (terms ? costBarFraction(terms[term], term, limit) : 0)
+                }
+                width={costBarWidth}
+                height={metricPlotHeight * (terms ? costBarFraction(terms[term], term, limit) : 0)}
                 fill="var(--color-text-accent)"
               />
               {candidates.map((path, candidateIndex) => {
-                const y = 96 - 80 * costBarFraction(path.costTerms[term], term, limit);
+                const y =
+                  metricPlotBottom -
+                  metricPlotHeight * costBarFraction(path.costTerms[term], term, limit);
                 return (
                   <line
                     key={candidateIndex}
-                    x1="35"
-                    x2="68"
+                    x1={costBarSlotWidth / 2}
+                    x2={costBarSlotWidth - costBarInset}
                     y1={y}
                     y2={y}
                     stroke="black"
@@ -176,7 +203,12 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
                   />
                 );
               })}
-              <Icon x="19" y="106" size={32} aria-hidden="true" />
+              <Icon
+                x={(costBarSlotWidth - costIconSize) / 2}
+                y={metricPlotBottom + 3}
+                size={costIconSize}
+                aria-hidden="true"
+              />
             </g>
           ))}
         </svg>

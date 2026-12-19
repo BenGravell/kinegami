@@ -120,34 +120,52 @@ test('single mission map follows the car and supports jumping between legs', asy
 
 test('planner readings share typography and fit in narrow cards', async ({ page }) => {
   await page.goto('/#highway');
-  await page.getByLabel('Jump to leg').selectOption({ label: '10. Freeway return' });
+  const jump = page.getByLabel('Jump to leg');
+  await expect(jump).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const cards = page.locator('.highway-kpi');
   for (const viewport of [
     { width: 1366, height: 850 },
     { width: 1024, height: 768 },
+    { width: 800, height: 600 },
     { width: 390, height: 844 },
     { width: 320, height: 720 },
   ]) {
     await page.setViewportSize(viewport);
-    const readings = await cards.evaluateAll((elements) =>
-      elements.map((card) => {
-        const [primary, secondary] = card.querySelectorAll('.highway-kpi-copy');
-        const numbers = [primary, secondary].map((reading) => reading.querySelector('strong'));
-        const range = document.createRange();
-        range.selectNodeContents(numbers[0]);
-        return {
-          fits: card.scrollWidth <= card.clientWidth,
-          separated: range.getBoundingClientRect().right <= secondary.getBoundingClientRect().left,
-          divider: getComputedStyle(secondary).borderInlineStartWidth,
-          fonts: numbers.map((number) => getComputedStyle(number).font),
-        };
-      }),
-    );
-    expect(
-      readings.every(({ fits, separated, divider }) => fits && separated && divider === '1px'),
-    ).toBe(true);
-    expect(new Set(readings.flatMap(({ fonts }) => fonts)).size).toBe(1);
+    let dividerPositions;
+    for (const leg of ['0', '3', '9']) {
+      await jump.selectOption(leg);
+      const readings = await cards.evaluateAll((elements) =>
+        elements.map((card) => {
+          const [primary, secondary] = card.querySelectorAll('.highway-kpi-copy');
+          const numbers = [primary, secondary].map((reading) => reading.querySelector('strong'));
+          const range = document.createRange();
+          range.selectNodeContents(numbers[0]);
+          const leftEdge = range.getBoundingClientRect().right;
+          range.selectNodeContents(numbers[1]);
+          const rightEdge = range.getBoundingClientRect().left;
+          const divider = secondary.getBoundingClientRect().left;
+          return {
+            fits: card.scrollWidth <= card.clientWidth,
+            leftGap: divider - leftEdge,
+            rightGap: rightEdge - divider,
+            divider: getComputedStyle(secondary).borderInlineStartWidth,
+            position: divider - card.getBoundingClientRect().left,
+            fonts: numbers.map((number) => getComputedStyle(number).font),
+          };
+        }),
+      );
+      expect(
+        readings.every(
+          ({ fits, leftGap, rightGap, divider }) =>
+            fits && leftGap >= 6 && rightGap >= 6 && divider === '1px',
+        ),
+      ).toBe(true);
+      expect(new Set(readings.flatMap(({ fonts }) => fonts)).size).toBe(1);
+      const positions = readings.map(({ position }) => position);
+      dividerPositions ??= positions;
+      expect(positions).toEqual(dividerPositions);
+    }
   }
 });
 
@@ -287,16 +305,39 @@ test('mission overlay fits without scrolling as the scene gets shorter', async (
   }
 });
 
-test('planner cost bars use the same icons as the cost function explanation', async ({ page }) => {
+test('planner cost bars align with the acceleration plot and use the explanatory icons', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1366, height: 850 });
   await page.goto('/#highway');
   const chart = page.locator('.highway-cost-chart');
   await expect(chart).toBeVisible();
   await expect(chart.locator('text')).toHaveCount(0);
-  const icons = ['arrow-right', 'fence', 'car-front', 'gauge'];
+  const icons = ['arrow-up', 'fence', 'car-front', 'gauge'];
   for (const icon of icons) {
     await expect(chart.locator(`svg.lucide-${icon}`)).toBeVisible();
   }
+  for (const viewport of [
+    { width: 1366, height: 850 },
+    { width: 1024, height: 768 },
+    { width: 390, height: 844 },
+    { width: 320, height: 720 },
+  ]) {
+    await page.setViewportSize(viewport);
+    const square = await page
+      .locator('.highway-gg-chart > rect')
+      .evaluate((rect) => rect.getBoundingClientRect().toJSON());
+    const bars = await chart
+      .locator('g > rect:first-of-type')
+      .evaluateAll((rects) => rects.map((rect) => rect.getBoundingClientRect().toJSON()));
+    expect(bars).toHaveLength(4);
+    expect(Math.abs(square.width - square.height)).toBeLessThan(0.1);
+    for (const bar of bars) {
+      expect(Math.abs(bar.y - square.y)).toBeLessThan(0.1);
+      expect(Math.abs(bar.height - square.height)).toBeLessThan(0.1);
+    }
+  }
+  await page.setViewportSize({ width: 1366, height: 850 });
 
   await page.getByRole('button', { name: 'About the planner' }).click();
   await page.getByRole('button', { name: 'About the cost function' }).click();
