@@ -1271,69 +1271,53 @@ footer a {
   font-size: var(--font-size-base);
   line-height: 1.35;
 }
-.car-model-card {
-  --color-background-card: var(--color-background-surface);
-  min-inline-size: 0;
+.car-model .car-equations {
   display: grid;
-  align-content: start;
-  gap: var(--spacing-1);
-  color: var(--color-text-primary);
+  gap: var(--spacing-2);
 }
-.car-model-card h3 {
+.car-equations h3 {
   margin: 0;
-  padding-block-end: var(--spacing-1);
-  border-block-end: var(--border-width) solid var(--color-border);
 }
-.car-model-components {
+.car-equations p {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+.car-rates {
   display: grid;
-  grid-template-columns: minmax(1.25em, auto) minmax(0, 1fr);
-  column-gap: var(--spacing-2);
-  align-items: baseline;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--spacing-3);
+  padding-block: var(--spacing-3);
+  border-top: var(--border-width) solid var(--color-border);
+  font-size: clamp(1.2rem, 2vw, 1.65rem);
+}
+.car-rates math {
   margin: 0;
-  line-height: 1.2;
 }
-.car-model-components dt,
-.car-model-components dd {
-  margin: 0;
-}
-.car-model-components var {
-  font-family: Cambria, Georgia, serif;
-  font-size: 1.2em;
-}
-.car-model-components dd {
-  color: var(--color-text-primary);
-  font-size: var(--font-size-base);
-}
-.car-equations {
-  grid-template-rows: auto minmax(0, 1fr);
-}
-.car-equations math {
-  text-align: left;
-  margin: 0;
-  width: fit-content;
-  place-self: center;
-  font-size: 1.5em;
-}
-.car-equations mtd {
-  padding: 0.35em 0.12em;
-  text-align: left;
-}
-@media (max-width: 57rem) {
-  .action-representation-prose > [aria-hidden='true'] {
+@media (max-width: 57rem), (max-height: 38rem) {
+  .action-representation-prose > [aria-hidden='true'],
+  .car-equations p {
     display: none;
   }
   .car-model {
     gap: var(--spacing-1);
-    font-size: var(--font-size-sm);
   }
-  .car-model-components {
-    column-gap: var(--spacing-1);
+  .car-model .car-equations {
+    gap: var(--spacing-1);
+    padding: var(--spacing-1) var(--spacing-2);
   }
-  .car-model-components dd {
-    font-size: var(--font-size-sm);
+  .car-rates {
+    grid-template-columns: repeat(4, auto);
+    gap: var(--spacing-1);
+    font-size: 1rem;
+    padding-block: var(--spacing-1);
   }
-  .car-equations math {
-    font-size: 1.2em;
+}
+@media (orientation: landscape) and (max-height: 38rem) {
+  .car-rates {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .action-scene-actions .story-intro h1 {
+    font-size: clamp(1.25rem, 6dvh, 2rem);
   }
 }
 .action-representation-prose > section {
@@ -1461,45 +1445,90 @@ footer a {
   height: clamp(16rem, 46dvh, 34rem);
 }
 .drive-instruments {
-  position: absolute;
-  top: 1rem;
-  right: 1rem;
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--spacing-2);
   font-variant-numeric: tabular-nums;
 }
-.drive-pose dl {
+.drive-instruments section {
   display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: baseline;
-  column-gap: var(--spacing-2);
-  margin: 0;
-  min-width: 7rem;
-  line-height: 1.4;
+  grid-template-columns: subgrid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
 }
-.drive-pose dt {
-  font-size: var(--font-size-xs);
-  color: var(--color-text-secondary);
+.drive-state {
+  grid-column: span 2;
 }
-.drive-pose dd {
+.drive-instruments h3 {
+  grid-column: 1 / -1;
   margin: 0;
-  text-align: right;
+  border-bottom: var(--border-width) solid var(--color-border);
+  padding-bottom: var(--spacing-1);
+}
+.drive-instruments .drive-instrument {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-width: 0;
+}
+.drive-icon {
+  flex: none;
+  width: clamp(2rem, 7cqi, 3.25rem);
+  aspect-ratio: 1;
+  color: var(--color-text-accent);
+}
+.drive-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.drive-reading {
   font-size: var(--font-size-sm);
-  font-weight: 700;
   white-space: nowrap;
+  line-height: 1.25;
 }
-.drive-speed.highway-kpi {
+.drive-reading var {
+  font:
+    italic 1.45em Cambria,
+    Georgia,
+    serif;
+  margin-right: 0.15em;
+}
+.drive-reading strong {
+  display: block;
+  font-size: clamp(1rem, 2.8cqi, 1.4rem);
+}
+.drive-reading small {
+  margin-left: 0.25em;
+  font-size: 0.7em;
+  font-weight: 500;
+}
+.drive-wheel {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 5;
+}
+.drive-pedals {
+  display: flex;
+  justify-content: center;
+  gap: 12%;
+  height: 100%;
+  padding-block: 8%;
+}
+.drive-pedal-track {
+  width: 28%;
   display: grid;
-  justify-items: center;
-  gap: 0.3rem;
-  color: var(--color-text-primary);
-  width: 7rem;
+  align-items: end;
+  background: var(--color-background-surface);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: 2px;
+  overflow: hidden;
 }
 .drive-stage .drive-legend {
   position: absolute;
   top: var(--spacing-3);
   left: var(--spacing-3);
-  max-width: min(calc(100% - 23rem), 22rem);
+  max-width: 95%;
   color: var(--color-text-primary);
   font-size: var(--font-size-sm);
   line-height: 1.3;
@@ -1531,105 +1560,33 @@ footer a {
 .drive-legend-orange {
   background: var(--color-text-accent);
 }
-.drive-speed strong {
-  font-size: 1.25rem;
-  line-height: 1;
-}
-.drive-speed .highway-speed-gauge {
-  color: var(--color-text-accent);
-  width: 2.75rem;
-  height: 2.75rem;
-}
-.drive-speed span {
-  font-size: 0.7rem;
-  text-transform: uppercase;
-}
-.drive-hud {
-  position: absolute;
-  inset-inline: var(--spacing-3);
-  bottom: var(--spacing-3);
-  justify-content: space-between;
-  display: flex;
-  align-items: end;
-  gap: 0.65rem;
-  color: var(--color-text-primary);
-  text-align: center;
-  font-size: 0.65rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.drive-wheel-wrap,
-.drive-pedals,
-.drive-pedal {
-  display: grid;
-  justify-items: center;
-  gap: 0.2rem;
-}
-.drive-wheel-wrap,
-.drive-pedals {
-  width: 8.5rem;
-  max-width: 42%;
-}
-.drive-pedals .drive-pedal {
-  width: 100%;
-}
-.drive-wheel {
-  width: 3.8rem;
-  height: 3.8rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 5;
-}
-.drive-pedal-track {
-  width: 1rem;
-  height: 3.8rem;
-  display: flex;
-  align-items: end;
-  background: var(--color-background-surface);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: 2px;
-  overflow: hidden;
-}
-
-.drive-pedals {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.drive-pedal-fill {
-  width: 100%;
-}
-.drive-stage .drive-hud p,
-.drive-stage .drive-hud p strong {
-  color: var(--color-text-primary);
-}
-.drive-hud p {
-  grid-column: 1/-1;
-  justify-self: center;
-  text-align: center;
-  text-transform: none;
-  font-size: clamp(0.65rem, 2cqi, 0.875rem);
-  letter-spacing: normal;
-}
-.drive-hud strong {
-  font-variant-numeric: tabular-nums;
-}
-.drive-hud p strong {
-  display: block;
-  font-size: var(--font-size-base);
-}
-@container (max-width: 34rem) {
-  .drive-stage {
-    padding-bottom: 8.5rem;
+@container (max-width: 37rem) {
+  .drive-instruments {
+    gap: var(--spacing-1);
   }
-  .drive-hud {
-    inset-inline: var(--spacing-2);
+  .drive-instruments .drive-instrument {
+    flex-direction: column;
+    text-align: center;
+    gap: 0;
+    padding: var(--spacing-1);
   }
-  .drive-wheel {
-    width: 3rem;
-    height: 3rem;
+  .drive-reading {
+    font-size: clamp(0.625rem, 2.9cqi, 0.8rem);
   }
-  .drive-pedal-track {
-    height: 2.5rem;
+  .drive-reading strong {
+    font-size: 0.9rem;
+  }
+  .drive-icon {
+    width: 1.75rem;
+  }
+  .drive-stage .drive-legend {
+    top: var(--spacing-2);
+    left: var(--spacing-2);
+    font-size: var(--font-size-xs);
+    gap: var(--spacing-1);
+  }
+  .drive-stage .drive-legend p {
+    gap: var(--spacing-1);
   }
 }
 .drive-explanation {
@@ -1666,7 +1623,7 @@ footer a {
   gap: var(--spacing-2);
 }
 .story-action-representation .drive-figure {
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
 }
 .story-action-representation .drive-stage,
 .story-action-representation .drive-road {
@@ -1702,68 +1659,37 @@ footer a {
     height: 100%;
   }
 }
-@container (max-width: 39rem) {
+@media (max-height: 40rem) {
   .drive-instruments {
-    top: var(--spacing-2);
-    right: var(--spacing-2);
-    flex-direction: column;
-    align-items: flex-end;
     gap: var(--spacing-1);
+  }
+  .drive-instruments .drive-instrument {
+    padding: var(--spacing-1);
+  }
+  .drive-icon {
+    width: 1.5rem;
   }
   .drive-stage .drive-legend {
-    inset-block-start: var(--spacing-2);
-    inset-inline-start: var(--spacing-2);
-    max-width: calc(100% - 11.5rem);
-    gap: var(--spacing-1);
+    grid-template-rows: auto auto;
+    grid-auto-flow: column;
+    gap: 2px var(--spacing-2);
   }
   .drive-stage .drive-legend p {
-    font-size: var(--font-size-xs);
-    line-height: 1.15;
-    gap: var(--spacing-1);
+    font-size: 0.625rem;
+    line-height: 1.2;
   }
   .drive-legend-swatch {
-    width: 1rem;
-  }
-  .drive-speed.highway-kpi {
-    display: flex;
-    width: auto;
-  }
-  .drive-speed strong {
-    font-size: 1rem;
-  }
-  .drive-pose dl {
-    min-width: 6rem;
-    column-gap: var(--spacing-1);
-  }
-  .drive-pose dd {
-    font-size: var(--font-size-xs);
-  }
-  .drive-pose .highway-kpi-icon,
-  .drive-speed .highway-speed-gauge {
-    width: 2rem;
-    height: 2rem;
+    width: 0.75rem;
   }
 }
-@media (max-height: 40rem) and (orientation: portrait) {
-  .drive-instruments .highway-kpi {
-    padding: 2px var(--spacing-1);
+@media (max-height: 40rem) and (orientation: landscape) {
+  .drive-instruments .drive-instrument {
+    flex-direction: row;
+    gap: var(--spacing-1);
+    text-align: left;
   }
-  .drive-pose dl {
-    line-height: 1.15;
-  }
-  .drive-speed .highway-speed-gauge {
-    width: 1.5rem;
-    height: 1.5rem;
-  }
-  .drive-hud {
-    bottom: var(--spacing-2);
-  }
-  .drive-wheel {
-    width: 2.5rem;
-    height: 2.5rem;
-  }
-  .drive-pedal-track {
-    height: 2rem;
+  .drive-reading {
+    font-size: 0.65rem;
   }
 }
 

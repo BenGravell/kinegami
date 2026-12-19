@@ -6,7 +6,6 @@ import {
 } from './story/storyClock.js';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
-import { Grid } from '@astryxdesign/core/Grid';
 import { Icon } from '@astryxdesign/core/Icon';
 import { Popover } from '@astryxdesign/core/Popover';
 import { Text } from '@astryxdesign/core/Text';
@@ -21,16 +20,7 @@ import {
   SkipBack,
   SkipForward,
 } from 'lucide-react';
-import {
-  Component,
-  Fragment,
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import ActionRepresentationFigure from './features/story/ActionRepresentationFigure.jsx';
 import SamplingFigure from './features/story/SamplingFigure.jsx';
 import TrajectoryFigure from './features/fit/TrajectoryFigure.jsx';
@@ -139,130 +129,62 @@ const chapters = [
   },
 ];
 
-function ModelComponents({ title, components }) {
-  return (
-    <Card className="car-model-card" padding={1.5}>
-      <Text as="h3" type="label" weight="bold">
-        {title}
-      </Text>
-      <dl className="car-model-components">
-        {components.map(([variable, meaning]) => (
-          <Fragment key={variable}>
-            <dt>
-              <var>{variable}</var>
-            </dt>
-            <dd>{meaning}</dd>
-          </Fragment>
-        ))}
-      </dl>
-    </Card>
-  );
-}
-
 function CarModel() {
   return (
     <section className="car-model">
       <p>
-        What if we recorded what the driver did? Here we apply random piecewise-linear-in-time
-        acceleration and curvature actions. The kinematics turn those actions into a trajectory.
+        What if we recorded what the driver did? Acceleration changes velocity. Curvature changes
+        heading as the car travels.
       </p>
-      <Grid columns={2} gap={2}>
-        <Grid columns={1} gap={2}>
-          <ModelComponents
-            title="State"
-            components={[
-              ['x', 'x-position'],
-              ['y', 'y-position'],
-              ['θ', 'Heading'],
-              ['v', 'Signed velocity'],
-            ]}
-          />
-          <ModelComponents
-            title="Action"
-            components={[
-              ['a', 'Acceleration'],
-              ['κ', 'Curvature'],
-            ]}
-          />
-        </Grid>
-        <Card className="car-model-card car-equations" padding={1.5}>
-          <Text as="h3" type="label" weight="bold">
-            Kinematics
-          </Text>
-          <math
-            display="block"
-            aria-label="x dot equals velocity times cosine of heading. y dot equals velocity times sine of heading. Heading rate equals velocity times curvature. Velocity rate equals acceleration."
-          >
-            <mtable columnalign="right center left" columnspacing="0.5em">
-              <mtr>
-                <mtd>
-                  <mover>
-                    <mi>x</mi>
-                    <mo>˙</mo>
-                  </mover>
-                </mtd>
-                <mtd>
-                  <mo>=</mo>
-                </mtd>
-                <mtd>
-                  <mi>v</mi>
-                  <mspace width="thinmathspace" />
-                  <mi mathvariant="normal">cos</mi>
-                  <mo>⁡</mo>
-                  <mi>θ</mi>
-                </mtd>
-              </mtr>
-              <mtr>
-                <mtd>
-                  <mover>
-                    <mi>y</mi>
-                    <mo>˙</mo>
-                  </mover>
-                </mtd>
-                <mtd>
-                  <mo>=</mo>
-                </mtd>
-                <mtd>
-                  <mi>v</mi>
-                  <mspace width="thinmathspace" />
-                  <mi mathvariant="normal">sin</mi>
-                  <mo>⁡</mo>
-                  <mi>θ</mi>
-                </mtd>
-              </mtr>
-              <mtr>
-                <mtd>
-                  <mover>
-                    <mi>θ</mi>
-                    <mo>˙</mo>
-                  </mover>
-                </mtd>
-                <mtd>
-                  <mo>=</mo>
-                </mtd>
-                <mtd>
-                  <mi>v</mi>
-                  <mi>κ</mi>
-                </mtd>
-              </mtr>
-              <mtr>
-                <mtd>
-                  <mover>
-                    <mi>v</mi>
-                    <mo>˙</mo>
-                  </mover>
-                </mtd>
-                <mtd>
-                  <mo>=</mo>
-                </mtd>
-                <mtd>
-                  <mi>a</mi>
-                </mtd>
-              </mtr>
-            </mtable>
+      <Card className="car-equations" padding={3}>
+        <Text as="h3" type="label" weight="bold">
+          Kinematics
+        </Text>
+        <p>These equations turn the current state and action into a trajectory.</p>
+        <div className="car-rates">
+          <math display="block">
+            <mover>
+              <mi>x</mi>
+              <mo>˙</mo>
+            </mover>
+            <mo>=</mo>
+            <mi>v</mi>
+            <mspace width="0.17em" />
+            <mi mathvariant="normal">cos</mi>
+            <mo>⁡</mo>
+            <mi>θ</mi>
           </math>
-        </Card>
-      </Grid>
+          <math display="block">
+            <mover>
+              <mi>y</mi>
+              <mo>˙</mo>
+            </mover>
+            <mo>=</mo>
+            <mi>v</mi>
+            <mspace width="0.17em" />
+            <mi mathvariant="normal">sin</mi>
+            <mo>⁡</mo>
+            <mi>θ</mi>
+          </math>
+          <math display="block">
+            <mover>
+              <mi>θ</mi>
+              <mo>˙</mo>
+            </mover>
+            <mo>=</mo>
+            <mi>v</mi>
+            <mi>κ</mi>
+          </math>
+          <math display="block">
+            <mover>
+              <mi>v</mi>
+              <mo>˙</mo>
+            </mover>
+            <mo>=</mo>
+            <mi>a</mi>
+          </math>
+        </div>
+      </Card>
     </section>
   );
 }

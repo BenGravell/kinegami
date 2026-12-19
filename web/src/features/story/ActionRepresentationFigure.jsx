@@ -5,6 +5,7 @@ import {
   pedalColor,
 } from '../../visualization/trajectoryDrawing.js';
 import { Card } from '@astryxdesign/core/Card';
+import { Text } from '@astryxdesign/core/Text';
 import SpeedGauge from '../../visualization/SpeedGauge.jsx';
 import useSceneCanvas from '../../visualization/useSceneCanvas.js';
 import { rollout } from '../../model/rollout.js';
@@ -79,42 +80,107 @@ function drawDrive(ctx, colors, width, height, drive, forecast) {
   drawVehicle(ctx, 0, 0, 0, colors);
 }
 
-function PoseGauge({ x, y, heading }) {
-  const degrees = (heading * 180) / Math.PI;
+function Instrument({ symbol, label, value, unit, children }) {
   return (
-    <Card className="drive-pose highway-kpi" variant="muted" padding={2}>
-      <svg className="highway-kpi-icon" viewBox="0 0 48 48" aria-hidden="true">
-        <circle cx="24" cy="24" r="19" fill="white" stroke="var(--color-border)" strokeWidth="4" />
-        <path d="M5 24H43 M24 5V43" stroke="var(--color-border)" />
-        <path
-          d="M40 24 13 16 18 24 13 32Z"
-          fill="currentColor"
-          transform={`rotate(${-degrees} 24 24)`}
-        />
-      </svg>
-      <dl aria-label="Vehicle pose">
-        <dt>x</dt>
-        <dd>{x.toFixed(1)} m</dd>
-        <dt>y</dt>
-        <dd>{y.toFixed(1)} m</dd>
-        <dt>Heading</dt>
-        <dd>{Math.round(degrees)}°</dd>
-      </dl>
+    <Card className="drive-instrument" variant="muted" padding={2}>
+      <div className="drive-icon" aria-hidden="true">
+        {children}
+      </div>
+      <div className="drive-reading">
+        <div>
+          <var>{symbol}</var> {label}
+        </div>
+        <strong>
+          {value}
+          <small>{unit}</small>
+        </strong>
+      </div>
     </Card>
   );
 }
 
-function Pedal({ label, value, kind, color }) {
+function PositionGauge({ value, range, vertical }) {
   return (
-    <div className={`drive-pedal drive-pedal-${kind}`}>
-      <div className="drive-pedal-track" aria-hidden="true">
-        <div
-          className="drive-pedal-fill"
-          style={{ backgroundColor: color, height: `${value * 100}%` }}
-        />
-      </div>
-      <span>{label}</span>
-      <strong>{Math.round(value * 100)}%</strong>
+    <svg viewBox="0 0 48 48">
+      <path d="M4 24H44 M24 4V44" stroke="var(--color-border)" strokeWidth="2" />
+      <g transform={vertical ? 'rotate(-90 24 24)' : undefined}>
+        <path d="M4 24H44 M39 19L44 24 39 29" fill="none" stroke="currentColor" strokeWidth="2" />
+        <circle cx={24 + (18 * value) / range} cy="24" r="5" fill="currentColor" />
+      </g>
+    </svg>
+  );
+}
+
+function Instruments({ drive, acceleration, curvature }) {
+  const degrees = (drive.heading * 180) / Math.PI;
+  // Expand both axes smoothly as the car moves away from the origin.
+  const range = Math.hypot(35, drive.x, drive.y);
+  const steering = curvature / 0.08;
+  return (
+    <div className="drive-instruments">
+      <section className="drive-state">
+        <Text as="h3" type="label" weight="bold">
+          State
+        </Text>
+        <Instrument symbol="x" label="Position" value={drive.x.toFixed(1)} unit="m">
+          <PositionGauge value={drive.x} range={range} />
+        </Instrument>
+        <Instrument symbol="y" label="Position" value={drive.y.toFixed(1)} unit="m">
+          <PositionGauge value={drive.y} range={range} vertical />
+        </Instrument>
+        <Instrument symbol="θ" label="Heading" value={Math.round(degrees)} unit="°">
+          <svg viewBox="0 0 48 48" aria-hidden="true">
+            <circle
+              cx="24"
+              cy="24"
+              r="19"
+              fill="white"
+              stroke="var(--color-border)"
+              strokeWidth="4"
+            />
+            <path d="M5 24H43 M24 5V43" stroke="var(--color-border)" />
+            <path
+              d="M40 24 13 16 18 24 13 32Z"
+              fill="currentColor"
+              transform={`rotate(${-degrees} 24 24)`}
+            />
+          </svg>
+        </Instrument>
+        <Instrument symbol="v" label="Velocity" value={drive.speed.toFixed(1)} unit="m/s">
+          <SpeedGauge value={drive.speed} max={25} />
+        </Instrument>
+      </section>
+      <section className="drive-action">
+        <Text as="h3" type="label" weight="bold">
+          Action
+        </Text>
+        <Instrument symbol="a" label="Acceleration" value={acceleration.toFixed(2)} unit="m/s²">
+          <div className="drive-pedals">
+            {[-1, 1].map((sign) => (
+              <div key={sign} className="drive-pedal-track">
+                <div
+                  style={{
+                    height: `${Math.max(0, (sign * acceleration) / 1.6) * 100}%`,
+                    backgroundColor: pedalColor(sign),
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+        </Instrument>
+        <Instrument symbol="κ" label="Curvature" value={curvature.toFixed(3)} unit="1/m">
+          <svg
+            className="drive-wheel"
+            viewBox="0 0 80 80"
+            aria-hidden="true"
+            style={{ transform: `rotate(${-steering * 120}deg)` }}
+          >
+            <circle cx="40" cy="40" r="32" />
+            <circle cx="40" cy="40" r="8" />
+            <path d="M9 34 L32 39 M71 34 L48 39 M40 48 L40 72" />
+          </svg>
+        </Instrument>
+      </section>
     </div>
   );
 }
@@ -155,9 +221,6 @@ export default function ActionRepresentationFigure({
   }, [autoplay, scene.duration, onAdvance, startPhaseProgress]);
 
   const { acceleration, curvature } = controls(drive.time);
-  const throttle = Math.max(0, acceleration / 1.6);
-  const brake = Math.max(0, -acceleration / 1.6);
-  const steering = curvature / 0.08;
   const forecast = rollout(
     horizon * rate + 1,
     () => [acceleration, curvature],
@@ -166,7 +229,6 @@ export default function ActionRepresentationFigure({
     Infinity,
     -Infinity,
   );
-  const color = pedalColor(forecast.speeds.at(-1) - drive.speed);
   const canvas = useSceneCanvas((ctx, colors, width, height) =>
     drawDrive(ctx, colors, width, height, drive, forecast),
   );
@@ -179,15 +241,6 @@ export default function ActionRepresentationFigure({
           role="img"
           aria-label="Grey shows the past path. The next three seconds assume constant steering and pedal inputs. Blue shows a speed gain and orange a speed loss relative to now."
         />
-        <div className="drive-instruments">
-          <PoseGauge x={drive.x} y={drive.y} heading={drive.heading} />
-          <Card className="drive-speed highway-kpi" variant="muted" padding={2}>
-            <SpeedGauge value={drive.speed} max={25} />
-            <strong>
-              {drive.speed.toFixed(1)} <span>m/s</span>
-            </strong>
-          </Card>
-        </div>
         <section className="drive-legend" aria-label="Trajectory legend">
           <p>
             <span className="drive-legend-swatch drive-legend-past" aria-hidden="true" />
@@ -206,40 +259,8 @@ export default function ActionRepresentationFigure({
             Slower than now
           </p>
         </section>
-        <section className="drive-hud" aria-label="Illustrative actuator positions">
-          <section className="drive-wheel-wrap">
-            <svg
-              className="drive-wheel"
-              viewBox="0 0 80 80"
-              aria-hidden="true"
-              style={{ transform: `rotate(${-steering * 120}deg)` }}
-            >
-              <circle cx="40" cy="40" r="32" />
-              <circle cx="40" cy="40" r="8" />
-              <path d="M9 34 L32 39 M71 34 L48 39 M40 48 L40 72" />
-            </svg>
-
-            <p>
-              Curvature
-              <strong>
-                {curvature >= 0 ? '+' : ''}
-                {curvature.toFixed(3)} 1/m
-              </strong>
-            </p>
-          </section>
-          <section className="drive-pedals">
-            <Pedal label="Brake" value={brake} kind="brake" color={color} />
-            <Pedal label="Throttle" value={throttle} kind="throttle" color={color} />
-            <p>
-              Acceleration
-              <strong>
-                {acceleration >= 0 ? '+' : ''}
-                {acceleration.toFixed(2)} m/s²
-              </strong>
-            </p>
-          </section>
-        </section>
       </section>
+      <Instruments drive={drive} acceleration={acceleration} curvature={curvature} />
     </figure>
   );
 }
