@@ -133,12 +133,12 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
         </svg>
       </Card>
       <Card className="highway-chart-card" variant="muted" padding={2}>
-        <span className="highway-metric-label">Cost Terms</span>
+        <span className="highway-metric-label">Costs</span>
         <svg
           className="highway-cost-chart"
           viewBox="0 0 280 140"
           role="img"
-          aria-label="Cost terms for the selected trajectory and candidate trajectories, from left to right: progress, road safety, traffic safety, and speed limit. Higher bars indicate more progress or lower penalties. Fixed limits are 100 for progress and speed limit penalty, and 50,000 for each safety penalty."
+          aria-label="Costs for the selected trajectory and candidate trajectories, from left to right: progress, road safety, traffic safety, and speed limit. Higher bars indicate more progress or lower penalties. Fixed limits are 100 for progress and speed limit penalty, and 50,000 for each safety penalty."
         >
           {plannerCostTerms.map(({ label, term, limit, Icon }, index) => (
             <g key={term} transform={`translate(${index * 70} 0)`}>

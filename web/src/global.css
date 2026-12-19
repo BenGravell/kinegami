@@ -2356,6 +2356,8 @@ footer a {
   text-shadow: 0 0.1em 0.35em var(--color-text-primary);
 }
 .mission-completion > .mission-reset-button {
+  --color-accent: var(--color-text-accent);
+  --color-on-accent: #fff;
   min-height: 3.25rem;
   padding-inline: var(--spacing-6);
   font-size: var(--font-size-lg);
