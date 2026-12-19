@@ -2282,11 +2282,7 @@ footer a {
   max-width: calc(100% - 2 * var(--spacing-2));
   max-height: calc(100% - 2 * var(--spacing-2));
   overflow: clip;
-  background: var(--color-background-surface);
   color: var(--color-text-primary);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: var(--spacing-2);
   gap: var(--spacing-1);
   font-size: 0.8rem;
 }
@@ -2295,6 +2291,8 @@ footer a {
   min-height: 0;
   max-height: 22dvh;
   background: var(--color-background-muted);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
 }
 .mission > :not(svg) {
   flex: none;
@@ -2324,7 +2322,6 @@ footer a {
   .mission {
     width: 7.5rem;
     font-size: 0.7rem;
-    padding: var(--spacing-1);
   }
   .mission > svg {
     max-height: 12dvh;
