@@ -80,6 +80,7 @@ function buildRoute(stops, finish) {
     legs = [];
   let returning = false;
   const crossings = [];
+  let secondStreet;
   let finishDistance;
   function append(point, street) {
     const prev = center.at(-1);
@@ -106,6 +107,7 @@ function buildRoute(stops, finish) {
       append(mix(mix(a, b, t), mix(b, c, t), t), j < 6 ? edge.street : next.street);
       // Olive Drive crosses Richards Boulevard on both legs.
       if (j === 6 && edge.to === 547) crossings.push(center.at(-1).s);
+      if (j === 6 && edge.to === 146) secondStreet = center.at(-1).s;
       if (j === 6 && edge.to === finish) finishDistance = Math.floor(center.at(-1).s);
     }
   }
@@ -155,6 +157,7 @@ function buildRoute(stops, finish) {
     samples,
     length: finishDistance ?? length,
     crossings,
+    secondStreet,
     edges,
     overview: center
       .filter(({ s }) => finishDistance === undefined || s <= finishDistance)
@@ -163,12 +166,18 @@ function buildRoute(stops, finish) {
     limitAt: (x) => samples[Math.max(0, Math.min(length, Math.round(x)))].limit,
   };
 }
-// Richards Blvd to one block bounded by E, 2nd, D and 1st Streets.
+// Richards Blvd to two blocks bounded by E, 3rd, D and 1st Streets.
 // Keep mapped pavement beyond the finish for vehicles ahead of the ego.
-export const route = buildRoute([959, 441, 401, 141, 146, 798, 587, 141, 401, 415, 477, 480], 477);
+export const route = buildRoute(
+  [959, 441, 401, 141, 154, 535, 798, 587, 141, 401, 415, 477, 480],
+  477,
+);
 const throughRoad = buildRoute([959, 441, 415]);
 const oliveRoutes = [buildRoute([902, 547, 645]), buildRoute([645, 547, 902])];
-export const crossingStreets = oliveRoutes[0].edges.map((edge) => edge.street);
+const secondRoute = buildRoute([793, 146, 977]);
+export const crossingStreets = [...oliveRoutes[0].edges, ...secondRoute.edges].map(
+  (edge) => edge.street,
+);
 export const throughStreets = throughRoad.edges.map((edge) => edge.street);
 
 export function worldPose(road, s, lateral = 0, yaw = 0, centered = false) {
@@ -212,13 +221,11 @@ route.throughPose = (station, lane) => {
 };
 
 const crossingApproach = 16;
-function crossingActor(road, crossing) {
-  const olive = oliveRoutes[road.crossings.indexOf(crossing)];
-  const speed = 8;
+function crossingActor(road, crossing, street, station, arrival, speed) {
   const at = (time) => {
-    const s = olive.crossings[0] + (time - crossingApproach) * speed;
-    const point = worldPose(olive, s);
-    return { ...projectActor(road, point, crossing), speed, time, at };
+    const s = station + (time - arrival) * speed;
+    const point = worldPose(street, s);
+    return { ...projectActor(road, point, crossing), speed, time, arrival, at };
   };
   return at(0);
 }
@@ -314,8 +321,23 @@ export function stepMission(bank, state) {
     time >= (state.nextCross ?? 0) &&
     traffic.every((car) => Math.abs(car.x + car.speed * crossingApproach - crossing) > 24)
   ) {
-    const candidate = crossingActor(road, crossing);
+    const olive = oliveRoutes[road.crossings.indexOf(crossing)];
+    const candidate = crossingActor(road, crossing, olive, olive.crossings[0], crossingApproach, 8);
     if (outside(candidate.world)) crossCar = candidate;
+  }
+  // Start offscreen on 2nd and occupy the lane just as an unbraked ego would arrive.
+  // Only the crossing car is scripted. The planner chooses how much to brake.
+  const remaining = road.secondStreet - x;
+  if (!crossCar && remaining > 0 && remaining <= trafficRecycleDistance - 5) {
+    const arrival = remaining / road.limitAt(road.secondStreet) + 0.5;
+    crossCar = crossingActor(
+      road,
+      road.secondStreet,
+      secondRoute,
+      secondRoute.secondStreet,
+      arrival,
+      6,
+    );
   }
   const next = stepHighway(bank, { ...state, road: { ...road, crossCar }, traffic });
   const turn = worldPose(road, next.ego.x).heading - worldPose(road, state.ego.x).heading;
@@ -323,7 +345,7 @@ export function stepMission(bank, state) {
     (next.ego.speed * Math.atan2(Math.sin(turn), Math.cos(turn))) / dt;
   if (crossCar) {
     next.road.crossCar =
-      crossCar.time > crossingApproach && outside(crossCar.world)
+      crossCar.time > crossCar.arrival && outside(crossCar.world)
         ? null
         : crossCar.at(crossCar.time + dt);
   }

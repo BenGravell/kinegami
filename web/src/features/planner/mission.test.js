@@ -13,15 +13,16 @@ import { trafficPose, predictTraffic } from './roadPlanner.js';
 const bank = JSON.parse(
   readFileSync(new URL('../../../../data/models/continuous-speed-bank.json', import.meta.url)),
 );
-test('the single-block Davis route leaves and rejoins I-80 via directed ramps', () => {
+test('the two-block Davis route leaves and rejoins I-80 via directed ramps', () => {
   const { edges, legs, samples } = route;
   assert.equal(edges[0].street.kind, 'motorway');
   assert.equal(edges.at(-1).street.kind, 'motorway');
   assert.deepEqual(
     legs.slice(3, -3).map((leg) => leg.name),
-    ['E Street', '2nd Street', 'D Street', '1st Street'],
+    ['E Street', '3rd Street', 'D Street', '1st Street'],
   );
-  assert.ok(legs.at(-3).s - legs[3].s < 500);
+  assert.ok(route.secondStreet - legs[3].s > 130);
+  assert.ok(legs[4].s - route.secondStreet > 130);
   assert.ok(edges.some((edge) => edge.street.kind === 'residential'));
   assert.equal(
     legs.filter((leg) => leg.name.includes('I-80') || leg.name.startsWith('Exit')).length,
@@ -70,6 +71,29 @@ test('cross traffic stays on Olive Drive in both directions', () => {
       }
     }
   }
+});
+
+test('ego brakes for 2nd Street traffic and resumes after it clears E Street', () => {
+  let state = startMission(3);
+  const crossing = route.secondStreet;
+  const second = crossingStreets.filter((street) => street.name === '2nd Street');
+  let approached = false;
+  let yielded = false;
+  for (let i = 0; i < 300 && state.ego.x < crossing + 10; i++) {
+    state = stepMission(bank, state);
+    const { ego, road } = state;
+    assert.equal(state.collision, false);
+    if (ego.x < crossing - 40 && ego.speed > 7) approached = true;
+    const car = road.crossCar;
+    if (car && Math.abs(car.y) < 1) {
+      assert.ok(distanceToStreet(car.world, second) < 2.4);
+      assert.ok(ego.x < crossing - 5);
+      assert.ok(ego.speed < 3);
+      yielded = true;
+    }
+  }
+  assert.ok(approached && yielded);
+  assert.ok(state.ego.x >= crossing + 10 && state.ego.speed > 7);
 });
 
 test('left-lane traffic stays on I-80 as the route shifts onto the ramp', () => {

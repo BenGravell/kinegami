@@ -125,7 +125,7 @@ const chapters = [
     label: 'Neighborhood planner',
     title: 'The Little Planner Engine That Could',
     introduction:
-      'Watch the planner pass slower traffic on three-lane I-80, circle one block in Davis and return to the freeway. Jump to any leg to see how the planner handles it.',
+      'Watch the planner pass slower traffic on three-lane I-80, brake for cross traffic in Davis and return to the freeway. Jump to any leg to see how the planner handles it.',
   },
 ];
 

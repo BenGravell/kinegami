@@ -15,7 +15,7 @@ import {
   strokePath,
 } from '../../visualization/trajectoryDrawing.js';
 import useSceneCanvas from '../../visualization/useSceneCanvas.js';
-import { laneWidth, speedLimit, trafficPose } from './roadPlanner.js';
+import { speedLimit, trafficPose } from './roadPlanner.js';
 import {
   crossingStreets,
   throughStreets,
@@ -52,6 +52,9 @@ function predictionRibbon(points, heading) {
 
 const simulationIntervalMs = 100;
 const accelerationTrailSamples = 2500 / simulationIntervalMs;
+const accelerationRings = [0.2, 0.4, 0.6];
+const accelerationLimit = accelerationRings.at(-1);
+const plotOffset = (g) => 50 * Math.max(-1, Math.min(1, g / accelerationLimit));
 const speedGaugeMax = speedLimit * 1.25;
 
 function PlannerMetrics({ ego, terms, candidates, trail }) {
@@ -63,7 +66,6 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
   ];
   const longitudinal = (ego.longitudinalAcceleration ?? 0) / 9.81;
   const lateral = (ego.lateralAcceleration ?? 0) / 9.81;
-  const clamp = (value) => Math.max(-1, Math.min(1, value));
   const costBarFraction = (value, term, limit) => {
     const fraction = Math.max(0, Math.min(1, value / limit));
     return term === 'progress' ? fraction : 1 - fraction;
@@ -76,15 +78,15 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
           className="highway-gg-chart"
           viewBox="0 0 210 120"
           role="img"
-          aria-label={`Acceleration: longitudinal ${longitudinal.toFixed(2)} g, lateral ${lateral.toFixed(2)} g. Plot limits ±1 g.`}
+          aria-label={`Acceleration: longitudinal ${longitudinal.toFixed(2)} g, lateral ${lateral.toFixed(2)} g. Plot limits ±${accelerationLimit} g.`}
         >
           <rect x="55" y="5" width="100" height="100" fill="white" stroke="var(--color-border)" />
-          {[12.5, 25, 37.5, 50].map((radius) => (
+          {accelerationRings.map((g) => (
             <circle
-              key={radius}
+              key={g}
               cx="105"
               cy="55"
-              r={radius}
+              r={plotOffset(g)}
               fill="none"
               stroke="var(--color-border)"
             />
@@ -93,16 +95,16 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
           {trail.map((point, index) => (
             <circle
               key={index}
-              cx={105 + clamp(point.lateral) * 50}
-              cy={55 - clamp(point.longitudinal) * 50}
+              cx={105 + plotOffset(point.lateral)}
+              cy={55 - plotOffset(point.longitudinal)}
               r="3"
               fill="var(--color-text-secondary)"
               opacity={1 - (trail.length - index) / accelerationTrailSamples}
             />
           ))}
           <circle
-            cx={105 + clamp(lateral) * 50}
-            cy={55 - clamp(longitudinal) * 50}
+            cx={105 + plotOffset(lateral)}
+            cy={55 - plotOffset(longitudinal)}
             r="5"
             fill="var(--color-text-accent)"
           />
@@ -113,16 +115,16 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
             Longitudinal
           </text>
           <text x="49" y="9" textAnchor="end">
-            +1g
+            +{accelerationLimit}g
           </text>
           <text x="49" y="105" textAnchor="end">
-            −1g
+            −{accelerationLimit}g
           </text>
           <text x="55" y="115" textAnchor="middle">
-            −1g
+            −{accelerationLimit}g
           </text>
           <text x="155" y="115" textAnchor="middle">
-            +1g
+            +{accelerationLimit}g
           </text>
         </svg>
       </Card>
@@ -271,7 +273,7 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
     // The first step has already been executed by stepHighway.
     future: visibility.selected && plan ? plan.best.points.slice(1).map(project) : [],
     paint: colors.accent,
-    opacity: 0.8,
+    opacity: 0.65,
   });
   if (visibility.candidates && visiblePaths.length) {
     const costColors = new Map();
@@ -350,18 +352,9 @@ function Simulation({ bank, running }) {
   const currentLimit = road.limitAt(ego.x);
   const leg = road.legs.findLastIndex((l) => l.s <= ego.x);
   const next = road.legs[leg + 1];
+  const legRemaining = Math.max(0, Math.ceil((next?.s ?? road.length) - ego.x));
   const here = worldPose(road, ego.x, ego.y, ego.heading);
-  const onHighway = leg === 0 || leg === road.legs.length - 1;
-  const laneName = ['Right', 'Middle', 'Left'][
-    Math.max(0, Math.min(2, Math.round(-ego.y / laneWidth)))
-  ];
-  const wide = onHighway;
-  const objective =
-    leg === 0 && road.exit - ego.x < 155
-      ? 'Keep right for exit'
-      : leg === 0
-        ? 'Pass slower traffic'
-        : 'Pass the pair';
+  const wide = leg === 0 || leg === road.legs.length - 1;
   const visiblePaths = plan ? [...plan.elites, ...plan.hybrids] : [];
   const canvas = useSceneCanvas((ctx, colors, width, height) =>
     drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths),
@@ -413,7 +406,7 @@ function Simulation({ bank, running }) {
               </small>
             </div>
           </Card>
-          <Card className="highway-kpi" variant="muted" padding={2}>
+          <Card className="highway-kpi highway-distance" variant="muted" padding={2}>
             <span className="highway-kpi-icon" aria-hidden="true">
               <Route size={21} />
             </span>
@@ -423,6 +416,10 @@ function Simulation({ bank, running }) {
                 {Math.round(state.distance).toLocaleString()} <small>m</small>
               </strong>
             </div>
+            <aside className="highway-leg-remaining">
+              <small className="highway-metric-label">Left in leg</small>
+              <b>{legRemaining.toLocaleString()} m</b>
+            </aside>
           </Card>
           <PlannerMetrics
             ego={ego}
@@ -510,23 +507,6 @@ function Simulation({ bank, running }) {
                     </option>
                   ))}
                 </select>
-                {onHighway && !state.complete && (
-                  <small>
-                    {laneName} lane · {state.passes} {state.passes === 1 ? 'pass' : 'passes'}
-                  </small>
-                )}
-                <strong>
-                  {state.complete
-                    ? 'Mission complete'
-                    : onHighway
-                      ? objective
-                      : road.legs[leg].name}
-                </strong>
-                <small>
-                  {next
-                    ? Math.ceil(next.s - ego.x) + ' m → ' + next.name
-                    : Math.max(0, Math.ceil(road.length - ego.x)) + ' m remaining'}
-                </small>
                 <Button
                   className="highway-scene-button"
                   icon={next ? <StepForward size={16} /> : <RotateCcw size={16} />}

@@ -21,8 +21,8 @@ export default function HighwayAbout() {
       </Collapsible>
       <Collapsible trigger="About the map" defaultIsOpen={false} className="highway-details">
         <Text as="p" type="body">
-          The route leaves I-80 at Richards Boulevard, circles one block along E, 2nd, D and 1st
-          Streets in Davis, California, and rejoins I-80.
+          The route leaves I-80 at Richards Boulevard, continues straight on E Street past 2nd
+          Street and turns left on 3rd Street. It returns to I-80 via D and 1st Streets.
         </Text>
         <Text as="p" type="body">
           Map data{' '}
