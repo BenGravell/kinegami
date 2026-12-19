@@ -10,7 +10,7 @@ import { ease, trajectoryHeadings, trajectoryPose } from '../../visualization/tr
 import useSceneCanvas from '../../visualization/useSceneCanvas.js';
 import { storyPathLegend } from './storyPathGeometry.js';
 
-export default function ClusterPlots({ catalog, clusters, frame, playbackControls, opening }) {
+export default function ClusterPlots({ catalog, clusters, frame, opening }) {
   const bounds = useMemo(() => cartesianFrame(catalog.bounds, catalog.positionScale), [catalog]);
   const tracks = useMemo(() => {
     const legend = storyPathLegend(clusters.map(({ path }) => path.at(-1)));
@@ -64,9 +64,6 @@ export default function ClusterPlots({ catalog, clusters, frame, playbackControl
         )}
       </figure>
       {opening}
-      <section className="cluster-playback-slot" inert={Boolean(opening)}>
-        {playbackControls}
-      </section>
     </section>
   );
 }

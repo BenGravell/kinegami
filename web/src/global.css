@@ -69,20 +69,9 @@ body {
   font-size: var(--font-size-sm);
   line-height: 1.5;
 }
-.playback {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-4);
-  padding: var(--spacing-3) var(--spacing-4);
-  background: var(--color-background-body);
-  border-top: var(--border-width) solid var(--color-text-primary);
-}
 .playback-slider {
   flex: 1;
   min-width: 0;
-}
-.playback > button {
-  min-width: 8ch;
 }
 .playback-time {
   flex: none;
@@ -886,11 +875,6 @@ footer a {
   container-type: inline-size;
 }
 
-.has-clusters .playback {
-  border-top: 0;
-  border-bottom: var(--border-width) solid var(--color-border);
-}
-
 .path-story {
   position: relative;
   isolation: isolate;
@@ -980,7 +964,7 @@ footer a {
 
 .cluster-scene-stage {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
   block-size: 100%;
   overflow: hidden;
 }
@@ -992,14 +976,6 @@ footer a {
   border-radius: var(--radius-container);
   grid-area: 1 / 1;
   min-block-size: 0;
-}
-
-.cluster-playback-slot {
-  grid-row: 2;
-}
-
-.cluster-playback-slot[inert] {
-  visibility: hidden;
 }
 
 .corpus-cluster-plots {

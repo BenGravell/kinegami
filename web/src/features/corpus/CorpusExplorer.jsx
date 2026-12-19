@@ -4,42 +4,7 @@ import {
   cancelFrame as storyCancelFrame,
 } from '../../story/storyClock.js';
 import { useCallback, useEffect, useState } from 'react';
-import { Button } from '@astryxdesign/core/Button';
-import { Slider } from '@astryxdesign/core/Slider';
 import ClusterPlots from './ClusterPlots.jsx';
-
-function Playback({ last, sampleRate, timeStart, frame, playing, onPlay, onSeek, playDisabled }) {
-  const formatTime = (value) => `${(timeStart + value / sampleRate).toFixed(1)} s`;
-  const timeWidth = Math.max(formatTime(0).length, formatTime(last).length) + 1;
-  return (
-    <section className="playback" aria-label="Playback">
-      <Button
-        size="sm"
-        variant="primary"
-        label={playing ? 'Pause' : 'Play'}
-        isDisabled={playDisabled}
-        onClick={onPlay}
-      />
-      <section className="playback-slider">
-        <Slider
-          label="Scenario time"
-          isLabelHidden
-          value={Math.floor(frame)}
-          min={0}
-          max={last}
-          step={1}
-          isDisabled={playDisabled}
-          onChange={onSeek}
-          formatValue={formatTime}
-          valueDisplay="none"
-        />
-      </section>
-      <output className="playback-time" style={{ width: `${timeWidth}ch` }}>
-        {formatTime(Math.floor(frame))}
-      </output>
-    </section>
-  );
-}
 
 function useReducedMotion() {
   const [reduced, setReduced] = useState(
@@ -62,7 +27,6 @@ function CorpusWorkspace({ catalog, catalogError, clusters, autoplay, startPhase
     autoplay && !reducedMotion ? 'grouping' : 'playback',
   );
   const [frame, setFrame] = useState(0);
-  const [startFrame, setStartFrame] = useState(0);
   const [playing, setPlaying] = useState(false);
   const last = (catalog?.frames ?? 1) - 1;
   const sampleRate = catalog?.sampleRate ?? 1;
@@ -102,12 +66,12 @@ function CorpusWorkspace({ catalog, catalogError, clusters, autoplay, startPhase
   useEffect(() => {
     if (!playing) return;
     const start = storyNow();
-    const duration = ((last - startFrame) * 1000) / sampleRate;
+    const duration = (last * 1000) / sampleRate;
     const stopProgress = duration > 0 ? startPhaseProgress('Playing paths', duration, start) : null;
     let request;
     function advance(now) {
       const elapsed = (Math.max(0, now - start) * sampleRate) / 1000;
-      const next = Math.min(last, startFrame + elapsed);
+      const next = Math.min(last, elapsed);
       setFrame(next);
       if (next < last) request = storyRequestFrame(advance);
       else setPlaying(false);
@@ -117,16 +81,7 @@ function CorpusWorkspace({ catalog, catalogError, clusters, autoplay, startPhase
       storyCancelFrame(request);
       stopProgress?.();
     };
-  }, [last, playing, sampleRate, startFrame, startPhaseProgress]);
-
-  function seek(next) {
-    setStartFrame(next);
-    setFrame(next);
-  }
-  function togglePlay() {
-    if (!playing) seek(frame >= last ? 0 : frame);
-    setPlaying(!playing);
-  }
+  }, [last, playing, sampleRate, startPhaseProgress]);
 
   const status = catalogError
     ? 'Viewer unavailable'
@@ -135,18 +90,6 @@ function CorpusWorkspace({ catalog, catalogError, clusters, autoplay, startPhase
       : !clusters
         ? 'Loading recorded paths…'
         : null;
-  const controls = catalog && (
-    <Playback
-      last={last}
-      sampleRate={sampleRate}
-      timeStart={catalog.timeStart ?? 0}
-      frame={frame}
-      playing={playing}
-      onPlay={togglePlay}
-      onSeek={seek}
-      playDisabled={!ready || opening}
-    />
-  );
 
   return (
     <section className="corpus-workspace" aria-label="Recorded drives">
@@ -167,7 +110,6 @@ function CorpusWorkspace({ catalog, catalogError, clusters, autoplay, startPhase
             catalog={catalog}
             clusters={clusters}
             frame={frame}
-            playbackControls={controls}
             opening={
               opening &&
               Opening && (
