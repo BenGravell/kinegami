@@ -5,8 +5,11 @@ import {
   setPaused as setStoryPaused,
 } from './story/storyClock.js';
 import { Button } from '@astryxdesign/core/Button';
+import { Card } from '@astryxdesign/core/Card';
+import { Grid } from '@astryxdesign/core/Grid';
 import { Icon } from '@astryxdesign/core/Icon';
 import { Popover } from '@astryxdesign/core/Popover';
+import { Text } from '@astryxdesign/core/Text';
 import { TopNav, TopNavItem } from '@astryxdesign/core/TopNav';
 import {
   ArrowLeft,
@@ -18,7 +21,16 @@ import {
   SkipBack,
   SkipForward,
 } from 'lucide-react';
-import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Component,
+  Fragment,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import ActionRepresentationFigure from './features/story/ActionRepresentationFigure.jsx';
 import SamplingFigure from './features/story/SamplingFigure.jsx';
 import TrajectoryFigure from './features/fit/TrajectoryFigure.jsx';
@@ -129,27 +141,56 @@ const chapters = [
   },
 ];
 
+function ModelComponents({ title, components }) {
+  return (
+    <Card className="car-model-card" padding={1.5}>
+      <Text as="h3" type="label" weight="bold">
+        {title}
+      </Text>
+      <dl className="car-model-components">
+        {components.map(([variable, meaning]) => (
+          <Fragment key={variable}>
+            <dt>
+              <var>{variable}</var>
+            </dt>
+            <dd>{meaning}</dd>
+          </Fragment>
+        ))}
+      </dl>
+    </Card>
+  );
+}
+
 function CarModel() {
   return (
     <section className="car-model">
       <p>
-        What if we recorded what the driver did? In this example we sample acceleration and
-        curvature once a second. Between samples, each changes linearly. The car model turns those
-        actions into a path.
+        What if we recorded what the driver did? Here we apply random piecewise-linear-in-time
+        acceleration and curvature actions. The kinematics turn those actions into a trajectory.
       </p>
-      <dl>
-        <dt>State</dt>
-        <dd>
-          <var>s</var> = (<var>x</var>, <var>y</var>, <var>θ</var>, <var>v</var>) ∈ ℝ² × S¹ × ℝ
-        </dd>
-        <dd>Position, heading and signed velocity</dd>
-        <dt>Action</dt>
-        <dd>
-          <var>u</var> = (<var>a</var>, <var>κ</var>) ∈ ℝ²
-        </dd>
-        <dd>Acceleration and curvature</dd>
-        <dt>Kinematics</dt>
-        <dd className="car-equations">
+      <Grid columns={2} gap={2}>
+        <Grid columns={1} gap={2}>
+          <ModelComponents
+            title="State"
+            components={[
+              ['x', 'x-position'],
+              ['y', 'y-position'],
+              ['θ', 'Heading'],
+              ['v', 'Signed velocity'],
+            ]}
+          />
+          <ModelComponents
+            title="Action"
+            components={[
+              ['a', 'Acceleration'],
+              ['κ', 'Curvature'],
+            ]}
+          />
+        </Grid>
+        <Card className="car-model-card car-equations" variant="muted" padding={1.5}>
+          <Text as="h3" type="label" weight="bold">
+            Kinematics
+          </Text>
           <math
             display="block"
             aria-label="x dot equals velocity times cosine of heading. y dot equals velocity times sine of heading. Heading rate equals velocity times curvature. Velocity rate equals acceleration."
@@ -167,7 +208,9 @@ function CarModel() {
                 </mtd>
                 <mtd>
                   <mi>v</mi>
-                  <mi>cos</mi>
+                  <mspace width="thinmathspace" />
+                  <mi mathvariant="normal">cos</mi>
+                  <mo>⁡</mo>
                   <mi>θ</mi>
                 </mtd>
               </mtr>
@@ -183,7 +226,9 @@ function CarModel() {
                 </mtd>
                 <mtd>
                   <mi>v</mi>
-                  <mi>sin</mi>
+                  <mspace width="thinmathspace" />
+                  <mi mathvariant="normal">sin</mi>
+                  <mo>⁡</mo>
                   <mi>θ</mi>
                 </mtd>
               </mtr>
@@ -218,8 +263,8 @@ function CarModel() {
               </mtr>
             </mtable>
           </math>
-        </dd>
-      </dl>
+        </Card>
+      </Grid>
     </section>
   );
 }
