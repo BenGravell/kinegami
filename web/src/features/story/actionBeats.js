@@ -1,5 +1,3 @@
-import { defaultErrors, windowCount } from '../../model/trajectoryErrors.js';
-
 export const actionBeats = [
   {
     id: 'actions',
@@ -17,7 +15,8 @@ export const actionBeats = [
     id: 'xyPolynomial',
     model: 'Position polynomials',
     title: 'Fit the bend',
-    introduction: `The known start fixes two terms per curve. Fit two quintics and estimate the controls from the path. Across ${windowCount} windows, mean error falls from ${(defaultErrors.positions * 100).toFixed(2)} cm to ${(defaultErrors.xyPolynomial * 100).toFixed(2)} cm.`,
+    introduction:
+      'Fit quintic polynomials to the recorded trajectory, anchored at the known start. Position error drops substantially.',
   },
   {
     id: 'actionSamples',

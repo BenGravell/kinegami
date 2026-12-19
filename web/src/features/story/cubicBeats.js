@@ -18,7 +18,7 @@ export const cubicBeats = [
     title: 'Just Right',
     model: 'Cubic actions',
     introduction:
-      'The cubic fit stays close to the recorded path. It produces less jerk than the degree-twenty fit in 97.5% of 482,970 five-second windows. Its eight coefficients take 32 bytes.',
+      'Cubic actions strike a balance between fidelity and simplicity. They stay close to the recorded path, produce smooth motion, and keep the representation compact.',
   },
 ];
 
