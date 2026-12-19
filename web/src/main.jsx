@@ -14,7 +14,7 @@ function Story() {
   }, []);
 
   return (
-    <Theme theme={themes[defaultThemeSlug]}>
+    <Theme theme={themes[defaultThemeSlug]} mode="light">
       <App />
     </Theme>
   );

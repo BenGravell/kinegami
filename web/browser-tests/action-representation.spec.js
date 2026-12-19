@@ -1,5 +1,25 @@
 import { test, expect } from '@playwright/test';
 
+test('Kinematics keeps the instrument surface and ink across system preferences', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/#car-drive');
+  const card = page.locator('.car-equations:visible');
+  for (const colorScheme of ['dark', 'light', 'dark']) {
+    await page.emulateMedia({ colorScheme });
+    await expect(page.locator('html')).toHaveCSS('color-scheme', 'light');
+    await expect(card).toHaveCSS('color-scheme', 'light');
+    const surface = await page
+      .locator('.story-evidence')
+      .evaluate((el) => getComputedStyle(el).backgroundColor);
+    const ink = await page.locator('#chapter-title').evaluate((el) => getComputedStyle(el).color);
+    await expect(card).toHaveCSS('background-color', surface);
+    await expect(card.getByRole('heading')).toHaveCSS('color', ink);
+    await expect(card.locator('math').first()).toHaveCSS('color', ink);
+  }
+});
+
 test('move through four representations to storage and Finding Lagom', async ({ page }) => {
   for (const [width, height] of [
     [320, 568],
