@@ -137,6 +137,7 @@ function Instruments({ drive, acceleration, curvature }) {
   const steering = curvature / 0.08;
   return (
     <div className="drive-instruments">
+      <Kinematics drive={drive} />
       <section className="drive-state">
         <Text as="h3" type="label" weight="bold">
           State
@@ -200,7 +201,6 @@ function Instruments({ drive, acceleration, curvature }) {
           </svg>
         </Instrument>
       </section>
-      <Kinematics drive={drive} />
     </div>
   );
 }
@@ -256,22 +256,53 @@ const equations = [
 function Kinematics({ drive }) {
   const nowRates = ratesAt(drive.time, drive.speed, drive.heading);
   return (
-    <Card className="car-equations" padding={0}>
+    <section className="car-equations">
       <Text as="h3" type="label" weight="bold">
         Kinematics
       </Text>
-      <section className="car-rates" aria-label="Rates of change over the last three seconds">
-        {equations.map(([symbol, expression, scale, unit]) => {
-          const value = nowRates[symbol];
-          const y = (rateValue) => 20 - (16 * rateValue) / scale;
-          const points = drive.history
-            .map(
-              (sample) =>
-                `${100 - (100 * (drive.time - sample.time)) / horizon},${y(sample[symbol])}`,
-            )
-            .join(' ');
-          return (
-            <section className="car-rate" key={symbol}>
+
+      {equations.map(([symbol, expression, scale, unit]) => {
+        const value = nowRates[symbol];
+        const y = (rateValue) => 20 - (16 * rateValue) / scale;
+        const points = drive.history
+          .map(
+            (sample) =>
+              `${100 - (100 * (drive.time - sample.time)) / horizon},${y(sample[symbol])}`,
+          )
+          .join(' ');
+        return (
+          <Card className="drive-instrument car-rate" variant="muted" padding={2} key={symbol}>
+            <svg
+              className="rate-trace"
+              viewBox="0 0 100 40"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M0 20H100"
+                stroke="var(--color-border)"
+                strokeDasharray="3 3"
+                vectorEffect="non-scaling-stroke"
+              />
+              <polyline
+                points={`${points} 100,${y(value)}`}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                vectorEffect="non-scaling-stroke"
+              />
+              <line
+                x1="100"
+                x2="100"
+                y1={y(value)}
+                y2={y(value)}
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeWidth="7"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
+            <section className="drive-reading">
               <math>
                 <mover>
                   <mi>{symbol}</mi>
@@ -280,40 +311,18 @@ function Kinematics({ drive }) {
                 <mo>=</mo>
                 {expression}
               </math>
-              <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
-                <path
-                  d="M0 20H100"
-                  stroke="var(--color-border)"
-                  strokeDasharray="3 3"
-                  vectorEffect="non-scaling-stroke"
-                />
-                <polyline
-                  points={`${points} 100,${y(value)}`}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  vectorEffect="non-scaling-stroke"
-                />
-                <line
-                  x1="100"
-                  x2="100"
-                  y1={y(value)}
-                  y2={y(value)}
-                  stroke="currentColor"
-                  strokeLinecap="round"
-                  strokeWidth="7"
-                  vectorEffect="non-scaling-stroke"
-                />
-              </svg>
               <strong>
-                {value > 0 ? '+' : ''}
-                {value.toFixed(2)} <small>{unit}</small>
+                ={' '}
+                <bdi>
+                  {value > 0 ? '+' : ''}
+                  {value.toFixed(2)} <small>{unit}</small>
+                </bdi>
               </strong>
             </section>
-          );
-        })}
-      </section>
-    </Card>
+          </Card>
+        );
+      })}
+    </section>
   );
 }
 
@@ -371,8 +380,7 @@ export default function ActionRepresentationFigure({
         {children}
         <p>
           What if we recorded what the driver did? Acceleration changes velocity. Curvature changes
-          heading as the car travels. Each curve shows the last three seconds, with a dot at the
-          current rate.
+          heading as the car travels. Kinematics shows how fast each part of the state is changing.
         </p>
       </header>
       <section className="story-evidence" aria-label="Trajectory representation interactive figure">

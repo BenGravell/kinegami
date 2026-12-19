@@ -11,10 +11,12 @@ test('Kinematics keeps the instrument surface and ink across system preferences'
     await expect(page.locator('html')).toHaveCSS('color-scheme', 'light');
     await expect(card).toHaveCSS('color-scheme', 'light');
     const surface = await page
-      .locator('.story-evidence')
+      .locator('.drive-action .drive-instrument')
+      .first()
       .evaluate((el) => getComputedStyle(el).backgroundColor);
     const ink = await page.locator('#chapter-title').evaluate((el) => getComputedStyle(el).color);
-    await expect(card).toHaveCSS('background-color', surface);
+    await expect(card.locator('.car-rate')).toHaveCount(4);
+    await expect(card.locator('.car-rate').first()).toHaveCSS('background-color', surface);
     await expect(card.getByRole('heading')).toHaveCSS('color', ink);
     await expect(card.locator('math').first()).toHaveCSS('color', ink);
   }
