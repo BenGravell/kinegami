@@ -1914,6 +1914,11 @@ footer a {
   );
   color: var(--color-text-primary);
 }
+.highway-visibility .highway-visibility-toggle:disabled {
+  background: var(--color-background-muted);
+  border-color: var(--color-border);
+  color: var(--color-text-muted);
+}
 .highway-figure {
   margin: 0;
   min-width: 0;
@@ -2319,7 +2324,9 @@ footer a {
 .mission-leg-controls > button {
   flex: 1;
 }
-.mission-leg-controls > button:disabled {
+.mission-leg-controls > button:disabled,
+.mission select:disabled,
+.highway-visibility-trigger:disabled {
   background: var(--color-background-muted);
   color: var(--color-text-muted);
   border-color: var(--color-border);
@@ -2344,16 +2351,15 @@ footer a {
   width: max-content;
   transform: translate(-50%, -50%);
   z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-2);
   white-space: nowrap;
 }
-.mission-completion > strong {
-  position: absolute;
-  bottom: calc(100% + var(--spacing-2));
-  left: 50%;
-  transform: translateX(-50%);
-  color: var(--color-background-surface);
+.mission-completion-banner {
+  color: var(--color-text-primary);
   font-size: var(--font-size-lg);
-  text-shadow: 0 0.1em 0.35em var(--color-text-primary);
 }
 .mission-completion > .mission-reset-button {
   --color-accent: var(--color-text-accent);

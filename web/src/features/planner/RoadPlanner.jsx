@@ -339,7 +339,9 @@ function MissionCompletion({ onReset }) {
         ))}
       </svg>
       <figcaption className="mission-completion">
-        <strong role="status">Mission complete!</strong>
+        <Card className="mission-completion-banner" padding={3}>
+          <strong role="status">Mission complete!</strong>
+        </Card>
         <Button
           className="mission-reset-button"
           label="Reset mission"
@@ -379,6 +381,7 @@ function Simulation({ bank, running }) {
     );
     return () => window.clearInterval(timer);
   }, [bank, running, state.complete]);
+  const visibilityDrawerOpen = visibilityOpen && !state.complete;
   const { ego, plan, road } = state;
   const currentLimit = road.limitAt(ego.x);
   const leg = road.legs.findLastIndex((l) => l.s <= ego.x);
@@ -398,6 +401,7 @@ function Simulation({ bank, running }) {
         type="multiple"
         orientation="vertical"
         size="sm"
+        isDisabled={state.complete}
         value={Object.keys(visibility).filter((key) => visibility[key])}
         onChange={(selected) =>
           setVisibility((current) =>
@@ -420,7 +424,7 @@ function Simulation({ bank, running }) {
   );
   return (
     <section
-      className={`highway-panel${visibilityOpen ? ' visibility-open' : ''}`}
+      className={`highway-panel${visibilityDrawerOpen ? ' visibility-open' : ''}`}
       aria-label="Neighborhood driving simulation"
     >
       <header className="highway-controls">
@@ -484,6 +488,7 @@ function Simulation({ bank, running }) {
             <select
               aria-label="Jump to leg"
               value={leg}
+              disabled={state.complete}
               onChange={(event) => setState(startMission(Number(event.target.value)))}
             >
               {road.legs.map((item, i) => (
@@ -502,14 +507,14 @@ function Simulation({ bank, running }) {
                 className="highway-scene-button"
                 label="Previous leg"
                 icon={<StepBack size={16} />}
-                isDisabled={leg <= 0}
+                isDisabled={state.complete || leg <= 0}
                 onClick={() => setState(startMission(leg - 1))}
               />
               <IconButton
                 className="highway-scene-button"
                 label="Next leg"
                 icon={<StepForward size={16} />}
-                isDisabled={!next}
+                isDisabled={state.complete || !next}
                 onClick={() => setState(startMission(leg + 1))}
               />
             </section>
@@ -524,11 +529,19 @@ function Simulation({ bank, running }) {
           className="highway-visibility-trigger highway-scene-button"
           label="Scene visibility"
           icon={<SlidersHorizontal size={16} />}
-          aria-expanded={visibilityOpen}
+          aria-expanded={visibilityDrawerOpen}
           aria-controls="scene-visibility-panel"
+          isDisabled={state.complete}
           onClick={() => setVisibilityOpen(true)}
         />
-        {state.complete && <MissionCompletion onReset={() => setState(startMission())} />}
+        {state.complete && (
+          <MissionCompletion
+            onReset={() => {
+              setVisibilityOpen(false);
+              setState(startMission());
+            }}
+          />
+        )}
       </figure>
       <div
         className="highway-visibility-mobile"
@@ -540,7 +553,7 @@ function Simulation({ bank, running }) {
           id="scene-visibility-panel"
           className="highway-visibility-drawer"
           aria-label="Scene visibility"
-          inert={!visibilityOpen}
+          inert={!visibilityDrawerOpen}
         >
           <div className="highway-visibility-drawer-header">
             <strong>Scene visibility</strong>

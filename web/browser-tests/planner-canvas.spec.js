@@ -134,6 +134,11 @@ test('mission completion celebrates, dims the scene and offers a centered reset'
   await expect(canvas).toHaveCSS('filter', 'grayscale(1) brightness(0.48)');
   await expect(scene.locator('.mission-completion')).toHaveCSS('opacity', '1');
   await expect(next).toBeDisabled();
+  await expect(previous).toBeDisabled();
+  await expect(jump).toBeDisabled();
+  await expect(
+    page.locator('.highway-visibility-desktop').getByRole('button', { name: 'Ego' }),
+  ).toBeDisabled();
   await page.locator('.story-playback').click();
 
   for (const viewport of [
@@ -141,11 +146,14 @@ test('mission completion celebrates, dims the scene and offers a centered reset'
     { width: 390, height: 844 },
   ]) {
     await page.setViewportSize(viewport);
+    if (viewport.width < 640) {
+      await expect(scene.getByRole('button', { name: 'Scene visibility' })).toBeDisabled();
+    }
     await expect
       .poll(() =>
         scene.evaluate((figure) => {
           const surface = figure.querySelector('canvas').getBoundingClientRect();
-          const button = figure.querySelector('.mission-reset-button').getBoundingClientRect();
+          const button = figure.querySelector('.mission-completion').getBoundingClientRect();
           return Math.max(
             Math.abs(button.x + button.width / 2 - (surface.x + surface.width / 2)),
             Math.abs(button.y + button.height / 2 - (surface.y + surface.height / 2)),
@@ -153,6 +161,9 @@ test('mission completion celebrates, dims the scene and offers a centered reset'
         }),
       )
       .toBeLessThan(1);
+    const banner = await scene.locator('.mission-completion-banner').boundingBox();
+    const button = await reset.boundingBox();
+    expect(banner.y + banner.height).toBeLessThan(button.y);
   }
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -161,6 +172,7 @@ test('mission completion celebrates, dims the scene and offers a centered reset'
   await expect(reset).toHaveCount(0);
   await expect(canvas).toHaveCSS('filter', 'none');
   await expect(jump).toHaveValue('0');
+  await expect(jump).toBeEnabled();
   await expect(previous).toBeDisabled();
   await expect(next).toBeEnabled();
 });
