@@ -1,6 +1,7 @@
 import { Collapsible } from '@astryxdesign/core/Collapsible';
 import { List, ListItem } from '@astryxdesign/core/List';
 import { Text } from '@astryxdesign/core/Text';
+import { plannerCostTerms } from './costTerms.js';
 
 export default function HighwayAbout() {
   return (
@@ -60,37 +61,18 @@ export default function HighwayAbout() {
         className="highway-details"
       >
         <Text as="p" type="body">
-          The score combines four terms.
+          The cost chart uses four icons to show the terms that make up the score. Higher bars
+          indicate more progress or lower penalties.
         </Text>
-        <List listStyle="disc" density="compact">
-          <ListItem
-            label={
-              <Text type="body">Forward progress rewards distance along the selected route.</Text>
-            }
-          />
-          <ListItem
-            label={
-              <Text type="body">
-                Road boundary penalty grows quadratically when a path approaches or crosses the
-                edge.
-              </Text>
-            }
-          />
-          <ListItem
-            label={
-              <Text type="body">
-                Traffic penalty grows quadratically as predicted separation from another car
-                shrinks.
-              </Text>
-            }
-          />
-          <ListItem
-            label={
-              <Text type="body">
-                The speed penalty increases above the local target, which falls before tight turns.
-              </Text>
-            }
-          />
+        <List density="compact" edge="flush">
+          {plannerCostTerms.map(({ term, Icon, description }) => (
+            <ListItem
+              key={term}
+              startContent={<Icon size={20} aria-hidden="true" />}
+              align="first-line"
+              label={<Text type="body">{description}</Text>}
+            />
+          ))}
         </List>
         <Text as="p" type="body">
           Boundary and traffic penalties are summed across the rollout.

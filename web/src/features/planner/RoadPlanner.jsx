@@ -15,6 +15,7 @@ import {
   strokePath,
 } from '../../visualization/trajectoryDrawing.js';
 import useSceneCanvas from '../../visualization/useSceneCanvas.js';
+import { plannerCostTerms } from './costTerms.js';
 import { speedLimit, trafficPose } from './roadPlanner.js';
 import {
   crossingStreets,
@@ -58,12 +59,6 @@ const plotOffset = (g) => 50 * Math.max(-1, Math.min(1, g / accelerationLimit));
 const speedGaugeMax = speedLimit * 1.25;
 
 function PlannerMetrics({ ego, terms, candidates, trail }) {
-  const rows = [
-    ['Progress', 'progress', 100],
-    ['Road Safety', 'roadPenalty', 50000],
-    ['Traffic Safety', 'trafficPenalty', 50000],
-    ['Speed Limit', 'speedLimitPenalty', 100],
-  ];
   const longitudinal = (ego.longitudinalAcceleration ?? 0) / 9.81;
   const lateral = (ego.lateralAcceleration ?? 0) / 9.81;
   const costBarFraction = (value, term, limit) => {
@@ -134,10 +129,11 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
           className="highway-cost-chart"
           viewBox="0 0 280 120"
           role="img"
-          aria-label="Cost terms for the selected trajectory and candidate trajectories; higher bars indicate more progress or lower penalties. Fixed limits are 100 for progress and speed limit penalty, and 50,000 for each safety penalty"
+          aria-label="Cost terms for the selected trajectory and candidate trajectories, from left to right: progress, road safety, traffic safety, and speed limit. Higher bars indicate more progress or lower penalties. Fixed limits are 100 for progress and speed limit penalty, and 50,000 for each safety penalty."
         >
-          {rows.map(([label, term, limit], index) => (
-            <g key={label} transform={`translate(${index * 70} 0)`}>
+          {plannerCostTerms.map(({ label, term, limit, Icon }, index) => (
+            <g key={term} transform={`translate(${index * 70} 0)`}>
+              <title>{label}</title>
               <rect x="2" y="16" width="66" height="80" fill="white" />
               <rect
                 x="2"
@@ -160,13 +156,7 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
                   />
                 );
               })}
-              <text x="35" y="105" textAnchor="middle">
-                {label.split(' ').map((word, wordIndex) => (
-                  <tspan key={word} x="35" dy={wordIndex === 0 ? 0 : 11}>
-                    {word}
-                  </tspan>
-                ))}
-              </text>
+              <Icon x="23" y="96" size={24} aria-hidden="true" />
             </g>
           ))}
         </svg>
@@ -193,8 +183,6 @@ const sceneLayers = {
   grid: 'Grid',
   collisions: 'Collisions',
   minimap: 'Minimap',
-  labels: 'Map labels',
-  controls: 'Mission controls',
 };
 
 function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths) {
@@ -433,88 +421,45 @@ function Simulation({ bank, running }) {
         </span>
       </header>
       <figure className="highway-figure">
-        {(visibility.minimap || visibility.controls) && (
+        {visibility.minimap && (
           <nav className="mission" aria-label="Davis mission">
-            {visibility.minimap && (
-              <svg
-                viewBox={wide ? '-700 -850 2100 1900' : '-530 -785 1330 1250'}
-                role="img"
-                aria-label="Davis street map and current position"
-              >
-                {streetLayer}
-                <polyline
-                  points={road.overview}
-                  fill="none"
-                  stroke="var(--color-text-accent)"
-                  strokeWidth="21"
-                  strokeLinejoin="round"
-                />
-                {visibility.labels && (
-                  <g
-                    fontSize={wide ? 126 : 82}
-                    fontWeight="bold"
-                    fill="var(--color-text-primary)"
-                    stroke="var(--color-background-surface)"
-                    strokeWidth="23"
-                    paintOrder="stroke"
-                  >
-                    <text x="-380" y="-550">
-                      3rd St
-                    </text>
-                    <text x="285" y="-125" transform="rotate(-44 285 -125)">
-                      I-80
-                    </text>
-                    <text x="-170" y="58" transform="rotate(32 -170 58)">
-                      Richards
-                    </text>
-                    <text x={wide ? 1150 : 635} y={wide ? -360 : -535}>
-                      N↑
-                    </text>
-                  </g>
-                )}
-                <circle
-                  cx={here.x}
-                  cy={here.y}
-                  r={wide ? 55 : 38}
-                  fill="var(--color-text-primary)"
-                  stroke="var(--color-background-surface)"
-                  strokeWidth="14"
-                />
-                <path
-                  transform={`translate(${here.x} ${here.y}) rotate(${(here.heading * 180) / Math.PI}) scale(${wide ? 1.6 : 1})`}
-                  d="M 75 0 L -25 -34 L -10 0 L -25 34 Z"
-                  fill="var(--color-text-primary)"
-                  stroke="var(--color-background-surface)"
-                  strokeWidth="9"
-                />
-              </svg>
-            )}
-            {visibility.controls && (
-              <>
-                <select
-                  aria-label="Jump to leg"
-                  value={leg}
-                  onChange={(event) => setState(startMission(Number(event.target.value)))}
-                >
-                  {road.legs.map((item, i) => (
-                    <option key={i} value={i}>
-                      {i + 1}.{' '}
-                      {i === 0
-                        ? 'Highway pass'
-                        : i === road.legs.length - 1
-                          ? 'Freeway return'
-                          : item.name}
-                    </option>
-                  ))}
-                </select>
-                <Button
-                  className="highway-scene-button"
-                  icon={next ? <StepForward size={16} /> : <RotateCcw size={16} />}
-                  label={next ? 'Next leg' : 'Replay'}
-                  onClick={() => setState(startMission(next ? leg + 1 : 0))}
-                />
-              </>
-            )}
+            <svg
+              viewBox={wide ? '-700 -850 2100 1900' : '-530 -785 1330 1250'}
+              role="img"
+              aria-label="Davis street map and current position"
+            >
+              {streetLayer}
+              <polyline
+                points={road.overview}
+                fill="none"
+                stroke="var(--color-text-accent)"
+                strokeWidth="21"
+                strokeLinejoin="round"
+              />
+              <circle cx={here.x} cy={here.y} r={wide ? 55 : 38} fill="black" />
+            </svg>
+            <select
+              aria-label="Jump to leg"
+              value={leg}
+              onChange={(event) => setState(startMission(Number(event.target.value)))}
+            >
+              {road.legs.map((item, i) => (
+                <option key={i} value={i}>
+                  {i + 1}.{' '}
+                  {i === 0
+                    ? 'Highway pass'
+                    : i === road.legs.length - 1
+                      ? 'Freeway return'
+                      : item.name}
+                </option>
+              ))}
+            </select>
+            <Button
+              className="highway-scene-button"
+              icon={next ? <StepForward size={16} /> : <RotateCcw size={16} />}
+              label={next ? 'Next leg' : 'Replay'}
+              onClick={() => setState(startMission(next ? leg + 1 : 0))}
+            />
           </nav>
         )}
         <canvas

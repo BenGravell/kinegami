@@ -61,6 +61,9 @@ test('single mission map follows the car and supports jumping between legs', asy
   const map = page.getByRole('navigation', { name: 'Davis mission' });
   const marker = map.locator('circle');
   await expect(marker).toBeVisible();
+  await expect(marker).toHaveCSS('fill', 'rgb(0, 0, 0)');
+  await expect(marker).toHaveCSS('stroke', 'none');
+  await expect(map.locator(':scope > svg path')).toHaveCount(0);
   await expect(map.getByText('© OpenStreetMap contributors')).toHaveCount(0);
   await page.getByRole('button', { name: 'About the planner' }).click();
   await page.getByRole('button', { name: 'About the map' }).click();
@@ -69,6 +72,7 @@ test('single mission map follows the car and supports jumping between legs', asy
   const start = await marker.getAttribute('cx');
   await expect(map.getByRole('combobox')).toHaveCount(1);
   await expect(map.getByLabel('Mission route')).toHaveCount(0);
+  const jump = map.getByLabel('Jump to leg');
   const skip = map.getByRole('button', { name: 'Next leg' });
   const limit = page.locator('.highway-limit-callout');
   const tick = page.locator('.highway-limit-mark');
@@ -80,15 +84,14 @@ test('single mission map follows the car and supports jumping between legs', asy
   await expect(tick).not.toHaveAttribute('transform', freewayAngle);
   await skip.click();
   await skip.click();
-  await expect(map.locator('strong')).toHaveText('E Street');
+  await expect(jump.locator('option:checked')).toHaveText('4. E Street');
   await expect(marker).not.toHaveAttribute('cx', start);
   await page.setViewportSize({ width: 390, height: 844 });
-  const jump = map.getByLabel('Jump to leg');
   await expect(skip.locator('svg')).toBeVisible();
   await jump.selectOption({ label: '10. Freeway return' });
   await expect(limit).toBeVisible();
   await expect(tick).toBeVisible();
-  await expect(map.getByText('Right lane · 0 passes')).toBeVisible();
+  await expect(jump).toHaveValue('9');
   await expect(map.getByRole('button', { name: 'Replay' })).toBeVisible();
   const box = await map.boundingBox();
   const view = await page.locator('.highway-figure').boundingBox();
@@ -96,30 +99,76 @@ test('single mission map follows the car and supports jumping between legs', asy
   expect(box.y + box.height).toBeLessThanOrEqual(view.y + view.height);
 });
 
-test('map and mission controls can be hidden separately and restored on mobile', async ({
-  page,
-}) => {
+test('Minimap toggles the entire mission box on desktop and mobile', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 760 });
   await page.goto('/#highway');
   const panel = page.locator('.highway-visibility-desktop');
-  const toggle = (name) => panel.getByRole('button', { name, exact: true }).click();
-  const map = page.locator('.mission > svg');
-  const controls = page.getByLabel('Jump to leg');
+  const mission = page.getByRole('navigation', { name: 'Davis mission' });
+  const map = mission.locator('svg').first();
+  const controls = mission.getByLabel('Jump to leg');
   await expect(map).toBeVisible();
-  await toggle('Map labels');
   await expect(map.locator('text')).toHaveCount(0);
   await expect(map.locator('circle')).toBeVisible();
-  await toggle('Minimap');
-  await expect(map).toBeHidden();
   await expect(controls).toBeVisible();
-  await toggle('Mission controls');
-  await expect(page.locator('.mission')).toBeHidden();
+  await expect(panel.getByRole('button', { name: 'Map labels', exact: true })).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: 'Mission controls', exact: true })).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Minimap', exact: true }).click();
+  await expect(mission).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 720 });
-  await page.locator('.highway-visibility-trigger').click();
   const drawer = page.locator('.highway-visibility-drawer');
-  for (const name of ['Minimap', 'Map labels', 'Mission controls'])
-    await drawer.getByRole('button', { name, exact: true }).click();
-  await drawer.getByRole('button', { name: 'Close scene visibility' }).click();
-  await expect(map.locator('text').first()).toBeVisible();
+  const toggleOnMobile = async () => {
+    await page.locator('.highway-visibility-trigger').click();
+    await drawer.getByRole('button', { name: 'Minimap', exact: true }).click();
+    await drawer.getByRole('button', { name: 'Close scene visibility' }).click();
+  };
+  await toggleOnMobile();
+  await expect(map).toBeVisible();
   await expect(controls).toBeVisible();
+  await toggleOnMobile();
+  await expect(mission).toHaveCount(0);
+});
+
+test('mission overlay fits without scrolling as the scene gets shorter', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 850 });
+  await page.goto('/#highway');
+  const mission = page.getByRole('navigation', { name: 'Davis mission' });
+  await expect(mission).toBeVisible();
+  await expect(mission).toHaveCSS('overflow', 'clip');
+  for (const viewport of [
+    { width: 1366, height: 850 },
+    { width: 1024, height: 550 },
+    { width: 800, height: 600 },
+    { width: 390, height: 568 },
+    { width: 390, height: 480 },
+  ]) {
+    await page.setViewportSize(viewport);
+    const sizes = await mission.evaluate((element) => ({
+      scrollWidth: element.scrollWidth,
+      clientWidth: element.clientWidth,
+      scrollHeight: element.scrollHeight,
+      clientHeight: element.clientHeight,
+    }));
+    const description = JSON.stringify({ viewport, sizes });
+    expect(sizes.scrollWidth, description).toBeLessThanOrEqual(sizes.clientWidth);
+    expect(sizes.scrollHeight, description).toBeLessThanOrEqual(sizes.clientHeight);
+  }
+});
+
+test('planner cost bars use the same icons as the cost function explanation', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 850 });
+  await page.goto('/#highway');
+  const chart = page.locator('.highway-cost-chart');
+  await expect(chart).toBeVisible();
+  await expect(chart.locator('text')).toHaveCount(0);
+  const icons = ['arrow-right', 'fence', 'car-front', 'gauge'];
+  for (const icon of icons) {
+    await expect(chart.locator(`svg.lucide-${icon}`)).toBeVisible();
+  }
+
+  await page.getByRole('button', { name: 'About the planner' }).click();
+  await page.getByRole('button', { name: 'About the cost function' }).click();
+  const about = page.locator('#highway-about');
+  for (const icon of icons) {
+    await expect(about.locator(`svg.lucide-${icon}`)).toBeVisible();
+  }
 });
