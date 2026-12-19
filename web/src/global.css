@@ -2017,14 +2017,13 @@ footer a {
 :is(button, .story-actions > a, .story-contents a):not(:disabled):not(
     [aria-disabled='true']
   ):active {
-  translate: 0 calc(var(--spacing-1) / 2);
-  box-shadow: inset 0 var(--border-width) var(--spacing-1) var(--color-border);
+  box-shadow:
+    inset 0 var(--spacing-1) var(--spacing-1) var(--color-border),
+    inset 0 calc(-1 * var(--border-width)) var(--border-width) var(--color-background-surface);
 }
 @media (prefers-reduced-motion: no-preference) {
   :is(button, .story-actions > a, .story-contents a):not(:disabled):not([aria-disabled='true']) {
-    transition:
-      translate 100ms ease,
-      box-shadow 100ms ease;
+    transition: box-shadow 100ms ease;
   }
 }
 .highway-visibility-desktop {
