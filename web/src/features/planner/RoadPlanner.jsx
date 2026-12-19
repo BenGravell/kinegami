@@ -465,12 +465,14 @@ function Simulation({ bank, running }) {
             </select>
             <section className="mission-leg-controls" aria-label="Leg navigation">
               <IconButton
+                className="highway-scene-button"
                 label="Previous leg"
                 icon={<StepBack size={16} />}
                 isDisabled={leg <= 0}
                 onClick={() => setState(startMission(leg - 1))}
               />
               <IconButton
+                className="highway-scene-button"
                 label={next ? 'Next leg' : 'Replay'}
                 icon={next ? <StepForward size={16} /> : <RotateCcw size={16} />}
                 onClick={() => setState(startMission(next ? leg + 1 : 0))}
