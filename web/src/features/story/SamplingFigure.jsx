@@ -4,7 +4,6 @@ import { now } from '../../story/storyClock.js';
 
 const tour = [1, 1, 2, 3, 3, 5, 7, 11, 15, 20, 20, 20, 11, 5, 3, 3, 3];
 const highlights = new Set([0, 1, 3, 20]);
-const degreeNames = ['Constant', 'Linear', 'Quadratic', 'Cubic', 'Quartic', 'Quintic'];
 const methods = [
   ['positions', 'Position samples', '6 4'],
   ['xyPolynomial', 'Position polynomials', ''],
@@ -67,7 +66,6 @@ function PayloadPlot({ rows, selected, select }) {
     },
   ];
 
-  const describe = (degree) => degreeNames[degree] ?? 'Degree ' + degree;
   return (
     <section className="payload-plot">
       <svg
@@ -175,11 +173,6 @@ function PayloadPlot({ rows, selected, select }) {
             ))}
           </div>
         </section>
-        <small>
-          XY · {row.positionsCount} positions · {describe(row.xyDegree)}
-          <br />
-          Actions · {row.actionDegree + 1} pairs · {describe(row.actionDegree)}
-        </small>
         {methods.map(([key, label, dash]) => (
           <p key={key} className={key}>
             <svg aria-hidden="true" viewBox="0 0 24 6">
@@ -229,8 +222,15 @@ export default function SamplingFigure({ scene, autoplay, onExplore, startPhaseP
         />
         <output>{rows[index].bytes} bytes</output>
       </label>
-      <details>
-        <summary>How do we compare the four?</summary>
+    </figure>
+  );
+}
+
+export function SamplingExplanation() {
+  return (
+    <details className="sampling-explanation">
+      <summary>How do we compare the four?</summary>
+      <div>
         <p>
           Each square represents one 32-bit float (IEEE 754 binary32). We already know the starting
           position, heading and speed. At 32 bytes we can store four more positions, four action
@@ -259,7 +259,7 @@ export default function SamplingFigure({ scene, autoplay, onExplore, startPhaseP
           mean square of their combined rate of change within each window, then average across
           windows. Lower values mean smoother motion. The jerk axis is logarithmic.
         </p>
-      </details>
-    </figure>
+      </div>
+    </details>
   );
 }

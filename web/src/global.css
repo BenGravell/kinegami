@@ -1666,7 +1666,7 @@ footer a {
   position: relative;
   grid-template-rows: minmax(0, 1fr) auto auto;
 }
-.story-action-representation details[open] {
+.story-action-representation .action-turn details[open] {
   position: absolute;
   max-block-size: calc(100% - 2 * var(--spacing-2));
   overflow-y: auto;
@@ -1675,6 +1675,27 @@ footer a {
   padding: var(--spacing-2);
   border: var(--border-width) solid var(--color-border);
   background: var(--color-background-surface);
+}
+.sampling-explanation {
+  position: relative;
+  margin-top: var(--spacing-2);
+  font-size: var(--font-size-sm);
+}
+.sampling-explanation summary {
+  cursor: pointer;
+}
+.sampling-explanation > div {
+  position: absolute;
+  z-index: 2;
+  max-height: min(60dvh, 30rem);
+  overflow-y: auto;
+  padding: var(--spacing-3);
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-background-surface);
+  box-shadow: 0 0.25rem 1rem #0003;
+}
+.sampling-explanation > div p + p {
+  margin-top: var(--spacing-2);
 }
 @media (max-width: 57rem) {
   .story-action-representation .action-turn {
@@ -2211,11 +2232,9 @@ footer a {
 .payload-plot aside p {
   font-size: var(--font-size-sm);
 }
-.payload-plot aside small {
-  line-height: 1.2;
-}
 .payload-plot aside {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--spacing-3);
   padding: var(--spacing-3);
   background: var(--color-background-muted);
@@ -2240,6 +2259,8 @@ footer a {
 .payload-squares {
   display: grid;
   grid-template-columns: repeat(17, 1fr);
+  grid-template-rows: repeat(6, 1fr);
+  aspect-ratio: 17 / 6;
   gap: 0.08rem;
   margin-top: 0.25rem;
 }
@@ -2261,6 +2282,10 @@ footer a {
   accent-color: var(--fit-ink);
   cursor: pointer;
 }
+.payload-scrubber output {
+  min-inline-size: 9ch;
+  text-align: end;
+}
 @media (prefers-reduced-motion: no-preference) {
   .payload-focus {
     animation: mark-payload 0.4s ease-out;
@@ -2278,15 +2303,13 @@ footer a {
     grid-template-rows: minmax(0, 1fr) auto;
   }
   .payload-plot aside {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.25rem;
     padding: 0.35rem;
     border-inline: none;
     border-block-start: 2px solid currentColor;
   }
   .payload-plot aside p,
-  .payload-plot aside p strong,
-  .payload-plot aside small {
+  .payload-plot aside p strong {
     font-size: var(--font-size-xs);
     line-height: 1.1;
   }

@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import ActionRepresentationFigure from './features/story/ActionRepresentationFigure.jsx';
-import SamplingFigure from './features/story/SamplingFigure.jsx';
+import SamplingFigure, { SamplingExplanation } from './features/story/SamplingFigure.jsx';
 import TrajectoryFigure from './features/fit/TrajectoryFigure.jsx';
 import CoverTrajectories from './features/story/CoverTrajectories.jsx';
 import HighwayAbout from './features/planner/HighwayAbout.jsx';
@@ -508,6 +508,7 @@ export default function App() {
                   <section key={scene.id} aria-hidden={index !== beat}>
                     {scene.title !== chapter.title && <h2>{scene.title}</h2>}
                     <p>{scene.introduction}</p>
+                    {scene.id === 'polynomials' && <SamplingExplanation />}
                   </section>
                 ))}
               </section>
