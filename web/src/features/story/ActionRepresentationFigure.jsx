@@ -79,6 +79,31 @@ function drawDrive(ctx, colors, width, height, drive, forecast) {
   drawVehicle(ctx, 0, 0, 0, colors);
 }
 
+function PoseGauge({ x, y, heading }) {
+  const degrees = (heading * 180) / Math.PI;
+  return (
+    <Card className="drive-pose highway-kpi" variant="muted" padding={2}>
+      <svg className="highway-kpi-icon" viewBox="0 0 48 48" aria-hidden="true">
+        <circle cx="24" cy="24" r="19" fill="white" stroke="var(--color-border)" strokeWidth="4" />
+        <path d="M5 24H43 M24 5V43" stroke="var(--color-border)" />
+        <path
+          d="M40 24 13 16 18 24 13 32Z"
+          fill="currentColor"
+          transform={`rotate(${-degrees} 24 24)`}
+        />
+      </svg>
+      <dl aria-label="Vehicle pose">
+        <dt>x</dt>
+        <dd>{x.toFixed(1)} m</dd>
+        <dt>y</dt>
+        <dd>{y.toFixed(1)} m</dd>
+        <dt>Heading</dt>
+        <dd>{Math.round(degrees)}°</dd>
+      </dl>
+    </Card>
+  );
+}
+
 function Pedal({ label, value, kind, color }) {
   return (
     <div className={`drive-pedal drive-pedal-${kind}`}>
@@ -154,20 +179,23 @@ export default function ActionRepresentationFigure({
           role="img"
           aria-label="Grey shows the past path. The next three seconds assume constant steering and pedal inputs. Blue shows a speed gain and orange a speed loss relative to now."
         />
-        <Card className="drive-speed highway-kpi" variant="muted" padding={2}>
-          <SpeedGauge value={drive.speed} max={25} />
-          <strong>
-            {drive.speed.toFixed(1)} <span>m/s</span>
-          </strong>
-        </Card>
+        <div className="drive-instruments">
+          <PoseGauge x={drive.x} y={drive.y} heading={drive.heading} />
+          <Card className="drive-speed highway-kpi" variant="muted" padding={2}>
+            <SpeedGauge value={drive.speed} max={25} />
+            <strong>
+              {drive.speed.toFixed(1)} <span>m/s</span>
+            </strong>
+          </Card>
+        </div>
         <section className="drive-legend" aria-label="Trajectory legend">
           <p>
             <span className="drive-legend-swatch drive-legend-past" aria-hidden="true" />
-            Past trajectory ({(drive.time - drive.trailTimes[0]).toFixed(1)} s)
+            Past Trajectory (3s)
           </p>
           <p>
             <span className="drive-legend-swatch drive-legend-future" aria-hidden="true" />
-            Future trajectory (3 s predicted with constant actions)
+            Future Predicted Trajectory (3s)
           </p>
           <p>
             <span className="drive-legend-swatch drive-legend-blue" aria-hidden="true" />

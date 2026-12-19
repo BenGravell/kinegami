@@ -1448,6 +1448,7 @@ footer a {
   padding-block-start: var(--spacing-2);
 }
 .drive-stage {
+  container-type: inline-size;
   position: relative;
   overflow: hidden;
   background: var(--color-background-muted);
@@ -1459,22 +1460,46 @@ footer a {
   width: 100%;
   height: clamp(16rem, 46dvh, 34rem);
 }
-.drive-speed.highway-kpi {
+.drive-instruments {
   position: absolute;
   top: 1rem;
   right: 1rem;
+  display: flex;
+  gap: var(--spacing-2);
+  font-variant-numeric: tabular-nums;
+}
+.drive-pose dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  column-gap: var(--spacing-2);
+  margin: 0;
+  min-width: 7rem;
+  line-height: 1.4;
+}
+.drive-pose dt {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+.drive-pose dd {
+  margin: 0;
+  text-align: right;
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.drive-speed.highway-kpi {
   display: grid;
   justify-items: center;
   gap: 0.3rem;
   color: var(--color-text-primary);
-  font-variant-numeric: tabular-nums;
   width: 7rem;
 }
 .drive-stage .drive-legend {
   position: absolute;
   top: var(--spacing-3);
   left: var(--spacing-3);
-  max-width: min(60%, 22rem);
+  max-width: min(calc(100% - 23rem), 22rem);
   color: var(--color-text-primary);
   font-size: var(--font-size-sm);
   line-height: 1.3;
@@ -1677,11 +1702,18 @@ footer a {
     height: 100%;
   }
 }
-@media (max-height: 40rem) and (orientation: portrait) {
+@container (max-width: 39rem) {
+  .drive-instruments {
+    top: var(--spacing-2);
+    right: var(--spacing-2);
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--spacing-1);
+  }
   .drive-stage .drive-legend {
     inset-block-start: var(--spacing-2);
     inset-inline-start: var(--spacing-2);
-    max-width: 65%;
+    max-width: calc(100% - 11.5rem);
     gap: var(--spacing-1);
   }
   .drive-stage .drive-legend p {
@@ -1693,13 +1725,35 @@ footer a {
     width: 1rem;
   }
   .drive-speed.highway-kpi {
-    inset-block-start: var(--spacing-2);
-    inset-inline-end: var(--spacing-2);
-    width: 5rem;
+    display: flex;
+    width: auto;
   }
+  .drive-speed strong {
+    font-size: 1rem;
+  }
+  .drive-pose dl {
+    min-width: 6rem;
+    column-gap: var(--spacing-1);
+  }
+  .drive-pose dd {
+    font-size: var(--font-size-xs);
+  }
+  .drive-pose .highway-kpi-icon,
   .drive-speed .highway-speed-gauge {
     width: 2rem;
     height: 2rem;
+  }
+}
+@media (max-height: 40rem) and (orientation: portrait) {
+  .drive-instruments .highway-kpi {
+    padding: 2px var(--spacing-1);
+  }
+  .drive-pose dl {
+    line-height: 1.15;
+  }
+  .drive-speed .highway-speed-gauge {
+    width: 1.5rem;
+    height: 1.5rem;
   }
   .drive-hud {
     bottom: var(--spacing-2);
