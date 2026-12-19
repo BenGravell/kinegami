@@ -2064,9 +2064,28 @@ footer a {
     display: none;
   }
 }
-.highway-info-button {
+.story-road h1 > :has(> .highway-info-button) {
   margin-inline-start: var(--spacing-2);
   vertical-align: middle;
+  translate: 0 calc((1ex - 1cap) / 2);
+}
+.highway-info-button {
+  font: inherit;
+  inline-size: 1cap;
+  block-size: 1cap;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: 0;
+}
+.highway-info-button span:has(> svg) {
+  font: inherit;
+  inline-size: 1cap;
+  block-size: 1cap;
+}
+.highway-info-button svg {
+  inline-size: 100%;
+  block-size: 100%;
+  flex: none;
 }
 .highway-about {
   max-height: 65dvh;

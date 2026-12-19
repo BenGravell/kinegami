@@ -661,7 +661,7 @@ export default function App() {
                     variant="ghost"
                     size="sm"
                     isIconOnly
-                    icon={<Info size={20} aria-hidden="true" />}
+                    icon={<Info aria-hidden="true" />}
                   />
                 </Popover>
               )}

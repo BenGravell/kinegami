@@ -172,3 +172,37 @@ test('planner cost bars use the same icons as the cost function explanation', as
     await expect(about.locator(`svg.lucide-${icon}`)).toBeVisible();
   }
 });
+
+test('planner info icon matches the heading capital height and alignment', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 850 });
+  await page.goto('/#highway');
+  const heading = page.locator('#chapter-title');
+  const button = heading.getByRole('button', { name: 'About the planner' });
+  await expect(button).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  for (const viewport of [
+    { width: 1366, height: 850 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    const sizes = await button.evaluate((element) => {
+      const baseline = document.createElement('span');
+      baseline.style.cssText = 'display: inline-block; inline-size: 0; block-size: 0;';
+      const trigger = element.parentElement;
+      trigger.before(baseline);
+      const baselineY = baseline.getBoundingClientRect().bottom;
+      const cap = document.createElement('span');
+      cap.style.cssText = 'position: absolute; block-size: 1cap;';
+      trigger.parentElement.append(cap);
+      const capHeight = cap.getBoundingClientRect().height;
+      const icon = element.querySelector('svg').getBoundingClientRect();
+      baseline.remove();
+      cap.remove();
+      return { baselineY, capHeight, iconHeight: icon.height, iconBottom: icon.bottom };
+    });
+    const description = JSON.stringify({ viewport, sizes });
+    expect(Math.abs(sizes.iconHeight - sizes.capHeight), description).toBeLessThan(1);
+    expect(Math.abs(sizes.iconBottom - sizes.baselineY), description).toBeLessThan(1);
+  }
+});
