@@ -279,7 +279,19 @@ test('mission completion celebrates, dims the scene and offers a centered reset'
   ]) {
     await page.setViewportSize(viewport);
     if (viewport.width < 640) {
-      await expect(scene.getByRole('button', { name: 'Scene visibility' })).toBeDisabled();
+      const visibility = scene.getByRole('button', { name: 'Scene visibility' });
+      const metrics = scene.getByRole('button', { name: 'Show metrics' });
+      await expect(visibility).toBeDisabled();
+      await expect(metrics).toBeDisabled();
+      for (const property of ['background-color', 'color', 'border-color']) {
+        await expect(metrics).toHaveCSS(
+          property,
+          await visibility.evaluate(
+            (button, property) => getComputedStyle(button).getPropertyValue(property),
+            property,
+          ),
+        );
+      }
     }
     await expect
       .poll(() =>
@@ -293,9 +305,14 @@ test('mission completion celebrates, dims the scene and offers a centered reset'
         }),
       )
       .toBeLessThan(1);
-    const banner = await scene.locator('.mission-completion-banner').boundingBox();
-    const button = await reset.boundingBox();
+    const [banner, button] = await scene
+      .locator('.mission-completion > *')
+      .evaluateAll((elements) =>
+        elements.map((element) => element.getBoundingClientRect().toJSON()),
+      );
     expect(banner.y + banner.height).toBeLessThan(button.y);
+    expect(banner.width).toBeCloseTo(button.width, 1);
+    expect(banner.x).toBeCloseTo(button.x, 1);
   }
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -309,6 +326,7 @@ test('mission completion celebrates, dims the scene and offers a centered reset'
   await expect(map.locator('svg > polyline')).not.toHaveCSS('stroke', mutedColor);
   await expect(previous).toBeDisabled();
   await expect(next).toBeEnabled();
+  await expect(scene.getByRole('button', { name: 'Show metrics' })).toBeEnabled();
 });
 
 test('Minimap toggles the entire mission box on desktop and mobile', async ({ page }) => {

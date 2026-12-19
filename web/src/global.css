@@ -2383,7 +2383,8 @@ footer a {
 }
 .mission-leg-controls > button:disabled,
 .mission select:disabled,
-.highway-visibility-trigger:disabled {
+.highway-visibility-trigger:disabled,
+.highway-metrics-trigger:disabled {
   background: var(--color-background-muted);
   color: var(--color-text-secondary);
   border-color: var(--color-border);
@@ -2421,8 +2422,9 @@ footer a {
   z-index: 2;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   gap: var(--spacing-2);
+  text-align: center;
   white-space: nowrap;
 }
 .mission-completion > .mission-completion-banner {

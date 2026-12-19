@@ -597,6 +597,7 @@ function Simulation({ bank, running }) {
           icon={<ChartColumn size={16} />}
           aria-expanded={metricsOpen}
           aria-controls="planner-metrics"
+          isDisabled={state.complete}
           onClick={() => setMetricsOpen((open) => !open)}
         />
         {state.complete && (
