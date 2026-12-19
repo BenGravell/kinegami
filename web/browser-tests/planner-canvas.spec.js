@@ -74,6 +74,9 @@ test('single mission map follows the car and supports jumping between legs', asy
   await expect(map.getByLabel('Mission route')).toHaveCount(0);
   const jump = map.getByLabel('Jump to leg');
   const skip = map.getByRole('button', { name: 'Next leg' });
+  const previous = map.getByRole('button', { name: 'Previous leg' });
+  await expect(previous).toBeDisabled();
+  await expect(skip).toHaveText('');
   const limit = page.locator('.highway-limit-callout');
   const tick = page.locator('.highway-limit-mark');
   await expect(limit).toHaveText('Limit 20 m/s');
@@ -81,6 +84,9 @@ test('single mission map follows the car and supports jumping between legs', asy
   const freewayAngle = await tick.getAttribute('transform');
   await skip.click();
   await expect(limit).toHaveText('Limit 14 m/s');
+  await previous.click();
+  await expect(jump).toHaveValue('0');
+  await skip.click();
   await expect(tick).not.toHaveAttribute('transform', freewayAngle);
   await skip.click();
   await skip.click();

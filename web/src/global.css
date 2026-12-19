@@ -2320,6 +2320,13 @@ footer a {
   border: var(--border-width) solid var(--color-border);
   padding: var(--spacing-1);
 }
+.mission-leg-controls {
+  display: flex;
+  gap: var(--spacing-1);
+}
+.mission-leg-controls > button {
+  flex: 1;
+}
 @media (max-width: 40rem), (max-height: 42rem) {
   .mission {
     width: 7.5rem;

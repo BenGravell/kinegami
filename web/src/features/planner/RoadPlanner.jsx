@@ -3,7 +3,16 @@ import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { ToggleButton, ToggleButtonGroup } from '@astryxdesign/core/ToggleButton';
-import { Eye, EyeOff, RotateCcw, StepForward, Route, SlidersHorizontal, X } from 'lucide-react';
+import {
+  Eye,
+  EyeOff,
+  RotateCcw,
+  StepBack,
+  StepForward,
+  Route,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import bankUrl from '../../../../data/models/continuous-speed-bank.json?url';
 import { loadStoryJson } from '../../story/preloadStory.js';
 import { oceanColor } from '../../colormaps/ocean.js';
@@ -454,12 +463,19 @@ function Simulation({ bank, running }) {
                 </option>
               ))}
             </select>
-            <Button
-              className="highway-scene-button"
-              icon={next ? <StepForward size={16} /> : <RotateCcw size={16} />}
-              label={next ? 'Next leg' : 'Replay'}
-              onClick={() => setState(startMission(next ? leg + 1 : 0))}
-            />
+            <section className="mission-leg-controls" aria-label="Leg navigation">
+              <IconButton
+                label="Previous leg"
+                icon={<StepBack size={16} />}
+                isDisabled={leg <= 0}
+                onClick={() => setState(startMission(leg - 1))}
+              />
+              <IconButton
+                label={next ? 'Next leg' : 'Replay'}
+                icon={next ? <StepForward size={16} /> : <RotateCcw size={16} />}
+                onClick={() => setState(startMission(next ? leg + 1 : 0))}
+              />
+            </section>
           </nav>
         )}
         <canvas
