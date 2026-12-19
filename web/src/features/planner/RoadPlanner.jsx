@@ -89,9 +89,9 @@ function KpiReading({ label, value, unit, secondary = false }) {
 
 function KpiCard({ className = '', icon, label, value, unit, secondaryLabel, secondaryValue }) {
   return (
-    <Card className={`highway-kpi ${className}`} variant="muted" padding={2}>
-      {icon}
+    <Card className={`highway-kpi ${className}`} variant="muted" padding={1}>
       <KpiReading label={label} value={value} unit={unit} />
+      {icon}
       <KpiReading label={secondaryLabel} value={secondaryValue} unit={unit} secondary />
     </Card>
   );
@@ -505,10 +505,10 @@ function Simulation({ bank, running }) {
           <KpiCard
             className="highway-distance"
             icon={<DistanceIcon />}
-            label="Distance Travelled"
+            label="Route Progress"
             value={Math.round(state.distance).toLocaleString()}
             unit="m"
-            secondaryLabel="Left in leg"
+            secondaryLabel="To Next Leg"
             secondaryValue={legRemaining.toLocaleString()}
           />
           <PlannerMetrics

@@ -126,6 +126,10 @@ test('planner readings share typography and fit in narrow cards', async ({ page 
   const cards = page.locator('.highway-kpi');
   await expect(cards.first().locator('.highway-speed-gauge')).toBeVisible();
   await expect(cards.last().locator('svg.lucide-route')).toBeVisible();
+  await expect(cards.last().locator('.highway-metric-label')).toHaveText([
+    'Route Progress',
+    'To Next Leg',
+  ]);
   for (const viewport of [
     { width: 1366, height: 850 },
     { width: 1024, height: 768 },
@@ -134,7 +138,7 @@ test('planner readings share typography and fit in narrow cards', async ({ page 
     { width: 320, height: 720 },
   ]) {
     await page.setViewportSize(viewport);
-    let dividerPositions;
+    let iconPositions;
     for (const leg of ['0', '3', '9']) {
       await jump.selectOption(leg);
       const readings = await cards.evaluateAll((elements) =>
@@ -143,35 +147,38 @@ test('planner readings share typography and fit in narrow cards', async ({ page 
           const [primary, secondary] = card.querySelectorAll('.highway-kpi-copy');
           const numbers = [primary, secondary].map((reading) => reading.querySelector('strong'));
           const range = document.createRange();
-          range.selectNodeContents(numbers[0]);
+          range.selectNodeContents(primary);
           const leftEdge = range.getBoundingClientRect().right;
-          range.selectNodeContents(numbers[1]);
+          range.selectNodeContents(secondary);
           const rightEdge = range.getBoundingClientRect().left;
-          const divider = secondary.getBoundingClientRect().left;
+          const box = card.getBoundingClientRect();
+          const center = icon.x + icon.width / 2;
           return {
             fits: card.scrollWidth <= card.clientWidth,
-            leftGap: divider - leftEdge,
-            rightGap: rightEdge - divider,
+            leftGap: icon.left - leftEdge,
+            rightGap: rightEdge - icon.right,
             divider: getComputedStyle(secondary).borderInlineStartWidth,
-            position: divider - card.getBoundingClientRect().left,
+            centered: Math.abs(center - (box.x + box.width / 2)) < 1,
+            position: center - box.x,
             iconSize: icon.width,
+            height: box.height,
             fonts: numbers.map((number) => getComputedStyle(number).font),
           };
         }),
       );
       expect(
         readings.every(
-          ({ fits, leftGap, rightGap, divider }) =>
-            fits && leftGap >= 6 && rightGap >= 6 && divider === '1px',
+          ({ fits, leftGap, rightGap, divider, centered, height }) =>
+            fits && leftGap >= 0 && rightGap >= 0 && divider === '0px' && centered && height <= 84,
         ),
         JSON.stringify({ viewport, leg, readings }),
       ).toBe(true);
-      expect(readings[0].iconSize).toBeGreaterThanOrEqual(52);
-      expect(readings[1].iconSize).toBe(readings[0].iconSize);
+      expect(readings[0].iconSize).toBeGreaterThanOrEqual(28);
+      expect(readings[1].iconSize).toBeCloseTo(readings[0].iconSize, 1);
       expect(new Set(readings.flatMap(({ fonts }) => fonts)).size).toBe(1);
       const positions = readings.map(({ position }) => position);
-      dividerPositions ??= positions;
-      expect(positions).toEqual(dividerPositions);
+      iconPositions ??= positions;
+      expect(positions).toEqual(iconPositions);
     }
   }
 });
@@ -358,6 +365,7 @@ test('planner info icon matches the heading capital height and alignment', async
   await page.setViewportSize({ width: 1366, height: 850 });
   await page.goto('/#highway');
   const heading = page.locator('#chapter-title');
+  await expect(heading).toHaveText('A Journey of a Thousand Miles');
   const button = heading.getByRole('button', { name: 'About the planner' });
   await expect(button).toBeVisible();
   await page.evaluate(() => document.fonts.ready);

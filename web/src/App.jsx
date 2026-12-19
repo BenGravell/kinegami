@@ -126,7 +126,7 @@ const chapters = [
   {
     id: 'highway',
     label: 'Neighborhood planner',
-    title: 'A Journey of a Thousand Miles Begins with a Single Plan',
+    title: 'A Journey of a Thousand Miles',
     introduction:
       'Watch the planner pass slower traffic on three-lane I-80, brake for cross traffic in Davis and return to the freeway. Jump to any leg to see how the planner handles it.',
   },
