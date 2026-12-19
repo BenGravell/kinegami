@@ -136,6 +136,15 @@ test('mission completion celebrates, dims the scene and offers a centered reset'
   await expect(next).toBeDisabled();
   await expect(previous).toBeDisabled();
   await expect(jump).toBeDisabled();
+  const controlStyle = await previous.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { background: style.backgroundColor, opacity: style.opacity };
+  });
+  await expect(map.locator('svg').first()).toHaveCSS('background-color', controlStyle.background);
+  await expect(map.locator('svg').first()).toHaveCSS('opacity', controlStyle.opacity);
+  const mutedColor = await jump.evaluate((element) => getComputedStyle(element).color);
+  await expect(map.locator('svg > polyline')).toHaveCSS('stroke', mutedColor);
+  await expect(map.locator('svg > circle')).toHaveCSS('fill', mutedColor);
   await expect(
     page.locator('.highway-visibility-desktop').getByRole('button', { name: 'Ego' }),
   ).toBeDisabled();
@@ -173,6 +182,8 @@ test('mission completion celebrates, dims the scene and offers a centered reset'
   await expect(canvas).toHaveCSS('filter', 'none');
   await expect(jump).toHaveValue('0');
   await expect(jump).toBeEnabled();
+  await expect(map.locator('svg').first()).toHaveCSS('opacity', '1');
+  await expect(map.locator('svg > polyline')).not.toHaveCSS('stroke', mutedColor);
   await expect(previous).toBeDisabled();
   await expect(next).toBeEnabled();
 });

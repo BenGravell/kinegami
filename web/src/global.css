@@ -1917,7 +1917,7 @@ footer a {
 .highway-visibility .highway-visibility-toggle:disabled {
   background: var(--color-background-muted);
   border-color: var(--color-border);
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
 }
 .highway-figure {
   margin: 0;
@@ -2328,11 +2328,22 @@ footer a {
 .mission select:disabled,
 .highway-visibility-trigger:disabled {
   background: var(--color-background-muted);
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   border-color: var(--color-border);
 }
 .mission-finished > canvas {
   filter: grayscale(1) brightness(0.48);
+}
+.mission-finished .mission > svg {
+  background: var(--color-background-surface);
+  opacity: 0.5;
+}
+.mission-finished .mission svg polyline {
+  stroke: var(--color-text-secondary);
+  stroke-opacity: 1;
+}
+.mission-finished .mission svg circle {
+  fill: var(--color-text-secondary);
 }
 .mission-confetti {
   position: absolute;
@@ -2357,8 +2368,9 @@ footer a {
   gap: var(--spacing-2);
   white-space: nowrap;
 }
-.mission-completion-banner {
-  color: var(--color-text-primary);
+.mission-completion > .mission-completion-banner {
+  background-color: #fff;
+  color: #000;
   font-size: var(--font-size-lg);
 }
 .mission-completion > .mission-reset-button {
