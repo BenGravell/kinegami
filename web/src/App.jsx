@@ -5,10 +5,8 @@ import {
   setPaused as setStoryPaused,
 } from './story/storyClock.js';
 import { Button } from '@astryxdesign/core/Button';
-import { Card } from '@astryxdesign/core/Card';
 import { Icon } from '@astryxdesign/core/Icon';
 import { Popover } from '@astryxdesign/core/Popover';
-import { Text } from '@astryxdesign/core/Text';
 import { TopNav, TopNavItem } from '@astryxdesign/core/TopNav';
 import {
   ArrowLeft,
@@ -129,66 +127,6 @@ const chapters = [
   },
 ];
 
-function CarModel() {
-  return (
-    <section className="car-model">
-      <p>
-        What if we recorded what the driver did? Acceleration changes velocity. Curvature changes
-        heading as the car travels.
-      </p>
-      <Card className="car-equations" padding={3}>
-        <Text as="h3" type="label" weight="bold">
-          Kinematics
-        </Text>
-        <p>These equations turn the current state and action into a trajectory.</p>
-        <div className="car-rates">
-          <math display="block">
-            <mover>
-              <mi>x</mi>
-              <mo>˙</mo>
-            </mover>
-            <mo>=</mo>
-            <mi>v</mi>
-            <mspace width="0.17em" />
-            <mi mathvariant="normal">cos</mi>
-            <mo>⁡</mo>
-            <mi>θ</mi>
-          </math>
-          <math display="block">
-            <mover>
-              <mi>y</mi>
-              <mo>˙</mo>
-            </mover>
-            <mo>=</mo>
-            <mi>v</mi>
-            <mspace width="0.17em" />
-            <mi mathvariant="normal">sin</mi>
-            <mo>⁡</mo>
-            <mi>θ</mi>
-          </math>
-          <math display="block">
-            <mover>
-              <mi>θ</mi>
-              <mo>˙</mo>
-            </mover>
-            <mo>=</mo>
-            <mi>v</mi>
-            <mi>κ</mi>
-          </math>
-          <math display="block">
-            <mover>
-              <mi>v</mi>
-              <mo>˙</mo>
-            </mover>
-            <mo>=</mo>
-            <mi>a</mi>
-          </math>
-        </div>
-      </Card>
-    </section>
-  );
-}
-
 function readRoute() {
   const [route, beat] = window.location.hash.slice(1).split('/');
   const id = route;
@@ -217,11 +155,10 @@ export default function App() {
   const previous = chapters[index - 1];
   const next = chapters[index + 1];
   const cover = page === 'cover';
-  const actionRepresentation = page === 'car-drive' || page === 'action-representation';
+  const actionRepresentation = page === 'action-representation';
   const cubicScene = page === 'cubics' ? cubicBeats[beat] : null;
   const scenes = chapterBeats[page];
   const ActionFigure = {
-    actions: ActionRepresentationFigure,
     representations: TrajectoryFigure,
     xyPolynomial: TrajectoryFigure,
     actionSamples: TrajectoryFigure,
@@ -516,6 +453,23 @@ export default function App() {
           </header>
           <CoverTrajectories key={playbackRun} />
         </section>
+      ) : page === 'car-drive' ? (
+        <section
+          className="story-spread story-action-representation action-scene-actions"
+          aria-labelledby="chapter-title"
+        >
+          <ActionRepresentationFigure
+            key={playbackRun}
+            scene={scenes[beat]}
+            autoplay={autoplay}
+            onAdvance={advanceBeat}
+            startPhaseProgress={startPhaseProgress}
+          >
+            <h1 id="chapter-title" tabIndex={-1} ref={heading}>
+              {chapter.title}
+            </h1>
+          </ActionRepresentationFigure>
+        </section>
       ) : actionRepresentation ? (
         <section
           className={`story-spread story-action-representation action-scene-${scenes[beat].id}${scenes[beat].model ? ' story-fit' : ''}`}
@@ -539,7 +493,7 @@ export default function App() {
                 {scenes.map((scene, index) => (
                   <section key={scene.id} aria-hidden={index !== beat}>
                     {scene.title !== chapter.title && <h2>{scene.title}</h2>}
-                    {scene.id === 'actions' ? <CarModel /> : <p>{scene.introduction}</p>}
+                    <p>{scene.introduction}</p>
                   </section>
                 ))}
               </section>

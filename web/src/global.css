@@ -1265,59 +1265,110 @@ footer a {
   }
 }
 
-.car-model {
-  display: grid;
-  gap: var(--spacing-3);
-  font-size: var(--font-size-base);
-  line-height: 1.35;
-}
-.car-model .car-equations {
-  display: grid;
+.story-spread.action-scene-actions {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   gap: var(--spacing-2);
 }
-.car-equations h3 {
-  margin: 0;
+.action-scene-actions .story-intro {
+  max-width: none;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto;
+  align-items: center;
 }
-.car-equations p {
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-sm);
+.action-scene-actions .story-intro h1 {
+  font-size: clamp(1.25rem, 3.6vw, 3.5rem);
+}
+.drive-instruments .car-equations {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: inherit;
+  border: none;
+  min-width: 0;
+  container-type: inline-size;
 }
 .car-rates {
+  grid-row: 2 / 4;
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: var(--spacing-3);
-  padding-block: var(--spacing-3);
-  border-top: var(--border-width) solid var(--color-border);
-  font-size: clamp(1.2rem, 2vw, 1.65rem);
+  grid-template-columns: 5em minmax(0, 1fr) 5.5rem;
+  grid-template-rows: repeat(4, 1fr);
+  column-gap: var(--spacing-2);
+  font-size: clamp(1rem, 5.5cqi, 1.4rem);
 }
-.car-rates math {
+.car-rate {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+.car-rate + .car-rate {
+  border-top: var(--border-width) solid var(--color-border);
+}
+.car-rate math {
+  display: grid;
+  grid-template-columns: 0.8em 1.2em auto;
+  align-items: baseline;
+  justify-items: start;
   margin: 0;
 }
-@media (max-width: 57rem), (max-height: 38rem) {
-  .action-representation-prose > [aria-hidden='true'],
-  .car-equations p {
+.car-rate svg {
+  width: 100%;
+  height: clamp(1.25rem, 3.5dvh, 2rem);
+  overflow: visible;
+  color: var(--color-story-action);
+}
+.car-rate strong {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-size-base);
+  white-space: nowrap;
+}
+.car-rate small {
+  display: inline-block;
+  text-align: left;
+  min-width: 3em;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+@media (max-width: 57rem) {
+  .action-representation-prose > [aria-hidden='true'] {
     display: none;
   }
-  .car-model {
-    gap: var(--spacing-1);
-  }
-  .car-model .car-equations {
-    gap: var(--spacing-1);
-    padding: var(--spacing-1) var(--spacing-2);
-  }
-  .car-rates {
-    grid-template-columns: repeat(4, auto);
-    gap: var(--spacing-1);
-    font-size: 1rem;
-    padding-block: var(--spacing-1);
+}
+@media (max-width: 35rem) {
+  .action-scene-actions .story-intro {
+    grid-template-columns: 1fr;
   }
 }
-@media (orientation: landscape) and (max-height: 38rem) {
-  .car-rates {
-    grid-template-columns: repeat(2, 1fr);
+@media (max-height: 32rem) and (orientation: landscape) {
+  .action-scene-actions .story-intro {
+    grid-template-columns: 1fr 2fr;
   }
-  .action-scene-actions .story-intro h1 {
-    font-size: clamp(1.25rem, 6dvh, 2rem);
+  .action-scene-actions .story-intro p {
+    font-size: var(--font-size-xs);
+    line-height: 1.2;
+  }
+}
+@container (max-width: 19rem) {
+  .car-rate strong {
+    font-size: var(--font-size-sm);
+  }
+  .car-rates {
+    grid-template-columns: 5em minmax(0, 1fr) 5rem;
+  }
+}
+@container (max-width: 16rem) {
+  .car-rates {
+    grid-template-columns: 4.9em minmax(0, 1fr) 4rem;
+    column-gap: var(--spacing-1);
+    font-size: 0.8rem;
+  }
+  .car-rate strong {
+    font-size: var(--font-size-xs);
+  }
+  .car-rate small {
+    min-width: 0;
   }
 }
 .action-representation-prose > section {
@@ -1446,11 +1497,11 @@ footer a {
 }
 .drive-instruments {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(12rem, 1.8fr);
   gap: var(--spacing-2);
   font-variant-numeric: tabular-nums;
 }
-.drive-instruments section {
+.drive-instruments > section {
   display: grid;
   grid-template-columns: subgrid;
   grid-template-rows: subgrid;
@@ -1461,6 +1512,7 @@ footer a {
 }
 .drive-instruments h3 {
   grid-column: 1 / -1;
+  align-self: start;
   margin: 0;
   border-bottom: var(--border-width) solid var(--color-border);
   padding-bottom: var(--spacing-1);
@@ -1560,7 +1612,21 @@ footer a {
 .drive-legend-orange {
   background: var(--color-text-accent);
 }
-@container (max-width: 37rem) {
+@container (max-width: 33rem) {
+  .drive-instruments {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .drive-instruments .car-equations {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    grid-template-rows: auto auto;
+    gap: 0;
+  }
+  .car-rates {
+    grid-row: auto;
+  }
+}
+@container (max-width: 57rem) {
   .drive-instruments {
     gap: var(--spacing-1);
   }
@@ -1623,7 +1689,7 @@ footer a {
   gap: var(--spacing-2);
 }
 .story-action-representation .drive-figure {
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
 }
 .story-action-representation .drive-stage,
 .story-action-representation .drive-road {

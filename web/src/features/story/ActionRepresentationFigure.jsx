@@ -40,7 +40,15 @@ function controls(t) {
 }
 
 function initialDrive() {
-  return { time: 0, x: 0, y: 0, heading: 0, speed: 7, trail: [[0, 0]], trailTimes: [0] };
+  return {
+    time: 0,
+    x: 0,
+    y: 0,
+    heading: 0,
+    speed: 7,
+    trail: [[0, 0]],
+    history: [ratesAt(0, 7, 0)],
+  };
 }
 
 function advance(drive, dt) {
@@ -50,23 +58,34 @@ function advance(drive, dt) {
   const turn = curvature * distance;
   const x = drive.x + distance * Math.cos(drive.heading + turn / 2);
   const y = drive.y + distance * Math.sin(drive.heading + turn / 2);
+  const time = drive.time + dt;
+  const heading = drive.heading + turn;
+  const history = drive.history;
   return {
-    time: drive.time + dt,
+    time,
     x,
     y,
-    heading: drive.heading + turn,
+    heading,
     speed,
     trail: [...drive.trail.slice(-179), [x, y]],
-    trailTimes: [...drive.trailTimes.slice(-179), drive.time + dt],
+    history:
+      time - history.at(-1).time >= 1 / rate
+        ? [
+            ...history.filter((sample) => sample.time >= time - horizon),
+            ratesAt(time, speed, heading),
+          ]
+        : history,
   };
 }
 
 const horizon = 3;
 const rate = 24;
 function drawDrive(ctx, colors, width, height, drive, forecast) {
-  const scale = Math.min(8, width / 78, height / 76);
+  // Leave the two-line legend clear of the forecast on short screens.
+  const legendHeight = width < 550 && height < 200 ? Math.min(36, height / 3) : 0;
+  const scale = Math.min(8, width / 78, (height - legendHeight) / 76);
   const ox = width / 2 - drive.x * scale;
-  const oy = height / 2 + drive.y * scale;
+  const oy = (height + legendHeight) / 2 + drive.y * scale;
   drawBackdrop(ctx, colors, width, height, scale, ox, oy);
   ctx.translate(ox, oy);
   ctx.scale(scale, -scale);
@@ -181,11 +200,125 @@ function Instruments({ drive, acceleration, curvature }) {
           </svg>
         </Instrument>
       </section>
+      <Kinematics drive={drive} />
     </div>
   );
 }
 
+function ratesAt(time, speed, heading) {
+  const { acceleration, curvature } = controls(time);
+  return {
+    time,
+    x: speed * Math.cos(heading),
+    y: speed * Math.sin(heading),
+    θ: speed * curvature,
+    v: acceleration,
+  };
+}
+
+const equations = [
+  [
+    'x',
+    <mrow>
+      <mi>v</mi>
+      <mspace width="0.17em" />
+      <mi mathvariant="normal">cos</mi>
+      <mo>⁡</mo>
+      <mi>θ</mi>
+    </mrow>,
+    12,
+    'm/s',
+  ],
+  [
+    'y',
+    <mrow>
+      <mi>v</mi>
+      <mspace width="0.17em" />
+      <mi mathvariant="normal">sin</mi>
+      <mo>⁡</mo>
+      <mi>θ</mi>
+    </mrow>,
+    12,
+    'm/s',
+  ],
+  [
+    'θ',
+    <mrow>
+      <mi>v</mi>
+      <mi>κ</mi>
+    </mrow>,
+    1,
+    'rad/s',
+  ],
+  ['v', <mi>a</mi>, 1.6, 'm/s²'],
+];
+
+function Kinematics({ drive }) {
+  const nowRates = ratesAt(drive.time, drive.speed, drive.heading);
+  return (
+    <Card className="car-equations" padding={0}>
+      <Text as="h3" type="label" weight="bold">
+        Kinematics
+      </Text>
+      <section className="car-rates" aria-label="Rates of change over the last three seconds">
+        {equations.map(([symbol, expression, scale, unit]) => {
+          const value = nowRates[symbol];
+          const y = (rateValue) => 20 - (16 * rateValue) / scale;
+          const points = drive.history
+            .map(
+              (sample) =>
+                `${100 - (100 * (drive.time - sample.time)) / horizon},${y(sample[symbol])}`,
+            )
+            .join(' ');
+          return (
+            <section className="car-rate" key={symbol}>
+              <math>
+                <mover>
+                  <mi>{symbol}</mi>
+                  <mo>˙</mo>
+                </mover>
+                <mo>=</mo>
+                {expression}
+              </math>
+              <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+                <path
+                  d="M0 20H100"
+                  stroke="var(--color-border)"
+                  strokeDasharray="3 3"
+                  vectorEffect="non-scaling-stroke"
+                />
+                <polyline
+                  points={`${points} 100,${y(value)}`}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  vectorEffect="non-scaling-stroke"
+                />
+                <line
+                  x1="100"
+                  x2="100"
+                  y1={y(value)}
+                  y2={y(value)}
+                  stroke="currentColor"
+                  strokeLinecap="round"
+                  strokeWidth="7"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </svg>
+              <strong>
+                {value > 0 ? '+' : ''}
+                {value.toFixed(2)} <small>{unit}</small>
+              </strong>
+            </section>
+          );
+        })}
+      </section>
+    </Card>
+  );
+}
+
 export default function ActionRepresentationFigure({
+  children,
   autoplay,
   scene,
   onAdvance,
@@ -233,34 +366,46 @@ export default function ActionRepresentationFigure({
     drawDrive(ctx, colors, width, height, drive, forecast),
   );
   return (
-    <figure className="action-turn drive-figure">
-      <section className="drive-stage">
-        <canvas
-          ref={canvas}
-          className="drive-road"
-          role="img"
-          aria-label="Grey shows the past path. The next three seconds assume constant steering and pedal inputs. Blue shows a speed gain and orange a speed loss relative to now."
-        />
-        <section className="drive-legend" aria-label="Trajectory legend">
-          <p>
-            <span className="drive-legend-swatch drive-legend-past" aria-hidden="true" />
-            Past Trajectory (3s)
-          </p>
-          <p>
-            <span className="drive-legend-swatch drive-legend-future" aria-hidden="true" />
-            Future Predicted Trajectory (3s)
-          </p>
-          <p>
-            <span className="drive-legend-swatch drive-legend-blue" aria-hidden="true" />
-            Faster than now
-          </p>
-          <p>
-            <span className="drive-legend-swatch drive-legend-orange" aria-hidden="true" />
-            Slower than now
-          </p>
-        </section>
+    <>
+      <header className="story-intro">
+        {children}
+        <p>
+          What if we recorded what the driver did? Acceleration changes velocity. Curvature changes
+          heading as the car travels. Each curve shows the last three seconds, with a dot at the
+          current rate.
+        </p>
+      </header>
+      <section className="story-evidence" aria-label="Trajectory representation interactive figure">
+        <figure className="action-turn drive-figure">
+          <Instruments drive={drive} acceleration={acceleration} curvature={curvature} />
+          <section className="drive-stage">
+            <canvas
+              ref={canvas}
+              className="drive-road"
+              role="img"
+              aria-label="Grey shows the past path. The next three seconds assume constant steering and pedal inputs. Blue shows a speed gain and orange a speed loss relative to now."
+            />
+            <section className="drive-legend" aria-label="Trajectory legend">
+              <p>
+                <span className="drive-legend-swatch drive-legend-past" aria-hidden="true" />
+                Past Trajectory (3s)
+              </p>
+              <p>
+                <span className="drive-legend-swatch drive-legend-future" aria-hidden="true" />
+                Future Predicted Trajectory (3s)
+              </p>
+              <p>
+                <span className="drive-legend-swatch drive-legend-blue" aria-hidden="true" />
+                Faster than now
+              </p>
+              <p>
+                <span className="drive-legend-swatch drive-legend-orange" aria-hidden="true" />
+                Slower than now
+              </p>
+            </section>
+          </section>
+        </figure>
       </section>
-      <Instruments drive={drive} acceleration={acceleration} curvature={curvature} />
-    </figure>
+    </>
   );
 }
