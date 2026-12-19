@@ -185,7 +185,7 @@ function CarModel() {
             ]}
           />
         </Grid>
-        <Card className="car-model-card car-equations" variant="muted" padding={1.5}>
+        <Card className="car-model-card car-equations" padding={1.5}>
           <Text as="h3" type="label" weight="bold">
             Kinematics
           </Text>
