@@ -320,6 +320,40 @@ const streetLayer = (
   </g>
 );
 
+function MissionCompletion({ onReset }) {
+  return (
+    <>
+      <svg className="mission-confetti" aria-hidden="true">
+        {Array.from({ length: 36 }, (_, i) => (
+          <g
+            key={i}
+            style={{
+              '--confetti-delay': `${(i % 7) * 65}ms`,
+              '--confetti-duration': `${1400 + (i % 5) * 160}ms`,
+              '--confetti-drift': `${((i % 5) - 2) * 6}%`,
+              '--confetti-angle': `${(i * 47) % 180}deg`,
+            }}
+          >
+            <rect x={`${((i * 37) % 96) + 2}%`} y="0" />
+          </g>
+        ))}
+      </svg>
+      <figcaption className="mission-completion">
+        <strong role="status">Mission complete!</strong>
+        <Button
+          className="mission-reset-button"
+          label="Reset mission"
+          icon={<RotateCcw size={22} />}
+          variant="primary"
+          size="lg"
+          elevation="high"
+          onClick={onReset}
+        />
+      </figcaption>
+    </>
+  );
+}
+
 function Simulation({ bank, running }) {
   const [state, setState] = useState(startMission);
   const [visibilityOpen, setVisibilityOpen] = useState(false);
@@ -429,7 +463,7 @@ function Simulation({ bank, running }) {
           {state.collision ? 'Collision' : ''}
         </span>
       </header>
-      <figure className="highway-figure">
+      <figure className={`highway-figure${state.complete ? ' mission-finished' : ''}`}>
         {visibility.minimap && (
           <nav className="mission" aria-label="Davis mission">
             <svg
@@ -473,9 +507,10 @@ function Simulation({ bank, running }) {
               />
               <IconButton
                 className="highway-scene-button"
-                label={next ? 'Next leg' : 'Replay'}
-                icon={next ? <StepForward size={16} /> : <RotateCcw size={16} />}
-                onClick={() => setState(startMission(next ? leg + 1 : 0))}
+                label="Next leg"
+                icon={<StepForward size={16} />}
+                isDisabled={!next}
+                onClick={() => setState(startMission(leg + 1))}
               />
             </section>
           </nav>
@@ -493,6 +528,7 @@ function Simulation({ bank, running }) {
           aria-controls="scene-visibility-panel"
           onClick={() => setVisibilityOpen(true)}
         />
+        {state.complete && <MissionCompletion onReset={() => setState(startMission())} />}
       </figure>
       <div
         className="highway-visibility-mobile"

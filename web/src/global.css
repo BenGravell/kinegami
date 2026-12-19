@@ -2275,6 +2275,7 @@ footer a {
 }
 .mission {
   position: absolute;
+  z-index: 1;
   inset: var(--spacing-2) auto auto var(--spacing-2);
   display: flex;
   flex-direction: column;
@@ -2317,6 +2318,106 @@ footer a {
 }
 .mission-leg-controls > button {
   flex: 1;
+}
+.mission-leg-controls > button:disabled {
+  background: var(--color-background-muted);
+  color: var(--color-text-muted);
+  border-color: var(--color-border);
+}
+.mission-finished > canvas {
+  filter: grayscale(1) brightness(0.48);
+}
+.mission-confetti {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  display: none;
+}
+.mission-completion {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max-content;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  white-space: nowrap;
+}
+.mission-completion > strong {
+  position: absolute;
+  bottom: calc(100% + var(--spacing-2));
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--color-background-surface);
+  font-size: var(--font-size-lg);
+  text-shadow: 0 0.1em 0.35em var(--color-text-primary);
+}
+.mission-completion > .mission-reset-button {
+  min-height: 3.25rem;
+  padding-inline: var(--spacing-6);
+  font-size: var(--font-size-lg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mission-finished > canvas {
+    transition: filter 900ms ease 550ms;
+  }
+  .mission-confetti {
+    display: block;
+  }
+  .mission-confetti > g {
+    animation: mission-confetti-fall var(--confetti-duration) cubic-bezier(0.3, 0.1, 0.65, 1)
+      var(--confetti-delay) both;
+  }
+  .mission-confetti rect {
+    width: var(--spacing-2);
+    height: var(--spacing-3);
+    fill: var(--color-text-accent);
+    transform-box: fill-box;
+    transform-origin: center;
+    transform: rotate(var(--confetti-angle));
+  }
+  .mission-confetti > g:nth-child(4n + 2) rect {
+    fill: var(--color-fit-linear);
+  }
+  .mission-confetti > g:nth-child(4n + 3) rect {
+    fill: var(--color-fit-complex);
+  }
+  .mission-confetti > g:nth-child(4n + 4) rect {
+    fill: var(--color-background-surface);
+  }
+  .mission-completion {
+    animation: mission-reset-appear 450ms ease-out 1250ms both;
+  }
+  .mission-completion:focus-within {
+    animation: none;
+  }
+  @keyframes mission-confetti-fall {
+    0% {
+      transform: translateY(-10%);
+      opacity: 0;
+    }
+    12%,
+    75% {
+      opacity: 1;
+    }
+    100% {
+      transform: translate(var(--confetti-drift), 110%);
+      opacity: 0;
+    }
+  }
+  @keyframes mission-reset-appear {
+    from {
+      opacity: 0;
+      transform: translate(-50%, -40%) scale(0.94);
+    }
+    to {
+      opacity: 1;
+      transform: translate(-50%, -50%);
+    }
+  }
 }
 @media (max-width: 40rem), (max-height: 42rem) {
   .mission {

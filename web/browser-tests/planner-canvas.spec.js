@@ -98,11 +98,71 @@ test('single mission map follows the car and supports jumping between legs', asy
   await expect(limit).toBeVisible();
   await expect(tick).toBeVisible();
   await expect(jump).toHaveValue('9');
-  await expect(map.getByRole('button', { name: 'Replay' })).toBeVisible();
+  await expect(skip).toBeDisabled();
+  await expect(previous).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Reset mission' })).toHaveCount(0);
   const box = await map.boundingBox();
   const view = await page.locator('.highway-figure').boundingBox();
   expect(box.x + box.width).toBeLessThan(view.x + view.width / 2);
   expect(box.y + box.height).toBeLessThanOrEqual(view.y + view.height);
+});
+
+test('mission completion celebrates, dims the scene and offers a centered reset', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1366, height: 850 });
+  await page.goto('/#highway');
+  const map = page.getByRole('navigation', { name: 'Davis mission' });
+  const jump = map.getByLabel('Jump to leg');
+  const next = map.getByRole('button', { name: 'Next leg' });
+  const previous = map.getByRole('button', { name: 'Previous leg' });
+  const reset = page.getByRole('button', { name: 'Reset mission' });
+  const scene = page.locator('.highway-figure');
+  const canvas = scene.locator('canvas');
+  await jump.selectOption({ label: '10. Freeway return' });
+  await expect(next).toBeDisabled();
+  await expect(reset).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.locator('.story-playback').click();
+  await expect(page.getByText('Mission complete!')).toBeVisible({ timeout: 100_000 });
+  await expect(scene.locator('.mission-confetti')).toBeVisible();
+  await expect(scene.locator('.mission-confetti g').first()).toHaveCSS(
+    'animation-name',
+    'mission-confetti-fall',
+  );
+  await expect(canvas).toHaveCSS('filter', 'grayscale(1) brightness(0.48)');
+  await expect(scene.locator('.mission-completion')).toHaveCSS('opacity', '1');
+  await expect(next).toBeDisabled();
+  await page.locator('.story-playback').click();
+
+  for (const viewport of [
+    { width: 1366, height: 850 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect
+      .poll(() =>
+        scene.evaluate((figure) => {
+          const surface = figure.querySelector('canvas').getBoundingClientRect();
+          const button = figure.querySelector('.mission-reset-button').getBoundingClientRect();
+          return Math.max(
+            Math.abs(button.x + button.width / 2 - (surface.x + surface.width / 2)),
+            Math.abs(button.y + button.height / 2 - (surface.y + surface.height / 2)),
+          );
+        }),
+      )
+      .toBeLessThan(1);
+  }
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(scene.locator('.mission-confetti')).toBeHidden();
+  await reset.click();
+  await expect(reset).toHaveCount(0);
+  await expect(canvas).toHaveCSS('filter', 'none');
+  await expect(jump).toHaveValue('0');
+  await expect(previous).toBeDisabled();
+  await expect(next).toBeEnabled();
 });
 
 test('Minimap toggles the entire mission box on desktop and mobile', async ({ page }) => {
