@@ -87,6 +87,25 @@ function KpiReading({ label, value, unit, secondary = false }) {
   );
 }
 
+function KpiCard({ className = '', icon, label, value, unit, secondaryLabel, secondaryValue }) {
+  return (
+    <Card className={`highway-kpi ${className}`} variant="muted" padding={2}>
+      {icon}
+      <KpiReading label={label} value={value} unit={unit} />
+      <KpiReading label={secondaryLabel} value={secondaryValue} unit={unit} secondary />
+    </Card>
+  );
+}
+
+function DistanceIcon() {
+  return (
+    <svg viewBox="0 0 48 48" aria-hidden="true">
+      <circle cx="24" cy="24" r="19" fill="white" stroke="var(--color-border)" />
+      <Route x="10" y="10" size={28} />
+    </svg>
+  );
+}
+
 function PlannerMetrics({ ego, terms, candidates, trail }) {
   const longitudinal = (ego.longitudinalAcceleration ?? 0) / 9.81;
   const lateral = (ego.lateralAcceleration ?? 0) / 9.81;
@@ -475,32 +494,23 @@ function Simulation({ bank, running }) {
     >
       <header className="highway-controls">
         <div className="highway-metrics">
-          <Card className="highway-kpi" variant="muted" padding={2}>
-            <SpeedGauge value={ego.speed} max={speedGaugeMax} limit={currentLimit} />
-            <KpiReading label="Speed" value={Math.round(ego.speed)} unit="m/s" />
-            <KpiReading
-              label="Limit"
-              value={Math.round(currentLimit * 10) / 10}
-              unit="m/s"
-              secondary
-            />
-          </Card>
-          <Card className="highway-kpi highway-distance" variant="muted" padding={2}>
-            <span className="highway-kpi-icon" aria-hidden="true">
-              <Route size={21} />
-            </span>
-            <KpiReading
-              label="Distance Travelled"
-              value={Math.round(state.distance).toLocaleString()}
-              unit="m"
-            />
-            <KpiReading
-              label="Left in leg"
-              value={legRemaining.toLocaleString()}
-              unit="m"
-              secondary
-            />
-          </Card>
+          <KpiCard
+            icon={<SpeedGauge value={ego.speed} max={speedGaugeMax} limit={currentLimit} />}
+            label="Speed"
+            value={Math.round(ego.speed)}
+            unit="m/s"
+            secondaryLabel="Limit"
+            secondaryValue={Math.round(currentLimit * 10) / 10}
+          />
+          <KpiCard
+            className="highway-distance"
+            icon={<DistanceIcon />}
+            label="Distance Travelled"
+            value={Math.round(state.distance).toLocaleString()}
+            unit="m"
+            secondaryLabel="Left in leg"
+            secondaryValue={legRemaining.toLocaleString()}
+          />
           <PlannerMetrics
             ego={ego}
             terms={plan?.best.costTerms}

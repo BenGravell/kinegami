@@ -124,6 +124,8 @@ test('planner readings share typography and fit in narrow cards', async ({ page 
   await expect(jump).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const cards = page.locator('.highway-kpi');
+  await expect(cards.first().locator('.highway-speed-gauge')).toBeVisible();
+  await expect(cards.last().locator('svg.lucide-route')).toBeVisible();
   for (const viewport of [
     { width: 1366, height: 850 },
     { width: 1024, height: 768 },
@@ -137,6 +139,7 @@ test('planner readings share typography and fit in narrow cards', async ({ page 
       await jump.selectOption(leg);
       const readings = await cards.evaluateAll((elements) =>
         elements.map((card) => {
+          const icon = card.querySelector(':scope > svg').getBoundingClientRect();
           const [primary, secondary] = card.querySelectorAll('.highway-kpi-copy');
           const numbers = [primary, secondary].map((reading) => reading.querySelector('strong'));
           const range = document.createRange();
@@ -151,6 +154,7 @@ test('planner readings share typography and fit in narrow cards', async ({ page 
             rightGap: rightEdge - divider,
             divider: getComputedStyle(secondary).borderInlineStartWidth,
             position: divider - card.getBoundingClientRect().left,
+            iconSize: icon.width,
             fonts: numbers.map((number) => getComputedStyle(number).font),
           };
         }),
@@ -160,7 +164,10 @@ test('planner readings share typography and fit in narrow cards', async ({ page 
           ({ fits, leftGap, rightGap, divider }) =>
             fits && leftGap >= 6 && rightGap >= 6 && divider === '1px',
         ),
+        JSON.stringify({ viewport, leg, readings }),
       ).toBe(true);
+      expect(readings[0].iconSize).toBeGreaterThanOrEqual(52);
+      expect(readings[1].iconSize).toBe(readings[0].iconSize);
       expect(new Set(readings.flatMap(({ fonts }) => fonts)).size).toBe(1);
       const positions = readings.map(({ position }) => position);
       dividerPositions ??= positions;

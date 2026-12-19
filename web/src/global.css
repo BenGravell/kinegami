@@ -1809,7 +1809,9 @@ footer a {
   min-width: 0;
 }
 .highway-kpi {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: center;
   align-items: center;
   gap: var(--spacing-1);
   min-width: 0;
@@ -1817,11 +1819,18 @@ footer a {
   color: var(--color-text-primary);
   border: var(--border-width) solid var(--color-border);
 }
-.highway-speed-gauge,
-.highway-kpi-icon {
+.highway-speed-gauge {
   flex: none;
   width: 2.75rem;
   height: 2.75rem;
+  color: var(--color-text-accent);
+}
+.highway-kpi > svg {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: clamp(3.25rem, 34cqi, 4rem);
+  height: auto;
+  aspect-ratio: 1;
   color: var(--color-text-accent);
 }
 .highway-speed-track,
@@ -1839,16 +1848,8 @@ footer a {
 .highway-speed-fill {
   stroke: currentColor;
 }
-.highway-kpi-icon {
-  display: grid;
-  place-items: center;
-  background: white;
-  border: var(--border-width) solid var(--color-border);
-  border-radius: 50%;
-}
 .highway-kpi-copy {
   display: grid;
-  flex: 1 1 0;
   align-content: center;
   min-width: 0;
   margin: 0;
@@ -1863,53 +1864,33 @@ footer a {
   font-size: var(--font-size-sm);
   font-weight: normal;
 }
+.highway-kpi-copy:first-of-type {
+  padding-inline-end: var(--spacing-1);
+}
 .highway-kpi-secondary {
   box-sizing: border-box;
-  flex: 0 0 5rem;
   align-self: stretch;
-  margin-inline-start: var(--spacing-1);
   padding-inline-start: var(--spacing-2);
   border-inline-start: var(--border-width) solid var(--color-border);
   text-align: end;
 }
 @container (max-width: 15rem) {
-  .highway-distance .highway-kpi-icon {
-    display: none;
-  }
-}
-@container (max-width: 12rem) {
   .highway-kpi-copy > .highway-metric-label {
     display: grid;
     align-content: end;
     min-height: 2lh;
-  }
-  .highway-kpi > .highway-speed-gauge {
-    width: 2rem;
-    height: auto;
   }
 }
 @container (max-width: 11rem) {
   .highway-kpi-copy strong {
     font-size: 1rem;
   }
-  .highway-kpi > .highway-speed-gauge {
-    width: clamp(1.5rem, 18cqi, 2rem);
-    height: auto;
-  }
-  .highway-kpi-secondary {
-    flex-basis: 4.375rem;
-  }
 }
 @container (max-width: 9.5rem) {
-  .highway-kpi > .highway-speed-gauge {
-    width: 1.375rem;
-  }
   .highway-kpi-copy strong {
     display: grid;
   }
   .highway-kpi-secondary {
-    flex-basis: clamp(3rem, 40cqi, 4rem);
-    margin-inline-start: calc(var(--spacing-1) / 2);
     padding-inline-start: calc(var(--spacing-1) * 1.5);
   }
 }
@@ -1932,10 +1913,14 @@ footer a {
   .highway-kpi {
     min-width: 0;
   }
-  .highway-speed-gauge,
-  .highway-kpi-icon {
+  .highway-speed-gauge {
     width: 2rem;
     height: 2rem;
+  }
+}
+@media (max-width: 40rem) and (max-height: 32rem) {
+  .highway-chart-card :is(.highway-gg-chart, .highway-cost-chart) {
+    height: 4.5rem;
   }
 }
 .highway-visibility {
