@@ -20,11 +20,10 @@ const errorTicks = [
 const jerkTicks = [0.2, 0.5, 1, 5, 20].map((value) => [value, String(value)]);
 const formatJerk = (value) => value.toFixed(2) + ' m/s³';
 
-function formatGap(metres) {
-  if (metres === 0) return '0 cm';
-  if (metres >= 0.01) return (metres * 100).toFixed(2) + ' cm';
-  if (metres >= 0.0001) return (metres * 1000).toFixed(2) + ' mm';
-  return (metres * 1e6).toPrecision(3) + ' µm';
+function formatGap(metres, reference = metres) {
+  if (reference === 0 || reference >= 0.01) return (metres * 100).toFixed(2) + ' cm';
+  if (reference >= 0.0001) return (metres * 1000).toFixed(2) + ' mm';
+  return (metres === 0 ? '0' : (metres * 1e6).toPrecision(3)) + ' µm';
 }
 
 function PayloadPlot({ rows, selected, select }) {
@@ -44,7 +43,8 @@ function PayloadPlot({ rows, selected, select }) {
   const { height, compact } = size;
   const panelHeight = (height - 160) / 2;
   const row = rows[selected];
-  const best = Math.min(...methods.map(([key]) => row[key]));
+  const nonzeroErrors = methods.map(([key]) => row[key]).filter((error) => error > 0);
+  const smallestError = nonzeroErrors.length ? Math.min(...nonzeroErrors) : 0;
   const min = rows[0].bytes;
   const max = rows.at(-1).bytes;
   const x = (i) => 76 + (378 * Math.log(rows[i].bytes / min)) / Math.log(max / min);
@@ -179,10 +179,7 @@ function PayloadPlot({ rows, selected, select }) {
               {label}
             </span>
             <strong>
-              <bdi>
-                {formatGap(row[key])}
-                {row[key] === best && <span aria-label="Lowest error"> ✓</span>}
-              </bdi>
+              <bdi>{formatGap(row[key], smallestError)}</bdi>
               <bdi>{formatJerk(row.jerk[key])}</bdi>
             </strong>
           </p>
@@ -248,9 +245,8 @@ export function SamplingExplanation() {
         </p>
         <p>
           For each window, we average the distance from the full action replay over all 51 frames
-          before float32 rounding. We then average those errors across all {windowCount} windows. A
-          check marks the lowest mean error at the selected payload size. The horizontal axis is
-          logarithmic. The error axis is logarithmic except near zero.
+          before float32 rounding. We then average those errors across all {windowCount} windows.
+          The horizontal axis is logarithmic. The error axis is logarithmic except near zero.
         </p>
         <p>
           Jerk measures how quickly acceleration changes. For all four methods, we estimate forward

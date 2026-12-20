@@ -52,6 +52,23 @@ test('payload selection follows story playback and can be explored manually', as
   await expect(page.locator('.fit-scene')).toBeVisible();
 });
 
+test('all position errors use the same unit at each payload', async ({ page }) => {
+  await page.goto('/#action-representation/polynomials');
+  const slider = page.getByRole('slider');
+  const errors = page.locator('.payload-plot aside p bdi:first-child');
+  const max = Number(await slider.getAttribute('max'));
+  const observedUnits = new Set();
+  await slider.press('Home');
+  for (let i = 0; i <= max; i++) {
+    const values = await errors.allTextContents();
+    const units = values.map((value) => value.trim().split(' ').at(-1));
+    expect(new Set(units).size).toBe(1);
+    observedUnits.add(units[0]);
+    if (i < max) await slider.press('ArrowRight');
+  }
+  expect(observedUnits.size).toBeGreaterThan(1);
+});
+
 test('payload charts and notes stay in place as the slider moves', async ({ page }) => {
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
