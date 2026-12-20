@@ -2185,7 +2185,8 @@ footer a {
 }
 .payload-plot {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(19rem, 40cqi, 23rem);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
   min-height: 0;
   align-items: center;
 }
@@ -2244,10 +2245,10 @@ footer a {
 .payload-plot aside {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--spacing-3);
-  padding: var(--spacing-3);
+  gap: 0.25rem;
+  padding: 0.35rem;
   background: var(--color-background-muted);
-  border-inline-start: 0.15rem solid currentColor;
+  border-block-start: 2px solid currentColor;
   font-variant-numeric: tabular-nums;
 }
 .payload-plot strong {
@@ -2263,19 +2264,6 @@ footer a {
   text-align: end;
   white-space: nowrap;
 }
-.payload-squares {
-  display: grid;
-  grid-template-columns: repeat(17, 1fr);
-  grid-template-rows: repeat(6, 1fr);
-  aspect-ratio: 17 / 6;
-  gap: 0.08rem;
-  margin-top: 0.25rem;
-}
-.payload-squares i {
-  aspect-ratio: 1;
-  background: currentColor;
-}
-
 .payload-scrubber {
   display: flex;
   align-items: center;
@@ -2305,16 +2293,6 @@ footer a {
   }
 }
 @container (max-width: 36rem) {
-  .payload-plot {
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-  .payload-plot aside {
-    gap: 0.25rem;
-    padding: 0.35rem;
-    border-inline: none;
-    border-block-start: 2px solid currentColor;
-  }
   .payload-plot aside p,
   .payload-plot aside p strong {
     font-size: var(--font-size-xs);

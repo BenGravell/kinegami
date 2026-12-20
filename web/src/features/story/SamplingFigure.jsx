@@ -170,14 +170,6 @@ function PayloadPlot({ rows, selected, select }) {
         ))}
       </svg>
       <aside aria-live="polite">
-        <section>
-          <strong>{row.bytes} bytes</strong>
-          <div className="payload-squares" aria-label={row.bytes / 4 + ' 32-bit floats'}>
-            {Array.from({ length: row.bytes / 4 }, (_, i) => (
-              <i key={i} />
-            ))}
-          </div>
-        </section>
         {methods.map(([key, label, dash]) => (
           <p key={key} className={key}>
             <span className="payload-method-label">
@@ -239,7 +231,7 @@ export function SamplingExplanation() {
       <summary>How do we compare the four?</summary>
       <div>
         <p>
-          Each square represents one 32-bit float (IEEE 754 binary32). We already know the starting
+          Each stored number is a 32-bit float (IEEE 754 binary32). We already know the starting
           position, heading and speed. At 32 bytes we can store four more positions, four action
           pairs, two quintic XY curves or two cubic action curves.
         </p>
