@@ -29,15 +29,20 @@ function formatGap(metres) {
 
 function PayloadPlot({ rows, selected, select }) {
   const chart = useRef(null);
-  const [compact, setCompact] = useState(false);
+  const [size, setSize] = useState({ height: 490, compact: false });
   useEffect(() => {
     const observer = new ResizeObserver(([{ contentRect }]) => {
-      setCompact(contentRect.height < 270 && contentRect.width > contentRect.height * 1.25);
+      if (!contentRect.width || !contentRect.height) return;
+      setSize({
+        height: Math.max(220, (510 * contentRect.height) / contentRect.width),
+        compact: contentRect.height < 270 && contentRect.width > contentRect.height * 1.25,
+      });
     });
     observer.observe(chart.current);
     return () => observer.disconnect();
   }, []);
-  const height = compact ? 310 : 490;
+  const { height, compact } = size;
+  const panelHeight = (height - 160) / 2;
   const row = rows[selected];
   const best = Math.min(...methods.map(([key]) => row[key]));
   const min = rows[0].bytes;
@@ -52,14 +57,14 @@ function PayloadPlot({ rows, selected, select }) {
       title: `Mean error across ${windowCount} windows`,
       ticks: compact ? errorTicks.filter((_, i) => i % 2 === 0) : errorTicks,
       top: 34,
-      bottom: compact ? 109 : 199,
+      bottom: 34 + panelHeight,
       scale: (gap) => symlog(gap) / symlog(4),
       value: (d, key) => d[key],
     },
     {
       title: 'Mean RMS jerk (m/s³)',
       ticks: compact ? jerkTicks.filter((_, i) => i % 2 === 0) : jerkTicks,
-      top: compact ? 168 : 258,
+      top: 93 + panelHeight,
       bottom: height - 67,
       scale: (jerk) => Math.log(jerk / 0.1) / Math.log(400),
       value: (d, key) => d.jerk[key],
@@ -175,10 +180,12 @@ function PayloadPlot({ rows, selected, select }) {
         </section>
         {methods.map(([key, label, dash]) => (
           <p key={key} className={key}>
-            <svg aria-hidden="true" viewBox="0 0 24 6">
-              <path d="M0 3H24" stroke="currentColor" strokeWidth="3" strokeDasharray={dash} />
-            </svg>
-            {label}
+            <span className="payload-method-label">
+              <svg aria-hidden="true" viewBox="0 0 24 6">
+                <path d="M0 3H24" stroke="currentColor" strokeWidth="3" strokeDasharray={dash} />
+              </svg>
+              {label}
+            </span>
             <strong>
               <bdi>
                 {formatGap(row[key])}

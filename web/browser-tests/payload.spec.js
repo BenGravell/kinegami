@@ -60,6 +60,11 @@ test('payload charts and notes stay in place as the slider moves', async ({ page
     await page.goto('/#action-representation/polynomials');
     const slider = page.getByRole('slider');
     const elements = page.locator('.payload-plot > svg, .payload-plot aside, .payload-scrubber');
+    const widths = await page.locator('.payload-squares').evaluate((grid) => ({
+      grid: grid.getBoundingClientRect().width,
+      container: grid.parentElement.getBoundingClientRect().width,
+    }));
+    expect(widths.grid).toBeCloseTo(widths.container, 1);
     await slider.press('Home');
     const bounds = await elements.evaluateAll((nodes) =>
       nodes.map((node) => {
@@ -69,6 +74,25 @@ test('payload charts and notes stay in place as the slider moves', async ({ page
     );
     await slider.press('End');
     await expect(elements).toHaveCount(3);
+    const rows = await page.locator('.payload-plot aside p').evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const cells = [...node.querySelectorAll('.payload-method-label, bdi')].map((cell) => {
+          const { x, y, right, bottom } = cell.getBoundingClientRect();
+          return { x, y, right, bottom };
+        });
+        return { cells, right: node.getBoundingClientRect().right };
+      }),
+    );
+    for (const { cells, right } of rows) {
+      expect(cells[0].right).toBeLessThanOrEqual(cells[1].x);
+      expect(cells[1].right).toBeLessThanOrEqual(cells[2].x);
+      expect(cells[2].right).toBeLessThanOrEqual(right);
+      expect(Math.max(...cells.map((cell) => cell.y))).toBeLessThan(
+        Math.min(...cells.map((cell) => cell.bottom)),
+      );
+      expect(cells[1].right).toBeCloseTo(rows[0].cells[1].right, 1);
+      expect(cells[2].right).toBeCloseTo(rows[0].cells[2].right, 1);
+    }
     expect(
       await elements.evaluateAll((nodes) =>
         nodes.map((node) => {

@@ -2185,7 +2185,7 @@ footer a {
 }
 .payload-plot {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(12rem, 30cqi, 15rem);
+  grid-template-columns: minmax(0, 1fr) clamp(19rem, 40cqi, 23rem);
   min-height: 0;
   align-items: center;
 }
@@ -2231,7 +2231,15 @@ footer a {
   vertical-align: middle;
 }
 .payload-plot aside p {
-  font-size: var(--font-size-sm);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8.5ch 10ch;
+  align-items: baseline;
+  column-gap: var(--spacing-1);
+  font-size: var(--font-size-xs);
+  margin: 0;
+}
+.payload-method-label {
+  white-space: nowrap;
 }
 .payload-plot aside {
   display: grid;
@@ -2248,14 +2256,12 @@ footer a {
   color: inherit;
 }
 .payload-plot aside p strong {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--spacing-1);
-  font-size: var(--font-size-sm);
-  white-space: nowrap;
+  display: contents;
+  font-size: inherit;
 }
-.payload-plot aside p {
-  margin: 0;
+.payload-plot aside p bdi {
+  text-align: end;
+  white-space: nowrap;
 }
 .payload-squares {
   display: grid;
@@ -2319,9 +2325,6 @@ footer a {
   }
   .payload-plot > svg {
     font-size: 1.125rem;
-  }
-  .payload-squares {
-    max-width: 7rem;
   }
 }
 .fit-scene.trajectory-demo {
