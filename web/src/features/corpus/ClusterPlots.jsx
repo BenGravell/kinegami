@@ -3,12 +3,12 @@ import {
   cartesianFrame,
   drawPathBackdrop,
   trajectoryWidth,
-  upwardViewport,
 } from '../../visualization/cartesianPlot.js';
 import { drawVehicle, strokePath } from '../../visualization/trajectoryDrawing.js';
 import { ease, trajectoryHeadings, trajectoryPose } from '../../visualization/trajectoryPose.js';
 import useSceneCanvas from '../../visualization/useSceneCanvas.js';
 import { storyPathLegend } from './storyPathGeometry.js';
+import { storyPathViewport } from './storyPathViewport.js';
 
 export default function ClusterPlots({ catalog, clusters, frame, opening }) {
   const bounds = useMemo(() => cartesianFrame(catalog.bounds, catalog.positionScale), [catalog]);
@@ -21,7 +21,9 @@ export default function ClusterPlots({ catalog, clusters, frame, opening }) {
     }));
   }, [clusters]);
   const canvas = useSceneCanvas((context, colors, width, height) => {
-    const view = upwardViewport(bounds, width, height, 0.94);
+    const poses = tracks.map(({ path, headings }) => trajectoryPose(path, headings, frame));
+    const progress = frame / Math.max(1, catalog.frames - 1);
+    const view = storyPathViewport(bounds, poses, width, height, progress);
     const { x0, y0, scale } = view;
     drawPathBackdrop(context, colors, catalog, view, width, height);
     context.save();
@@ -30,7 +32,6 @@ export default function ClusterPlots({ catalog, clusters, frame, opening }) {
     for (const { path, color } of tracks) {
       strokePath(context, path, color, trajectoryWidth(bounds, 1));
     }
-    const poses = tracks.map(({ path, headings }) => trajectoryPose(path, headings, frame));
     poses.forEach(([x, y, heading], index) => {
       const overlap = poses.reduce(
         (sum, [otherX, otherY], other) =>
