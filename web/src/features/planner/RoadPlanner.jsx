@@ -27,15 +27,7 @@ import {
 import useSceneCanvas from '../../visualization/useSceneCanvas.js';
 import { plannerCostTerms } from './costTerms.js';
 import { speedLimit, trafficPose } from './roadPlanner.js';
-import {
-  crossingStreets,
-  throughStreets,
-  route,
-  streets,
-  startMission,
-  stepMission,
-  worldPose,
-} from './mission.js';
+import { streets, startMission, stepMission, worldPose } from './mission.js';
 
 function predictionRibbon(points, heading) {
   if (!points.length) return [];
@@ -237,19 +229,13 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
   );
 }
 
-const routeStreets = [
-  ...new Set([...route.edges.map((edge) => edge.street), ...crossingStreets, ...throughStreets]),
-];
 const sceneLayers = {
   ego: 'Ego',
-  past: 'Past trajectory',
   selected: 'Planned trajectory',
   candidates: 'Candidate trajectories',
   actors: 'Actors',
-  crossing: 'Cross traffic',
   predictions: 'Actor predictions',
   road: 'Road',
-  surrounding: 'Surrounding streets',
   markings: 'Lane markings',
   guide: 'Route guide',
   grid: 'Grid',
@@ -281,10 +267,9 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
   ctx.rotate(-Math.PI / 2 - car.heading);
   ctx.scale(scale, scale);
   ctx.translate(-car.x, -car.y);
-  const visibleStreets = visibility.surrounding ? streets : routeStreets;
   if (visibility.road) {
     for (const border of [true, false]) {
-      for (const street of visibleStreets) {
+      for (const street of streets) {
         const width = street.kind === 'motorway' ? 10.2 : street.oneWay ? 4.8 : 6.8;
         strokePath(
           ctx,
@@ -297,7 +282,7 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
   }
   if (visibility.markings) {
     ctx.setLineDash([2, 2]);
-    for (const street of visibleStreets) {
+    for (const street of streets) {
       for (const stripe of street.stripes) strokePath(ctx, stripe, colors.secondary, 0.13, 0.65);
     }
     ctx.setLineDash([]);
@@ -315,7 +300,6 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
   const crossing = road.crossCar && pose(road.crossCar);
   if (visibility.predictions) {
     plan?.predictions.forEach((points, index) => {
-      if (index === traffic.length && !visibility.crossing) return;
       strokePath(
         ctx,
         predictionRibbon(
@@ -329,7 +313,7 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
     });
   }
   drawTrails(ctx, colors, {
-    past: visibility.past ? [...(state.past ?? []), [ego.x, ego.y]].map(project) : [],
+    past: [],
     // The first step has already been executed by stepHighway.
     future: visibility.selected && plan ? plan.best.points.slice(1).map(project) : [],
     paint: colors.accent,
@@ -356,9 +340,9 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
     for (const actor of actors) {
       drawVehicle(ctx, actor.x, actor.y, actor.heading, colors, { actor: true });
     }
+    if (crossing)
+      drawVehicle(ctx, crossing.x, crossing.y, crossing.heading, colors, { actor: true });
   }
-  if (visibility.crossing && crossing)
-    drawVehicle(ctx, crossing.x, crossing.y, crossing.heading, colors, { actor: true });
   if (visibility.ego) drawVehicle(ctx, car.x, car.y, car.heading, colors, { body: colors.accent });
   if (visibility.collisions) {
     for (const collision of state.collisions ?? []) {
@@ -434,7 +418,6 @@ function Simulation({ bank, running }) {
           if (current.complete) return current;
           return {
             ...stepMission(bank, current),
-            past: [...(current.past ?? []).slice(-29), [current.ego.x, current.ego.y]],
             accelerationTrail: [
               ...(current.accelerationTrail ?? []),
               {
@@ -580,7 +563,7 @@ function Simulation({ bank, running }) {
         <canvas
           ref={canvas}
           role="img"
-          aria-label="Top-down neighborhood street with moving traffic, grey past path, candidate trajectories and the selected orange trajectory"
+          aria-label="Top-down neighborhood street with moving traffic, candidate trajectories and the selected orange trajectory"
         />
         <Button
           className="highway-visibility-trigger highway-scene-button"
