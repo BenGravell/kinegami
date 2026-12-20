@@ -810,6 +810,19 @@ footer a {
   container-type: inline-size;
 }
 
+.fit-scene-comparison .fit-metrics,
+.fit-scene-comparison .fit-histogram {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.fit-scene-comparison .fit-histogram {
+  grid-auto-flow: row;
+}
+
+.fit-scene-comparison .fit-histogram > :first-child {
+  grid-column: 2;
+}
+
 @container (width < 32rem) {
   .fit-distribution:not(:only-child) .fit-histogram-axis bdi:nth-child(even) {
     visibility: hidden;

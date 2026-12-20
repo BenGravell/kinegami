@@ -33,6 +33,7 @@ function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgre
   const transition = useFitTransition(beat, {
     terms: model.terms,
     error: actionError(model.terms),
+    jerk: histogram.jerk.mean[beat],
     counts: histogram.counts[beat],
     jerkCounts: histogram.jerk.counts[beat],
   });
@@ -51,6 +52,7 @@ function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgre
       metricLabel="Coefficients"
       metric={Math.round(transition.terms)}
       error={transition.error}
+      jerk={transition.jerk}
       counts={transition.counts}
       targetCounts={histogram.counts[beat]}
       jerkCounts={transition.jerkCounts}

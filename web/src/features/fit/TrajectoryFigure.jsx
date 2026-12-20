@@ -8,7 +8,7 @@ import {
   replaySamples,
   samplePairs,
 } from '../../model/actionComparison.js';
-import { defaultErrors, distributions } from '../../model/trajectoryErrors.js';
+import { defaultErrors, distributions, jerkDistributions } from '../../model/trajectoryErrors.js';
 import useLagomDrive from './useLagomDrive.js';
 import useFitAutoplay from './useFitAutoplay.js';
 
@@ -89,7 +89,9 @@ function Detail({ report, scene, autoplay, onAdvance, startPhaseProgress }) {
   const transition = useFitTransition(scene.id, {
     terms: comparison.terms,
     error: defaultErrors[comparison.key],
+    jerk: defaultErrors.jerk[comparison.key],
     counts: distributions[comparison.key],
+    jerkCounts: jerkDistributions[comparison.key],
   });
   useFitAutoplay(scene.id, autoplay, onAdvance, startPhaseProgress, 'Representing motion');
 
@@ -109,8 +111,11 @@ function Detail({ report, scene, autoplay, onAdvance, startPhaseProgress }) {
       metric="32 bytes"
       progress={transition.progress}
       error={transition.error}
+      jerk={transition.jerk}
       counts={transition.counts}
       targetCounts={distributions[key]}
+      jerkCounts={transition.jerkCounts}
+      targetJerkCounts={jerkDistributions[key]}
       histogramMax={Math.max(...Object.values(distributions).flat())}
     />
   );

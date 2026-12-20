@@ -54,6 +54,7 @@ export default function FitScene({
   metricLabel,
   metric,
   error,
+  jerk,
   counts,
   targetCounts = counts,
   jerkCounts,
@@ -64,7 +65,7 @@ export default function FitScene({
 }) {
   return (
     <section
-      className={frame === undefined ? 'fit-scene' : 'fit-scene trajectory-demo'}
+      className={`fit-scene${frame === undefined ? '' : ' trajectory-demo'}${jerkCounts ? ' fit-scene-comparison' : ''}`}
       data-scene={id}
       aria-label={label}
     >
@@ -124,6 +125,12 @@ export default function FitScene({
           <dt>Mean error across all windows</dt>
           <dd>{(error * 100).toFixed(2)} cm</dd>
         </section>
+        {jerk !== undefined && (
+          <section className="fit-jerk">
+            <dt>Mean RMS jerk across all windows</dt>
+            <dd>{jerk.toFixed(2)} m/s³</dd>
+          </section>
+        )}
       </dl>
       <section className="fit-histogram" aria-label="Distribution across windows">
         <Distribution

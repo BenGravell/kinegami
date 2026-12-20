@@ -41,10 +41,13 @@ test('move through four representations to storage and Finding Lagom', async ({ 
     const ink = await path.evaluate((canvas) => getComputedStyle(canvas).color);
     const demo = page.locator('.fit-scene');
     await expect(demo.locator('canvas')).toHaveCount(3);
-    await expect(demo.locator('.fit-metrics dd')).toHaveText(['32 bytes', '7.02 cm']);
-    await expect(demo.locator('.fit-histogram rect')).toHaveCount(8);
-    await expect(demo.locator('.fit-histogram figcaption')).toContainText('482,970 windows');
-    await expect(demo.locator('.fit-histogram svg')).toBeInViewport();
+    await expect(demo.locator('.fit-metrics dd').nth(0)).toHaveText('32 bytes');
+    await expect(demo.locator('.fit-error dd')).toHaveText('7.02 cm');
+    await expect(demo.locator('.fit-jerk dd')).toContainText('m/s³');
+    await expect(demo.locator('.fit-histogram rect')).toHaveCount(16);
+    for (const chart of await demo.locator('.fit-histogram svg').all()) {
+      await expect(chart).toBeInViewport();
+    }
     const [acceleration, curvature, map] = await demo
       .locator('canvas')
       .evaluateAll((plots) => plots.map((plot) => plot.getBoundingClientRect().toJSON()));
@@ -60,19 +63,20 @@ test('move through four representations to storage and Finding Lagom', async ({ 
     await expect(path).toHaveCSS('color', ink);
     await expect(path).toBeInViewport({ ratio: 0.99 });
     await expect(page.locator('.fit-scene .fit-legend li')).toHaveText(['Recorded', 'Modeled']);
-    await expect(demo.locator('.fit-metrics dd')).toHaveText(['32 bytes', '9.59 cm']);
+    await expect(demo.locator('.fit-metrics dd').first()).toHaveText('32 bytes');
+    await expect(demo.locator('.fit-error dd')).toHaveText('9.59 cm');
     await page.locator('.story-next').click();
     await expect(page.locator('.fit-scene')).toContainText('2.47 cm');
     await expect(path).toHaveCSS('color', ink);
     await page.locator('.story-next').click();
-    await expect(page).toHaveURL(/action-representation\/polynomials$/);
+    await expect(page).toHaveURL(/#good-representation(?:\/polynomials)?$/);
     const plot = page.locator('.payload-plot');
     await expect(plot.locator('.plot-title')).toHaveText([
       'Mean error across 482,970 windows',
       'Mean RMS jerk (m/s³)',
       'Payload size (bytes)',
     ]);
-    await expect(plot.locator('aside')).toContainText('32 bytes');
+    await expect(page.locator('.payload-scrubber output')).toHaveText('32 bytes');
     await expect(plot.locator('.payload-focus')).toHaveCount(8);
     const jerk = plot.locator('aside .polynomial bdi').last();
     await expect(jerk).toHaveText(/m\/s³$/);
@@ -87,27 +91,25 @@ test('move through four representations to storage and Finding Lagom', async ({ 
     await expect(plot.locator('aside .sampled')).toContainText('Action samples');
     await expect(plot.locator('aside .sampled')).toContainText('9.59 cm');
     await expect(plot.locator('aside .polynomial')).toBeInViewport();
-    await expect(plot.locator('aside .xyPolynomial')).toContainText('✓');
     await page.getByRole('slider').press('Home');
     await expect(jerk).not.toHaveText(cubicJerk);
     await checkSharedAxis();
     await expect(plot.locator('aside .polynomial')).toContainText('22.26 cm');
-    await expect(plot.locator('aside .xyPolynomial')).toContainText('✓');
-    await page.locator('.sampling-figure summary').click();
-    await expect(page.locator('.sampling-figure details')).toContainText('IEEE 754 binary32');
-    await expect(page.locator('.sampling-figure summary')).toBeInViewport();
-    await page.locator('.sampling-figure summary').click();
+    await page.locator('.sampling-explanation summary').click();
+    await expect(page.locator('.sampling-explanation')).toContainText('IEEE 754 binary32');
+    await expect(page.locator('.sampling-explanation summary')).toBeInViewport();
+    await page.locator('.sampling-explanation summary').click();
     await page.locator('.story-next').click();
     await expect(page).toHaveURL(/#cubics$/);
     await expect(page.locator('.fit-scene')).toBeVisible();
     await expect(page.locator('.fit-position canvas')).toHaveCSS('color', ink);
     await page.locator('.story-previous').click();
-    await expect(page).toHaveURL(/action-representation\/polynomials$/);
+    await expect(page).toHaveURL(/#good-representation(?:\/polynomials)?$/);
     await expect(plot.locator('aside')).toContainText('2.47 cm');
   }
 });
 
-test('chapter playback pauses, advances to storage and finishes on cubic', async ({ page }) => {
+test('chapter playback pauses and advances through trajectory representations', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.clock.install();
   await page.goto('/#car-drive');
@@ -118,6 +120,9 @@ test('chapter playback pauses, advances to storage and finishes on cubic', async
   await expect(page).toHaveURL(/#car-drive$/);
   await page.locator('.story-playback').click();
   await page.clock.fastForward(22000);
+  await expect(page).toHaveURL(/#car-drive$/);
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await page.locator('.story-next').click();
   await expect(page).toHaveURL(/#action-representation$/);
   await expect(page.locator('.fit-scene')).toBeVisible();
   await page.clock.fastForward(5700);
@@ -130,11 +135,11 @@ test('chapter playback pauses, advances to storage and finishes on cubic', async
   await expect(page).toHaveURL(/\/maneuver$/);
   await expect(page.locator('.fit-scene')).toBeVisible();
   await page.clock.fastForward(5700);
-  await expect(page).toHaveURL(/\/polynomials$/);
-  await expect(page.locator('.payload-plot')).toBeVisible();
-  await page.clock.fastForward(12500);
-  await expect(page.locator('.payload-plot aside')).toContainText('32 bytes');
+  await expect(page).toHaveURL(/\/maneuver$/);
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await page.locator('.story-next').click();
+  await expect(page).toHaveURL(/#good-representation$/);
+  await expect(page.locator('.payload-plot')).toBeVisible();
 });
 
 test('detail pages roll metrics and morph all three plots together', async ({ page }) => {

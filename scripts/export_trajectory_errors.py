@@ -106,6 +106,8 @@ def main():
     histogram = json.loads((ROOT / "data/models/action-error-histogram.json").read_text())
     edges = np.array(histogram["edges_m"])
     counts = np.zeros((4, len(edges)), dtype=np.int64)
+    jerk_edges = np.array(histogram["jerk"]["edges"])
+    jerk_counts = np.zeros((4, len(jerk_edges)), dtype=np.int64)
     for first in range(0, len(windows), 4096):
         batch = windows[first : first + 4096]
         actions = np.stack([w[4] for w in batch]).astype(float)
@@ -118,6 +120,8 @@ def main():
             counts[i] += np.bincount(
                 np.searchsorted(edges, values, side="right") - 1, minlength=len(edges)
             )
+        for i, values in enumerate(jerks[budgets.index(4)]):
+            jerk_counts[i] += np.histogram(values, np.r_[jerk_edges, np.inf])[0]
         if first % 40960 == 0:
             print(f"Processed {first + len(batch):,} windows", flush=True)
     keys = ("positions", "xyPolynomial", "sampled", "polynomial")
@@ -139,6 +143,7 @@ def main():
         "sample_rate_hz": rate,
         "rows": rows,
         "histogram32": dict(zip(keys, counts.tolist(), strict=True)),
+        "jerk_histogram32": dict(zip(keys, jerk_counts.tolist(), strict=True)),
     }
     (ROOT / "data/models/trajectory-errors.json").write_text(
         json.dumps(report, indent=2, allow_nan=False) + "\n"

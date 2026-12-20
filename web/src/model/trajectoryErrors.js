@@ -8,6 +8,7 @@ export const payloadRows = report.rows.map((row) => {
 
 export const defaultErrors = payloadRows.find((row) => row.bytes === 32);
 export const distributions = report.histogram32;
+export const jerkDistributions = report.jerk_histogram32;
 
 export function actionError(terms) {
   return payloadRows.find((row) => row.bytes === terms * 4).polynomial;

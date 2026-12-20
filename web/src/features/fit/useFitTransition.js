@@ -5,11 +5,12 @@ import {
   cancelFrame as storyCancelFrame,
 } from '../../story/storyClock.js';
 
-export default function useFitTransition(beat, { terms, error, counts, jerkCounts, path }) {
+export default function useFitTransition(beat, { terms, error, counts, jerk, jerkCounts, path }) {
   const [transition, setTransition] = useState(() => ({
     terms,
     error,
     counts,
+    jerk,
     jerkCounts,
     path,
     beat,
@@ -33,6 +34,7 @@ export default function useFitTransition(beat, { terms, error, counts, jerkCount
         terms: mix(from.terms, terms),
         error: mix(from.error, error),
         counts: counts.map((count, i) => mix(from.counts[i], count)),
+        jerk: jerk === undefined ? undefined : mix(from.jerk, jerk),
         jerkCounts: jerkCounts?.map((count, i) => mix(from.jerkCounts[i], count)),
         // Keep the scrubber's gap on the moving curve, even if a transition is interrupted.
         path:
@@ -46,7 +48,7 @@ export default function useFitTransition(beat, { terms, error, counts, jerkCount
     }
     update(start);
     return () => storyCancelFrame(frame);
-  }, [beat, terms, error, counts, jerkCounts, path]);
+  }, [beat, terms, error, counts, jerk, jerkCounts, path]);
 
   return { ...transition, progress: transition.beat === beat ? transition.progress : 0 };
 }

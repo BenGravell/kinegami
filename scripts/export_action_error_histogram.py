@@ -67,6 +67,7 @@ def main():
             "edges": jerk_edges.tolist(),
             "counts": [np.histogram(row, np.r_[jerk_edges, np.inf])[0].tolist() for row in jerk],
             "median": np.median(jerk, axis=1).round(4).tolist(),
+            "mean": jerk.mean(axis=1).tolist(),
             "smoother_cubic_windows": int((jerk[2] < jerk[1]).sum()),
         },
     }
