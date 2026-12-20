@@ -56,7 +56,7 @@ test('all position errors use the same unit at each payload', async ({ page }) =
   await page.goto('/#action-representation/polynomials');
   const slider = page.getByRole('slider');
   const errors = page.locator('.payload-plot aside p bdi:first-child');
-  const max = Number(await slider.getAttribute('max'));
+  const max = Number(await slider.getAttribute('aria-valuemax'));
   const observedUnits = new Set();
   await slider.press('Home');
   for (let i = 0; i <= max; i++) {
@@ -67,6 +67,34 @@ test('all position errors use the same unit at each payload', async ({ page }) =
     if (i < max) await slider.press('ArrowRight');
   }
   expect(observedUnits.size).toBeGreaterThan(1);
+});
+
+test('payload and dictionary sliders share the same thumb and tick styling', async ({ page }) => {
+  const thumbStyle = (slider) =>
+    slider.evaluate((thumb) => {
+      const style = getComputedStyle(thumb);
+      return [
+        style.backgroundColor,
+        style.borderColor,
+        style.borderRadius,
+        style.width,
+        style.height,
+      ];
+    });
+  for (const colorScheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme });
+    await page.goto('/#action-representation/polynomials');
+    const payload = page.getByRole('slider', { name: 'Payload' });
+    await expect(payload).toHaveAttribute('aria-valuetext', '32 bytes');
+    await expect(page.locator('.payload-scrubber').getByTestId('slider-mark')).toHaveCount(
+      Number(await payload.getAttribute('aria-valuemax')) + 1,
+    );
+    const style = await thumbStyle(payload);
+    await page.goto('/#planning');
+    const dictionary = page.getByRole('slider', { name: 'Dictionary size' });
+    await expect(dictionary).toBeVisible();
+    expect(await thumbStyle(dictionary)).toEqual(style);
+  }
 });
 
 for (const colorScheme of ['light', 'dark']) {

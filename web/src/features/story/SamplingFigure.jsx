@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Slider } from '@astryxdesign/core/Slider';
 import { payloadRows as rows, windowCount } from '../../model/trajectoryErrors.js';
 import { now } from '../../story/storyClock.js';
 
@@ -216,18 +217,22 @@ export default function SamplingFigure({ scene, autoplay, onExplore, startPhaseP
   return (
     <figure className="action-turn turn-panel sampling-figure">
       <PayloadPlot rows={rows} selected={index} select={select} />
-      <label className="payload-scrubber">
-        Payload
-        <input
-          type="range"
-          min="0"
-          max={rows.length - 1}
-          value={index}
-          aria-valuetext={rows[index].bytes + ' bytes'}
-          onChange={(event) => select(event.target.valueAsNumber)}
-        />
-        <output>{rows[index].bytes} bytes</output>
-      </label>
+      <section className="payload-scrubber">
+        <section className="playback-slider">
+          <Slider
+            label="Payload"
+            min={0}
+            max={rows.length - 1}
+            step={1}
+            marks={rows.map((_, index) => ({ value: index }))}
+            value={index}
+            onChange={select}
+            valueDisplay="none"
+            formatValue={(index) => `${rows[index].bytes} bytes`}
+          />
+        </section>
+        <output className="playback-time">{rows[index].bytes} bytes</output>
+      </section>
     </figure>
   );
 }
