@@ -498,6 +498,7 @@ export default function App() {
                 scenes={scenes.filter((scene) => scene.model)}
                 activeId={scenes[beat].id}
                 label="Trajectory representation"
+                showTagline={false}
               />
             ) : (
               <section

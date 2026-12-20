@@ -6,28 +6,28 @@ export const actionBeats = [
   },
   {
     id: 'representations',
-    model: 'Position samples',
+    model: 'Position Samples',
     title: 'Connect the dots',
     introduction:
       'Join the start and four stored positions with straight lines. Estimate the controls from the path. Why do acceleration and curvature spike at the joins?',
   },
   {
     id: 'xyPolynomial',
-    model: 'Position polynomials',
+    model: 'Position Polynomials',
     title: 'Fit the bend',
     introduction:
       'Fit quintic polynomials to the recorded trajectory, anchored at the known start. Position error drops substantially.',
   },
   {
     id: 'actionSamples',
-    model: 'Action samples',
+    model: 'Action Samples',
     title: 'Average the controls',
     introduction:
       'Each circle starts a segment. Hold its average acceleration and curvature constant until the next circle. The steps show when the controls change.',
   },
   {
     id: 'maneuver',
-    model: 'Action polynomials',
+    model: 'Action Polynomials',
     title: 'Describe the maneuver',
     introduction:
       'Fit a cubic to acceleration and another to curvature. Replay both from the known starting state. How closely does the car follow the bend?',
