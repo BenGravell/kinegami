@@ -2,6 +2,32 @@ import histogram from '../../../../data/models/action-error-histogram.json';
 import FitPlot from './FitPlot.jsx';
 import { Grid, GridSpan } from '@astryxdesign/core/Grid';
 
+function PayloadBits({ payload }) {
+  // Store each float in big-endian byte order, most significant bit first.
+  const bytes = new DataView(new ArrayBuffer(payload.length * Float32Array.BYTES_PER_ELEMENT));
+  payload.forEach((value, i) => bytes.setFloat32(i * Float32Array.BYTES_PER_ELEMENT, value));
+  const bits = Array.from(
+    { length: bytes.byteLength * 8 },
+    (_, i) => (bytes.getUint8(Math.floor(i / 8)) >> (7 - (i % 8))) & 1,
+  );
+  return (
+    <figure className="fit-payload">
+      <figcaption>Payload bits</figcaption>
+      <svg
+        viewBox="0 0 16 16"
+        preserveAspectRatio="xMinYMid meet"
+        shapeRendering="geometricPrecision"
+        role="img"
+        aria-label="256 payload bits in a 16 by 16 grid. Black is one, white is zero. IEEE 754 binary32, most significant bit first."
+      >
+        {bits.map((bit, i) => (
+          <rect key={i} x={i % 16} y={Math.floor(i / 16)} width="1" height="1" data-bit={bit} />
+        ))}
+      </svg>
+    </figure>
+  );
+}
+
 function Distribution({ counts, targetCounts, max, edges, label }) {
   const ranges = targetCounts.map(
     (count, i) =>
@@ -53,6 +79,7 @@ export default function FitScene({
   samples,
   metricLabel,
   metric,
+  payload,
   error,
   jerk,
   counts,
@@ -132,7 +159,13 @@ export default function FitScene({
           </section>
         )}
       </dl>
-      <section className="fit-histogram" aria-label="Distribution across windows">
+      <section
+        className="fit-histogram"
+        aria-label={
+          payload ? 'Payload and distributions across windows' : 'Distribution across windows'
+        }
+      >
+        {payload && <PayloadBits payload={payload} />}
         <Distribution
           max={histogramMax}
           counts={counts}

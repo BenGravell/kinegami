@@ -819,7 +819,7 @@ footer a {
   grid-auto-flow: row;
 }
 
-.fit-scene-comparison .fit-histogram > :first-child {
+.fit-scene-comparison .fit-distribution:nth-last-child(2) {
   grid-column: 2;
 }
 
@@ -829,11 +829,26 @@ footer a {
   }
 }
 
-.fit-distribution {
+.fit-distribution,
+.fit-payload {
   display: grid;
   min-block-size: 0;
   grid-template-rows: auto minmax(0, 1fr) auto auto;
   color: var(--fit-ink);
+}
+
+.fit-payload {
+  font: 400 var(--font-size-xs) var(--font-family-body);
+  grid-template-rows: auto minmax(0, 1fr) 1lh auto;
+}
+
+.fit-payload rect {
+  stroke: var(--color-background-surface);
+  stroke-width: 0.16;
+}
+
+.fit-payload rect[data-bit='0'] {
+  fill: var(--color-background-surface);
 }
 
 .fit-histogram svg {
@@ -841,6 +856,10 @@ footer a {
   block-size: 100%;
   fill: currentColor;
   border-block-end: var(--border-width) solid var(--color-border);
+}
+
+.fit-histogram .fit-payload svg {
+  border-block-end: 0;
 }
 
 .fit-histogram-axis {

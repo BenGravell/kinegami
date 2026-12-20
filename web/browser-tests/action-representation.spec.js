@@ -44,7 +44,13 @@ test('move through four representations to storage and Finding Lagom', async ({ 
     await expect(demo.locator('.fit-metrics dd').nth(0)).toHaveText('32 bytes');
     await expect(demo.locator('.fit-error dd')).toHaveText('7.02 cm');
     await expect(demo.locator('.fit-jerk dd')).toContainText('m/s³');
-    await expect(demo.locator('.fit-histogram rect')).toHaveCount(16);
+    await expect(demo.locator('.fit-distribution rect')).toHaveCount(16);
+    const bits = demo.locator('.fit-payload rect');
+    const payloadPattern = async () => {
+      await expect(bits).toHaveCount(256);
+      return bits.evaluateAll((cells) => cells.map((cell) => cell.dataset.bit).join(''));
+    };
+    const patterns = [await payloadPattern()];
     for (const chart of await demo.locator('.fit-histogram svg').all()) {
       await expect(chart).toBeInViewport();
     }
@@ -57,6 +63,7 @@ test('move through four representations to storage and Finding Lagom', async ({ 
     await expect(page.getByRole('slider', { name: 'Time in seconds' })).toHaveCount(0);
     await page.locator('.story-next').click();
     await expect(page.locator('.fit-scene')).toContainText('1.38 cm');
+    patterns.push(await payloadPattern());
     await expect(path).toHaveCSS('color', ink);
     await page.locator('.story-next').click();
     await expect(page).toHaveURL(/\/actionSamples$/);
@@ -65,8 +72,11 @@ test('move through four representations to storage and Finding Lagom', async ({ 
     await expect(page.locator('.fit-scene .fit-legend li')).toHaveText(['Recorded', 'Modeled']);
     await expect(demo.locator('.fit-metrics dd').first()).toHaveText('32 bytes');
     await expect(demo.locator('.fit-error dd')).toHaveText('9.59 cm');
+    patterns.push(await payloadPattern());
     await page.locator('.story-next').click();
     await expect(page.locator('.fit-scene')).toContainText('2.47 cm');
+    patterns.push(await payloadPattern());
+    expect(new Set(patterns).size).toBe(4);
     await expect(path).toHaveCSS('color', ink);
     await page.locator('.story-next').click();
     await expect(page).toHaveURL(/#good-representation(?:\/polynomials)?$/);
@@ -109,7 +119,9 @@ test('move through four representations to storage and Finding Lagom', async ({ 
   }
 });
 
-test('chapter playback pauses and advances through trajectory representations', async ({ page }) => {
+test('chapter playback pauses and advances through trajectory representations', async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.clock.install();
   await page.goto('/#car-drive');
@@ -151,7 +163,7 @@ test('detail pages roll metrics and morph all three plots together', async ({ pa
   await expect(metric).toHaveText('7.02 cm');
   const snapshot = () =>
     page.locator('.fit-scene canvas').evaluateAll((plots) => plots.map((plot) => plot.toDataURL()));
-  const firstBar = page.locator('.fit-histogram rect').first();
+  const firstBar = page.locator('.fit-distribution rect').first();
   const before = await snapshot();
   const start = Number(await firstBar.getAttribute('height'));
   await page.evaluate(() => {

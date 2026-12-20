@@ -17,21 +17,26 @@ function trajectory({ drive, bank, sample_rate: rate }, id) {
     referencePath,
     models: [cubic],
   } = compareActionModels(drive, bank, rate, [3]);
+  const positions = samplePairs(referencePath, 5);
+  const samples = replaySamples(drive, rate, 4);
   const models = {
     representations: {
-      ...samplePairs(referencePath, 5),
+      ...positions,
+      payload: positions.knots.slice(1).flat(),
       key: 'positions',
       terms: 5,
       unit: 'positions',
     },
     xyPolynomial: {
       path: cubic.xyPath,
+      payload: cubic.xyCoefficients,
       key: 'xyPolynomial',
       terms: 8,
       unit: 'free coefficients',
     },
     actionSamples: {
-      ...replaySamples(drive, rate, 4),
+      ...samples,
+      payload: samples.times.flatMap((time) => samples.actions[time]),
       key: 'sampled',
       terms: 4,
       unit: 'action pairs',
@@ -39,6 +44,7 @@ function trajectory({ drive, bank, sample_rate: rate }, id) {
     maneuver: {
       path: cubic.path,
       actions: cubic.fitted,
+      payload: cubic.coefficients,
       key: 'polynomial',
       terms: 8,
       unit: 'coefficients',
@@ -109,6 +115,7 @@ function Detail({ report, scene, autoplay, onAdvance, startPhaseProgress }) {
       samples={times}
       metricLabel={`${Math.round(transition.terms)} ${unit}`}
       metric="32 bytes"
+      payload={comparison.payload}
       progress={transition.progress}
       error={transition.error}
       jerk={transition.jerk}

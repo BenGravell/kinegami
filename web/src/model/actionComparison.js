@@ -43,10 +43,13 @@ function positionModes(frames, pairs) {
 }
 
 function fitChannel(series, basis) {
-  // A complete basis projects every recorded frame onto itself exactly.
-  if (basis.length === series.length) return series;
   const coefficients = basis.map((mode) => dot(mode, series));
-  return series.map((_, t) => basis.reduce((sum, mode, i) => sum + mode[t] * coefficients[i], 0));
+  // A complete basis projects every recorded frame onto itself exactly.
+  const values =
+    basis.length === series.length
+      ? series
+      : series.map((_, t) => basis.reduce((sum, mode, i) => sum + mode[t] * coefficients[i], 0));
+  return { values, coefficients };
 }
 
 function fit(series, basis) {
@@ -58,7 +61,10 @@ function fit(series, basis) {
     series.map((pair) => pair[1]),
     basis,
   );
-  return x.map((value, t) => [value, y[t]]);
+  return {
+    values: x.values.map((value, t) => [value, y.values[t]]),
+    coefficients: [...x.coefficients, ...y.coefficients],
+  };
 }
 
 export { rolloutActions } from './rollout.js';
@@ -86,7 +92,8 @@ export function compareActionModels(drive, bank, rate, degrees = [1, 20, 3]) {
   const positionBasis = positionModes(frames, Math.min(maxDegree + 1, frames - 1));
   const models = degrees.map((degree) => {
     const basis = (degree <= 3 ? cubic : complex).slice(0, degree + 1);
-    const fitted = fit(actions, basis);
+    const { values: fitted, coefficients } = fit(actions, basis);
+    const xy = fit(residual, positionBasis.slice(0, degree + 1));
     const path = rolloutActions(fitted, speed, rate);
 
     return {
@@ -94,10 +101,9 @@ export function compareActionModels(drive, bank, rate, degrees = [1, 20, 3]) {
       xyPath:
         degree + 1 >= frames - 1
           ? referencePath
-          : fit(residual, positionBasis.slice(0, degree + 1)).map(([x, y], t) => [
-              x + baseline[t],
-              y,
-            ]),
+          : xy.values.map(([x, y], t) => [x + baseline[t], y]),
+      xyCoefficients: xy.coefficients,
+      coefficients,
       fitted,
       path,
       terms: basis.length * 2,
