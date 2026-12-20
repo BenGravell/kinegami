@@ -88,10 +88,11 @@ for (const colorScheme of ['light', 'dark']) {
       '0',
     ]);
     await expect(jerk.locator('g[transform] > text')).toHaveText([
+      '0',
       '0.2',
-      '0.3',
-      '0.5',
-      '0.7',
+      '0.4',
+      '0.6',
+      '0.8',
       '1',
       '20',
     ]);
@@ -102,11 +103,13 @@ for (const colorScheme of ['light', 'dark']) {
     const errorY = await tickPositions(error);
     const jerkY = await tickPositions(jerk);
     expect(errorY[5] - errorY[4]).toBeCloseTo(errorY[4] - errorY[3], 3);
-    expect(jerkY[4] - jerkY[5]).toBeCloseTo(jerkY[2] - jerkY[4], 3);
+    for (let i = 1; i < jerkY.length - 1; i++) {
+      expect(jerkY[i] - jerkY[i + 1]).toBeCloseTo(jerkY[0] - jerkY[1], 3);
+    }
     const zero = Number(await error.locator('g.positions circle').last().getAttribute('cy'));
     expect(zero).toBeCloseTo(errorY[5], 3);
     const peak = Number(await jerk.locator('g.positions circle').nth(1).getAttribute('cy'));
-    expect(peak).toBeLessThan(jerkY[5]);
+    expect(peak).toBeLessThan(jerkY[6]);
     expect(peak).toBeGreaterThan(Number(await jerk.locator('.plot-title').getAttribute('y')) + 15);
     await expect(page.locator('.payload-plot clipPath')).toHaveCount(0);
     await expect(page.locator('.payload-plot aside .positions')).toContainText('24.95 m/s³');

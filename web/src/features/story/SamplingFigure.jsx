@@ -18,7 +18,7 @@ const errorTicks = [
   [0.0001, '0.1 mm'],
   [0, '0'],
 ];
-const jerkTicks = [0.2, 0.3, 0.5, 0.7, 1, 20].map((value) => [value, String(value)]);
+const jerkTicks = [0, 0.2, 0.4, 0.6, 0.8, 1, 20].map((value) => [value, String(value)]);
 const formatJerk = (value) => value.toFixed(2) + ' m/s³';
 
 function errorScale(gap) {
@@ -27,10 +27,9 @@ function errorScale(gap) {
 }
 
 function jerkScale(jerk) {
-  // Give 1–20 m/s³ the same height as 0.5–1, with room for peaks above 20.
-  const compressed = (value) => (Math.log(value) * Math.log(2)) / Math.log(20);
-  const offset = jerk <= 1 ? Math.log(jerk / 0.2) : Math.log(5) + compressed(jerk);
-  return offset / (Math.log(5) + compressed(30));
+  // Give 1–20 m/s³ the same height as a 0.2 m/s³ interval, with room for peaks above 20.
+  const compressed = (value) => (0.2 * Math.log(value)) / Math.log(20);
+  return (jerk <= 1 ? jerk : 1 + compressed(jerk)) / (1 + compressed(30));
 }
 
 function formatGap(metres, reference = metres) {
@@ -46,7 +45,7 @@ function PayloadPlot({ rows, selected, select }) {
     const observer = new ResizeObserver(([{ contentRect }]) => {
       if (!contentRect.width || !contentRect.height) return;
       setSize({
-        height: Math.max(320, (510 * contentRect.height) / contentRect.width),
+        height: Math.max(380, (510 * contentRect.height) / contentRect.width),
         compact: contentRect.height < 270 && contentRect.width > contentRect.height * 1.25,
       });
     });
@@ -74,7 +73,7 @@ function PayloadPlot({ rows, selected, select }) {
     },
     {
       title: 'Mean RMS jerk (m/s³)',
-      ticks: compact ? jerkTicks.filter((_, i) => i % 2 === 0 || i === 5) : jerkTicks,
+      ticks: jerkTicks,
       top: 93 + panelHeight,
       bottom: height - 67,
       scale: jerkScale,
@@ -264,8 +263,8 @@ export function SamplingExplanation() {
           Jerk measures how quickly acceleration changes. For all four methods, we estimate forward
           and sideways acceleration from successive positions 0.1 seconds apart. We take the root
           mean square of their combined rate of change within each window, then average across
-          windows. Lower values mean smoother motion. The jerk axis is logarithmic, with the range
-          above 1 m/s³ compressed to give more space to smaller values.
+          windows. Lower values mean smoother motion. The jerk axis is linear from zero to 1 m/s³,
+          with a compressed logarithmic scale above that.
         </p>
       </div>
     </details>
