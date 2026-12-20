@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test('payload selection follows story playback and can be explored manually', async ({ page }) => {
+test('payload starts at 32 bytes with the advance arrow ready and can be explored', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.clock.install();
   await page.goto('/#action-representation/polynomials');
@@ -12,18 +12,8 @@ test('payload selection follows story playback and can be explored manually', as
   const panel = page.locator('.payload-plot aside');
   const payload = page.locator('.payload-scrubber output');
   await expect(panel).toContainText('2.47 cm');
-  await page.locator('.story-playback').click();
-  await expect(payload).toContainText('16 bytes');
-  await page.clock.fastForward(1800);
-  await expect(payload).toContainText('24 bytes');
-  await page.locator('.story-playback').click();
-  await page.clock.fastForward(4000);
-  await expect(payload).toContainText('24 bytes');
-  await page.locator('.story-playback').click();
-  await page.clock.fastForward(5100);
-  await expect(payload).toContainText('168 bytes');
-  await page.clock.fastForward(6000);
   await expect(payload).toContainText('32 bytes');
+  await expect(page.locator('.story-next')).toHaveClass(/story-next-prompt/);
   await expect(panel.locator('p bdi:last-child')).toHaveCount(4);
   await expect(panel).toContainText('7.02 cm');
   await expect(panel).toContainText('1.38 cm');

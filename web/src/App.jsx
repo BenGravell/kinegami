@@ -257,7 +257,7 @@ export default function App() {
     event.preventDefault();
     if (!nextRoute) return;
     setPlaybackComplete(
-      !['dataset', 'car-drive', 'action-representation', 'good-representation', 'cubics'].includes(
+      !['dataset', 'car-drive', 'action-representation', 'cubics'].includes(
         nextRoute.split('/')[0],
       ) ||
         nextRoute === 'cubics/just-right' ||
@@ -265,7 +265,7 @@ export default function App() {
     );
     setStoryPaused(false);
     setPlaying(
-      ['dataset', 'car-drive', 'action-representation', 'good-representation', 'cubics'].includes(
+      ['dataset', 'car-drive', 'action-representation', 'cubics'].includes(
         nextRoute.split('/')[0],
       ) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     );
@@ -309,7 +309,6 @@ export default function App() {
       'dataset',
       'car-drive',
       'action-representation',
-      'good-representation',
       'cubics',
       'highway',
     ].includes(page);
@@ -395,14 +394,7 @@ export default function App() {
             variant="primary"
             size="lg"
             isDisabled={
-              ![
-                'dataset',
-                'car-drive',
-                'action-representation',
-                'good-representation',
-                'cubics',
-                'highway',
-              ].includes(page)
+              !['dataset', 'car-drive', 'action-representation', 'cubics', 'highway'].includes(page)
             }
             onClick={toggleStoryPlayback}
             icon={<Icon icon={playing ? Pause : Play} color="inherit" />}

@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Slider } from '@astryxdesign/core/Slider';
 import { payloadRows as rows, windowCount } from '../../model/trajectoryErrors.js';
-import { now } from '../../story/storyClock.js';
 
-const tour = [1, 1, 2, 3, 3, 5, 7, 11, 15, 20, 20, 20, 11, 5, 3, 3, 3];
 const highlights = new Set([0, 1, 3, 20]);
 const methods = [
   ['positions', 'Position samples', '6 4'],
@@ -200,16 +198,9 @@ function PayloadPlot({ rows, selected, select }) {
   );
 }
 
-export default function SamplingFigure({ scene, autoplay, onExplore, startPhaseProgress }) {
+export default function SamplingFigure({ onExplore }) {
   const [selected, setSelected] = useState(null);
-  useEffect(() => {
-    if (!autoplay) return;
-    return startPhaseProgress('Representing motion', scene.duration, now(), (fraction) => {
-      const degree = tour[Math.min(tour.length - 1, Math.floor(fraction * tour.length))];
-      setSelected(rows.findIndex((row) => row.actionDegree === degree));
-    });
-  }, [autoplay, scene, startPhaseProgress]);
-  const index = selected ?? rows.findIndex((row) => row.actionDegree === 3);
+  const index = selected ?? rows.findIndex((row) => row.bytes === 32);
   function select(index) {
     onExplore();
     setSelected(index);
