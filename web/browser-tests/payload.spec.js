@@ -69,6 +69,50 @@ test('all position errors use the same unit at each payload', async ({ page }) =
   expect(observedUnits.size).toBeGreaterThan(1);
 });
 
+for (const colorScheme of ['light', 'dark']) {
+  test(`payload curves use compressed axes in ${colorScheme} mode`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/#action-representation/polynomials');
+    const panels = page
+      .locator('.payload-plot > svg > g')
+      .filter({ has: page.locator('.plot-title') });
+    const error = panels.nth(0);
+    const jerk = panels.nth(1);
+    await expect(error.locator('g[transform] > text')).toHaveText([
+      '1 m',
+      '10 cm',
+      '1 cm',
+      '1 mm',
+      '0.1 mm',
+      '0',
+    ]);
+    await expect(jerk.locator('g[transform] > text')).toHaveText([
+      '0.2',
+      '0.3',
+      '0.5',
+      '0.7',
+      '1',
+      '20',
+    ]);
+    const tickPositions = (panel) =>
+      panel
+        .locator('g[transform]')
+        .evaluateAll((ticks) => ticks.map((tick) => tick.transform.baseVal.getItem(0).matrix.f));
+    const errorY = await tickPositions(error);
+    const jerkY = await tickPositions(jerk);
+    expect(errorY[5] - errorY[4]).toBeCloseTo(errorY[4] - errorY[3], 3);
+    expect(jerkY[4] - jerkY[5]).toBeCloseTo(jerkY[2] - jerkY[4], 3);
+    const zero = Number(await error.locator('g.positions circle').last().getAttribute('cy'));
+    expect(zero).toBeCloseTo(errorY[5], 3);
+    const peak = Number(await jerk.locator('g.positions circle').nth(1).getAttribute('cy'));
+    expect(peak).toBeLessThan(jerkY[5]);
+    expect(peak).toBeGreaterThan(Number(await jerk.locator('.plot-title').getAttribute('y')) + 15);
+    await expect(page.locator('.payload-plot clipPath')).toHaveCount(0);
+    await expect(page.locator('.payload-plot aside .positions')).toContainText('24.95 m/s³');
+  });
+}
+
 test('payload charts and notes stay in place as the slider moves', async ({ page }) => {
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);

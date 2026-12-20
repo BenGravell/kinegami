@@ -12,13 +12,26 @@ const methods = [
 ];
 const errorTicks = [
   [1, '1 m'],
+  [0.1, '10 cm'],
   [0.01, '1 cm'],
+  [0.001, '1 mm'],
   [0.0001, '0.1 mm'],
-  [0.000001, '1 µm'],
   [0, '0'],
 ];
-const jerkTicks = [0.2, 0.5, 1, 5, 20].map((value) => [value, String(value)]);
+const jerkTicks = [0.2, 0.3, 0.5, 0.7, 1, 20].map((value) => [value, String(value)]);
 const formatJerk = (value) => value.toFixed(2) + ' m/s³';
+
+function errorScale(gap) {
+  const threshold = 0.0001;
+  return (gap <= threshold ? gap / threshold : 1 + Math.log10(gap / threshold)) / 5;
+}
+
+function jerkScale(jerk) {
+  // Give 1–20 m/s³ the same height as 0.5–1, with room for peaks above 20.
+  const compressed = (value) => (Math.log(value) * Math.log(2)) / Math.log(20);
+  const offset = jerk <= 1 ? Math.log(jerk / 0.2) : Math.log(5) + compressed(jerk);
+  return offset / (Math.log(5) + compressed(30));
+}
 
 function formatGap(metres, reference = metres) {
   if (reference === 0 || reference >= 0.01) return (metres * 100).toFixed(2) + ' cm';
@@ -33,7 +46,7 @@ function PayloadPlot({ rows, selected, select }) {
     const observer = new ResizeObserver(([{ contentRect }]) => {
       if (!contentRect.width || !contentRect.height) return;
       setSize({
-        height: Math.max(220, (510 * contentRect.height) / contentRect.width),
+        height: Math.max(320, (510 * contentRect.height) / contentRect.width),
         compact: contentRect.height < 270 && contentRect.width > contentRect.height * 1.25,
       });
     });
@@ -49,24 +62,22 @@ function PayloadPlot({ rows, selected, select }) {
   const max = rows.at(-1).bytes;
   const x = (i) => 76 + (378 * Math.log(rows[i].bytes / min)) / Math.log(max / min);
   const boundary = (i) => (i === 0 ? 57 : i === rows.length ? 474 : (x(i - 1) + x(i)) / 2);
-  // A 10 nm linear region keeps zero and the smallest fitted error distinct.
-  const symlog = (gap) => Math.sign(gap) * Math.log1p(Math.abs(gap) / 1e-8);
   const cx = x(selected);
   const panels = [
     {
       title: `Mean error across ${windowCount} windows`,
-      ticks: compact ? errorTicks.filter((_, i) => i % 2 === 0) : errorTicks,
+      ticks: compact ? errorTicks.filter((_, i) => i % 2 === 0 || i === 5) : errorTicks,
       top: 34,
       bottom: 34 + panelHeight,
-      scale: (gap) => symlog(gap) / symlog(4),
+      scale: errorScale,
       value: (d, key) => d[key],
     },
     {
       title: 'Mean RMS jerk (m/s³)',
-      ticks: compact ? jerkTicks.filter((_, i) => i % 2 === 0) : jerkTicks,
+      ticks: compact ? jerkTicks.filter((_, i) => i % 2 === 0 || i === 5) : jerkTicks,
       top: 93 + panelHeight,
       bottom: height - 67,
-      scale: (jerk) => Math.log(jerk / 0.1) / Math.log(400),
+      scale: jerkScale,
       value: (d, key) => d.jerk[key],
     },
   ];
@@ -246,13 +257,15 @@ export function SamplingExplanation() {
         <p>
           For each window, we average the distance from the full action replay over all 51 frames
           before float32 rounding. We then average those errors across all {windowCount} windows.
-          The horizontal axis is logarithmic. The error axis is logarithmic except near zero.
+          The horizontal axis is logarithmic. The error axis is logarithmic down to 0.1 mm, with a
+          linear interval from there to zero.
         </p>
         <p>
           Jerk measures how quickly acceleration changes. For all four methods, we estimate forward
           and sideways acceleration from successive positions 0.1 seconds apart. We take the root
           mean square of their combined rate of change within each window, then average across
-          windows. Lower values mean smoother motion. The jerk axis is logarithmic.
+          windows. Lower values mean smoother motion. The jerk axis is logarithmic, with the range
+          above 1 m/s³ compressed to give more space to smaller values.
         </p>
       </div>
     </details>
