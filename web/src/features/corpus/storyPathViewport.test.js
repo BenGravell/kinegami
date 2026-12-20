@@ -34,8 +34,10 @@ test('playback follows the cars and restores the opening viewport', () => {
     assert.deepEqual(storyPathViewport(bounds, origin, width, height, 0), full);
     assert.deepEqual(storyPathViewport(bounds, end, width, height, 1), full);
 
-    const close = storyPathViewport(bounds, early, width, height, 0.12);
+    const zoomingIn = storyPathViewport(bounds, early, width, height, 0.12);
+    const close = storyPathViewport(bounds, early, width, height, 0.2);
     const moving = storyPathViewport(bounds, later, width, height, 0.6);
+    assert.ok(zoomingIn.scale > full.scale && zoomingIn.scale < close.scale);
     assert.ok(close.scale > moving.scale && moving.scale > full.scale);
     for (const [view, point] of [
       [close, [4.5, 1]],
