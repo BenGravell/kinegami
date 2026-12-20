@@ -1456,6 +1456,7 @@ footer a {
 }
 .drive-state .drive-icon {
   width: clamp(1.75rem, 3cqi, 2.5rem);
+  transform: scale(1.15);
 }
 .drive-state .drive-reading,
 .car-rate .drive-reading {
