@@ -55,7 +55,7 @@ test('planner layers repaint independently while paused and after resizing', asy
   await expect(distance).not.toHaveText(paused);
 });
 
-test('single mission map follows the car and supports jumping between legs', async ({ page }) => {
+test('mission map follows the car and supports jumping between legs', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 850 });
   await page.goto('/#highway');
   const map = page.getByRole('navigation', { name: 'Davis mission' });
@@ -70,8 +70,8 @@ test('single mission map follows the car and supports jumping between legs', asy
   await expect(page.getByRole('link', { name: '© OpenStreetMap contributors' })).toBeVisible();
   await page.keyboard.press('Escape');
   const start = await marker.getAttribute('cx');
-  await expect(map.getByRole('combobox')).toHaveCount(1);
-  await expect(map.getByLabel('Mission route')).toHaveCount(0);
+  await expect(map.getByRole('combobox')).toHaveCount(2);
+  await expect(map.getByLabel('Mission route')).toHaveValue('davis');
   const jump = map.getByLabel('Jump to leg');
   const skip = map.getByRole('button', { name: 'Next leg' });
   const previous = map.getByRole('button', { name: 'Previous leg' });
@@ -117,6 +117,58 @@ test('single mission map follows the car and supports jumping between legs', asy
   await page.getByRole('button', { name: 'Reset mission' }).click();
   await expect(jump).toHaveValue('0');
   await expect(skip).toBeEnabled();
+});
+
+test('mission selector switches the route, map and leg navigation', async ({ page }, testInfo) => {
+  await page.goto('/#highway');
+  const chooser = page.getByLabel('Mission route');
+  const jump = page.getByLabel('Jump to leg');
+  const canvas = page.locator('.highway-figure canvas');
+  await expect(chooser).toBeVisible();
+  const davisMap = await canvas.evaluate((surface) => surface.toDataURL());
+  await chooser.selectOption('stockholm');
+  await expect(page.getByRole('navigation', { name: 'Stockholm mission' })).toBeVisible();
+  await expect(jump.locator('option:checked')).toHaveText('1. E20 east · Västberga');
+  await expect.poll(() => canvas.evaluate((surface) => surface.toDataURL())).not.toBe(davisMap);
+  await jump.selectOption({ label: '7. Årsta Skolgränd' });
+  await page.getByRole('button', { name: 'Next leg' }).click();
+  await expect(jump.locator('option:checked')).toHaveText('8. Årstaskogs Väg');
+  await page.getByRole('button', { name: 'Previous leg' }).click();
+  await expect(jump.locator('option:checked')).toHaveText('7. Årsta Skolgränd');
+  await jump.selectOption({ label: '15. Route 75 east · Globen' });
+  await page.getByRole('button', { name: 'Next leg' }).click();
+  await page.getByRole('button', { name: 'Reset mission' }).click();
+  await expect(chooser).toHaveValue('stockholm');
+  await expect(jump).toHaveValue('0');
+  for (const colorScheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(chooser).toBeVisible();
+    const [legBox, missionBox] = await Promise.all([
+      page.getByRole('region', { name: 'Leg navigation' }).boundingBox(),
+      chooser.boundingBox(),
+    ]);
+    expect(missionBox.y).toBeGreaterThanOrEqual(legBox.y + legBox.height);
+    const contrast = await chooser.evaluate((select) => {
+      const luminance = (color) => {
+        const [r, g, b] = color.match(/\d+/g).map((value) => {
+          const channel = Number(value) / 255;
+          return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const { color, backgroundColor } = getComputedStyle(select);
+      const levels = [luminance(color), luminance(backgroundColor)].sort((a, b) => b - a);
+      return (levels[0] + 0.05) / (levels[1] + 0.05);
+    });
+    expect(contrast).toBeGreaterThanOrEqual(4.5);
+    await page.getByRole('navigation', { name: 'Stockholm mission' }).screenshot({
+      path: testInfo.outputPath(`stockholm-${colorScheme}.png`),
+    });
+  }
+  await chooser.selectOption('davis');
+  await expect(page.getByRole('navigation', { name: 'Davis mission' })).toBeVisible();
+  await expect(jump.locator('option:checked')).toHaveText('1. Highway pass');
 });
 
 test('planner readings share typography and fit in narrow cards', async ({ page }) => {

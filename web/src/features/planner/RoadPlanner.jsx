@@ -27,7 +27,7 @@ import {
 import useSceneCanvas from '../../visualization/useSceneCanvas.js';
 import { plannerCostTerms } from './costTerms.js';
 import { speedLimit, trafficPose } from './roadPlanner.js';
-import { streets, startMission, stepMission, worldPose } from './mission.js';
+import { missions, startMission, stepMission, worldPose } from './mission.js';
 
 function predictionRibbon(points, heading) {
   if (!points.length) return [];
@@ -269,7 +269,7 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
   ctx.translate(-car.x, -car.y);
   if (visibility.road) {
     for (const border of [true, false]) {
-      for (const street of streets) {
+      for (const street of road.streets) {
         const width = street.kind === 'motorway' ? 10.2 : street.oneWay ? 4.8 : 6.8;
         strokePath(
           ctx,
@@ -282,7 +282,7 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
   }
   if (visibility.markings) {
     ctx.setLineDash([2, 2]);
-    for (const street of streets) {
+    for (const street of road.streets) {
       for (const stripe of street.stripes) strokePath(ctx, stripe, colors.secondary, 0.13, 0.65);
     }
     ctx.setLineDash([]);
@@ -359,12 +359,15 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
   }
 }
 
-const streetLayer = (
-  <g fill="none" stroke="var(--color-text-secondary)" strokeOpacity=".42">
-    {streets.map(({ points, kind }, i) => (
-      <polyline key={i} points={points.join(' ')} strokeWidth={kind === 'motorway' ? 20 : 8} />
-    ))}
-  </g>
+const streetLayers = Object.fromEntries(
+  Object.entries(missions).map(([id, { route }]) => [
+    id,
+    <g fill="none" stroke="var(--color-text-secondary)" strokeOpacity=".42">
+      {route.streets.map(({ points, kind }, i) => (
+        <polyline key={i} points={points.join(' ')} strokeWidth={kind === 'motorway' ? 20 : 8} />
+      ))}
+    </g>,
+  ]),
 );
 
 function MissionCompletion({ onReset }) {
@@ -438,7 +441,10 @@ function Simulation({ bank, running }) {
   const next = road.legs[leg + 1];
   const legRemaining = Math.max(0, Math.ceil((next?.s ?? road.length) - ego.x));
   const here = worldPose(road, ego.x, ego.y, ego.heading);
-  const wide = leg === 0 || leg === road.legs.length - 1;
+  const mission = missions[road.mission];
+  const wide =
+    road.mission === 'stockholm' ? leg < 3 || leg >= 12 : leg === 0 || leg === road.legs.length - 1;
+  const jumpToLeg = (index) => setState(startMission(index, road.mission));
   const visiblePaths = plan ? [...plan.elites, ...plan.hybrids] : [];
   const canvas = useSceneCanvas((ctx, colors, width, height) =>
     drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths),
@@ -509,34 +515,34 @@ function Simulation({ bank, running }) {
       </header>
       <figure className={`highway-figure${state.complete ? ' mission-finished' : ''}`}>
         {visibility.minimap && (
-          <nav className="mission" aria-label="Davis mission">
+          <nav className="mission" aria-label={`${mission.name} mission`}>
             <svg
-              viewBox={wide ? '-700 -850 2100 1900' : '-530 -785 1330 1250'}
+              viewBox={wide ? mission.wideView : mission.detailView}
               role="img"
-              aria-label="Davis street map and current position"
+              aria-label={`${mission.name} street map and current position`}
             >
-              {streetLayer}
+              {streetLayers[road.mission]}
               <polyline
                 points={road.overview}
                 fill="none"
                 stroke="var(--color-text-accent)"
-                strokeWidth="21"
+                strokeWidth={mission.routeWidth}
                 strokeLinejoin="round"
               />
-              <circle cx={here.x} cy={here.y} r={wide ? 55 : 38} fill="black" />
+              <circle cx={here.x} cy={here.y} r={mission.marker[wide ? 0 : 1]} fill="black" />
             </svg>
             <select
               aria-label="Jump to leg"
               value={leg}
               disabled={state.complete}
-              onChange={(event) => setState(startMission(Number(event.target.value)))}
+              onChange={(event) => jumpToLeg(Number(event.target.value))}
             >
               {road.legs.map((item, i) => (
                 <option key={i} value={i}>
                   {i + 1}.{' '}
-                  {i === 0
+                  {road.mission === 'davis' && i === 0
                     ? 'Highway pass'
-                    : i === road.legs.length - 1
+                    : road.mission === 'davis' && i === road.legs.length - 1
                       ? 'Freeway return'
                       : item.name}
                 </option>
@@ -548,16 +554,27 @@ function Simulation({ bank, running }) {
                 label="Previous leg"
                 icon={<StepBack size={16} />}
                 isDisabled={state.complete || leg <= 0}
-                onClick={() => setState(startMission(leg - 1))}
+                onClick={() => jumpToLeg(leg - 1)}
               />
               <IconButton
                 className="highway-scene-button"
                 label="Next leg"
                 icon={<StepForward size={16} />}
                 isDisabled={state.complete}
-                onClick={() => setState(startMission(leg + 1))}
+                onClick={() => jumpToLeg(leg + 1)}
               />
             </section>
+            <select
+              aria-label="Mission route"
+              value={road.mission}
+              onChange={(event) => setState(startMission(0, event.target.value))}
+            >
+              {Object.entries(missions).map(([id, { name }]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
           </nav>
         )}
         <canvas
@@ -587,7 +604,7 @@ function Simulation({ bank, running }) {
           <MissionCompletion
             onReset={() => {
               setVisibilityOpen(false);
-              setState(startMission());
+              jumpToLeg(0);
             }}
           />
         )}

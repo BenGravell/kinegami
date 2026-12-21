@@ -1,4 +1,5 @@
-import map from './davis.json' with { type: 'json' };
+import davisMap from './davis.json' with { type: 'json' };
+import stockholmMap from './stockholm.json' with { type: 'json' };
 import {
   stepHighway,
   laneWidth,
@@ -7,64 +8,69 @@ import {
   trafficPose,
 } from './roadPlanner.js';
 
-const { nodes, ways } = map;
 const distance = ([x, y], [u, v]) => Math.hypot(x - u, y - v);
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-const graph = nodes.map(() => []);
-export const streets = ways.map(([kind, name, oneWay, ids]) => {
-  const points = ids.map((id) => nodes[id]);
-  const street = { kind, name, oneWay, points };
-  for (let i = 1; i < ids.length; i++) {
-    const a = ids[i - 1],
-      b = ids[i],
-      length = distance(nodes[a], nodes[b]);
-    graph[a].push({ from: a, to: b, length, street });
-    if (!oneWay) graph[b].push({ from: b, to: a, length, street });
-  }
-  // The simplified freeway has three lanes per carriageway.
-  if (kind === 'motorway') {
-    street.stripes = [-1, 1].map((sign) =>
-      points.map(([x, y], i) => {
-        const a = points[Math.max(0, i - 1)],
-          b = points[Math.min(points.length - 1, i + 1)];
-        const angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
-        const offset = (sign * laneWidth) / 2;
-        return [x - offset * Math.sin(angle), y + offset * Math.cos(angle)];
-      }),
-    );
-  } else street.stripes = oneWay ? [] : [points];
-  return street;
-});
-
-// Dijkstra between ordered waypoints. Shared OSM nodes connect streets, while
-// geometric crossings alone (such as the freeway overpass) do not.
-export function routeBetween(start, end) {
-  const costs = new Map([[start, 0]]),
-    previous = new Map(),
-    open = new Set([start]);
-  while (open.size) {
-    let current;
-    for (const id of open)
-      if (current === undefined || costs.get(id) < costs.get(current)) current = id;
-    if (current === end) break;
-    open.delete(current);
-    for (const edge of graph[current]) {
-      const cost = costs.get(current) + edge.length;
-      if (cost >= (costs.get(edge.to) ?? Infinity)) continue;
-      costs.set(edge.to, cost);
-      previous.set(edge.to, edge);
-      open.add(edge.to);
+function makeGraph({ nodes, ways }) {
+  const graph = nodes.map(() => []);
+  const streets = ways.map(([kind, name, oneWay, ids]) => {
+    const points = ids.map((id) => nodes[id]);
+    const street = { kind, name, oneWay, points };
+    for (let i = 1; i < ids.length; i++) {
+      const a = ids[i - 1],
+        b = ids[i],
+        length = distance(nodes[a], nodes[b]);
+      graph[a].push({ from: a, to: b, length, street });
+      if (!oneWay) graph[b].push({ from: b, to: a, length, street });
     }
+    // The simplified freeway has three lanes per carriageway.
+    if (kind === 'motorway') {
+      street.stripes = [-1, 1].map((sign) =>
+        points.map(([x, y], i) => {
+          const a = points[Math.max(0, i - 1)],
+            b = points[Math.min(points.length - 1, i + 1)];
+          const angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+          const offset = (sign * laneWidth) / 2;
+          return [x - offset * Math.sin(angle), y + offset * Math.cos(angle)];
+        }),
+      );
+    } else street.stripes = oneWay ? [] : [points];
+    return street;
+  });
+
+  // Dijkstra between ordered waypoints. Shared OSM nodes connect streets, while
+  // geometric crossings alone (such as the freeway overpass) do not.
+  function routeBetween(start, end) {
+    const costs = new Map([[start, 0]]),
+      previous = new Map(),
+      open = new Set([start]);
+    while (open.size) {
+      let current;
+      for (const id of open)
+        if (current === undefined || costs.get(id) < costs.get(current)) current = id;
+      if (current === end) break;
+      open.delete(current);
+      for (const edge of graph[current]) {
+        const cost = costs.get(current) + edge.length;
+        if (cost >= (costs.get(edge.to) ?? Infinity)) continue;
+        costs.set(edge.to, cost);
+        previous.set(edge.to, edge);
+        open.add(edge.to);
+      }
+    }
+    const path = [];
+    for (let id = end; id !== start;) {
+      const edge = previous.get(id);
+      if (!edge) throw new Error('Unreachable mission waypoint ' + id);
+      path.push(edge);
+      id = edge.from;
+    }
+    return path.reverse();
   }
-  const path = [];
-  for (let id = end; id !== start;) {
-    const edge = previous.get(id);
-    if (!edge) throw new Error('Unreachable mission waypoint ' + id);
-    path.push(edge);
-    id = edge.from;
-  }
-  return path.reverse();
+  return { nodes, streets, routeBetween };
 }
+const davis = makeGraph(davisMap);
+const stockholm = makeGraph(stockholmMap);
+export const { streets, routeBetween } = davis;
 
 function describe({ kind, name }, returning) {
   if (kind === 'motorway') return returning ? 'I-80 west · Finish' : 'I-80 west';
@@ -74,7 +80,12 @@ function describe({ kind, name }, returning) {
 
 // Round junctions with quadratic curves, then sample the driving lane by
 // distance. The local planner's x is arc length and y is lateral deviation.
-function buildRoute(stops, finish) {
+function buildRoute(
+  stops,
+  finish,
+  { graph = davis, describeStreet = describe, isDavis = true } = {},
+) {
+  const { nodes, streets, routeBetween } = graph;
   const edges = stops.slice(1).flatMap((end, i) => routeBetween(stops[i], end));
   const center = [],
     legs = [];
@@ -86,7 +97,7 @@ function buildRoute(stops, finish) {
     const prev = center.at(-1);
     const s = prev ? prev.s + distance(point, prev.point) : 0;
     if (prev && s === prev.s) return;
-    const name = describe(street, returning);
+    const name = describeStreet(street, returning);
     if (name !== legs.at(-1)?.name) legs.push({ name, s });
     center.push({ point, s, street });
   }
@@ -94,7 +105,7 @@ function buildRoute(stops, finish) {
   for (const [i, edge] of edges.entries()) {
     const next = edges[i + 1],
       b = nodes[edge.to];
-    if (edge.to === 587) returning = true;
+    if (isDavis ? edge.to === 587 : edge.street.kind !== 'motorway' && i > 0) returning = true;
     if (!next) {
       append(b, edge.street);
       break;
@@ -106,8 +117,8 @@ function buildRoute(stops, finish) {
       const t = j / 12;
       append(mix(mix(a, b, t), mix(b, c, t), t), j < 6 ? edge.street : next.street);
       // Olive Drive crosses Richards Boulevard on both legs.
-      if (j === 6 && edge.to === 547) crossings.push(center.at(-1).s);
-      if (j === 6 && edge.to === 146) secondStreet = center.at(-1).s;
+      if (isDavis && j === 6 && edge.to === 547) crossings.push(center.at(-1).s);
+      if (isDavis && j === 6 && edge.to === 146) secondStreet = center.at(-1).s;
       if (j === 6 && edge.to === finish) finishDistance = Math.floor(center.at(-1).s);
     }
   }
@@ -127,7 +138,11 @@ function buildRoute(stops, finish) {
     // Use the rightmost freeway lane as the route origin. Ease it into
     // the ramp centre where OSM's two centre lines share a node.
     const blend = Math.max(0, Math.min(1, Math.max(exit - s, s - merge) / 55));
-    const offset = oneWay ? laneWidth * blend * blend * (3 - 2 * blend) : laneWidth / 2;
+    const offset = oneWay
+      ? isDavis || kind === 'motorway'
+        ? laneWidth * blend * blend * (3 - 2 * blend)
+        : 0
+      : laneWidth / 2;
     return { x, y, heading, offset, limit };
   });
   // Blend right-hand lane offsets where divided and undivided roads meet.
@@ -150,6 +165,7 @@ function buildRoute(stops, finish) {
   }
   return {
     straight: true,
+    streets,
     exit,
     merge,
     freewayAt: (s) => s < exit - 50 || s > merge + 50,
@@ -208,17 +224,61 @@ function projectActor(road, point, x) {
   return { x, y, heading: point.heading - base.heading, world: point };
 }
 
-route.throughPose = (station, lane) => {
-  const offset = laneWidth + (lane * laneWidth) / 2;
-  const point = worldPose(throughRoad, station, offset, 0, true);
-  if (station < route.exit - 20) {
-    const base = worldPose(route, station);
-    const y =
-      (point.y - base.y) * Math.cos(base.heading) - (point.x - base.x) * Math.sin(base.heading);
-    return { station, x: station, y, heading: 0, world: point };
-  }
-  return { station, ...projectActor(route, point, station) };
+function attachThroughRoad(route, throughRoad) {
+  route.throughPose = (station, lane) => {
+    const offset = laneWidth + (lane * laneWidth) / 2;
+    const point = worldPose(throughRoad, station, offset, 0, true);
+    if (station < route.exit - 20) {
+      const base = worldPose(route, station);
+      const y =
+        (point.y - base.y) * Math.cos(base.heading) - (point.x - base.x) * Math.sin(base.heading);
+      return { station, x: station, y, heading: 0, world: point };
+    }
+    return { station, ...projectActor(route, point, station) };
+  };
+}
+attachThroughRoad(route, throughRoad);
+
+function describeStockholm({ kind, name }, returning) {
+  if (kind === 'motorway') return returning ? 'Route 75 east · Globen' : 'E20 east · Västberga';
+  if (kind === 'motorway_link')
+    return name === 'Östra Åbypåfarten' || name === '75'
+      ? 'On-ramp to Route 75'
+      : 'Exit to Södertäljevägen';
+  if (kind === 'secondary_link') return 'Årstabergsvägen';
+  return name;
+}
+const stockholmOptions = { graph: stockholm, describeStreet: describeStockholm, isDavis: false };
+export const stockholmRoute = buildRoute(
+  stockholmMap.missionStops,
+  stockholmMap.finish,
+  stockholmOptions,
+);
+attachThroughRoad(
+  stockholmRoute,
+  buildRoute(stockholmMap.throughStops, undefined, stockholmOptions),
+);
+
+export const missions = {
+  davis: {
+    name: 'Davis',
+    route,
+    wideView: '-700 -850 2100 1900',
+    detailView: '-530 -785 1330 1250',
+    marker: [55, 38],
+    routeWidth: 21,
+  },
+  stockholm: {
+    name: 'Stockholm',
+    route: stockholmRoute,
+    wideView: '-2200 -650 4550 1900',
+    detailView: '-850 -550 1550 1150',
+    marker: [85, 38],
+    routeWidth: 28,
+  },
 };
+route.mission = 'davis';
+stockholmRoute.mission = 'stockholm';
 
 const crossingApproach = 16;
 function crossingActor(road, crossing, street, station, arrival, speed) {
@@ -231,7 +291,7 @@ function crossingActor(road, crossing, street, station, arrival, speed) {
 }
 
 // Lane numbers use half-lane units, matching trafficPose. Right is zero.
-function freewayTraffic(x, returning) {
+function freewayTraffic(x, returning, shortApproach = false) {
   const leaders = returning
     ? [
         [40, 0, 9],
@@ -243,11 +303,12 @@ function freewayTraffic(x, returning) {
         [72, -2, 12],
         [32, -4, 19],
       ];
-  return [...leaders, [185, 0, 10], [230, -2, 11]].map(([gap, lane, speed]) => ({
+  return [...leaders, [185, 0, 10], [230, -2, 11]].map(([gap, lane, cruise]) => ({
     x: x + gap,
     lane,
-    speed,
-    cruise: speed,
+    // Near Västberga the exit is too close for a safe overtake and return.
+    speed: shortApproach ? Math.max(cruise, 17) : cruise,
+    cruise: shortApproach ? Math.max(cruise, 17) : cruise,
     freeway: true,
     through: !returning,
   }));
@@ -262,8 +323,8 @@ function localTraffic(road, x) {
   }));
 }
 
-export function startMission(leg = 0) {
-  const road = route,
+export function startMission(leg = 0, mission = 'davis') {
+  const road = missions[mission].route,
     complete = leg === road.legs.length,
     x = complete ? road.length : road.legs[leg].s;
   const speed = road.limitAt(x) * 0.85;
@@ -276,7 +337,7 @@ export function startMission(leg = 0) {
     time: 0,
     traffic:
       leg === 0 || leg >= road.legs.length - 1
-        ? freewayTraffic(leg === 0 ? x : x + 55, leg !== 0)
+        ? freewayTraffic(leg === 0 ? x : x + 55, leg !== 0, leg === 0 && road.exit < 200)
         : localTraffic(road, x),
     passes: 0,
     finalTraffic: x >= road.merge,

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   route,
+  stockholmRoute,
   worldPose,
   startMission,
   stepMission,
@@ -13,6 +14,42 @@ import { trafficPose, predictTraffic } from './roadPlanner.js';
 const bank = JSON.parse(
   readFileSync(new URL('../../../../data/models/continuous-speed-bank.json', import.meta.url)),
 );
+
+test('Stockholm mission follows the requested streets and reaches the E20 exit', () => {
+  const { legs, edges, exit, merge } = stockholmRoute;
+  assert.deepEqual(
+    legs.map(({ name }) => name),
+    [
+      'E20 east · Västberga',
+      'Exit to Södertäljevägen',
+      'Södertäljevägen',
+      'Årstabergsvägen',
+      'Sjöviksbacken',
+      'Årstaskogs Väg',
+      'Årsta Skolgränd',
+      'Årstaskogs Väg',
+      'Årsta Skolgränd',
+      'Årstaskogs Väg',
+      'Sjöviksbacken',
+      'Årstabergsvägen',
+      'Åby Trafikplats',
+      'On-ramp to Route 75',
+      'Route 75 east · Globen',
+    ],
+  );
+  assert.ok(edges.every((edge, i) => i === 0 || edge.from === edges[i - 1].to));
+  assert.equal(edges[0].street.kind, 'motorway');
+  assert.equal(edges.at(-1).street.kind, 'motorway');
+  assert.equal(startMission(legs.length - 1, 'stockholm').ego.x, merge);
+  assert.equal(startMission(legs.length, 'stockholm').complete, true);
+  let state = startMission(0, 'stockholm');
+  assert.equal(state.road, stockholmRoute);
+  for (let i = 0; i < 160 && state.distance < exit; i++) {
+    state = stepMission(bank, state);
+    assert.equal(state.collision, false);
+  }
+  assert.ok(state.distance >= exit);
+});
 test('the two-block Davis route leaves and rejoins I-80 via directed ramps', () => {
   const { edges, legs, samples } = route;
   assert.equal(edges[0].street.kind, 'motorway');

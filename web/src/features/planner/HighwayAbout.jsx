@@ -8,10 +8,11 @@ export default function HighwayAbout() {
     <section id="highway-about" className="highway-about" aria-label="About the planner">
       <Collapsible trigger="About the simulator" defaultIsOpen={false} className="highway-details">
         <Text as="p" type="body">
-          The north-up map shows Davis, California. A shortest-path search connects the freeway,
-          ramps and neighborhood waypoints using OpenStreetMap road directions. The simulator rounds
-          corners and sets its own speeds for bends and road types. It simplifies lanes and traffic
-          rules. Use the leg selector to start a fresh traffic scene anywhere on the route.
+          The north-up map shows the selected mission in Davis, California or Stockholm, Sweden. A
+          shortest-path search connects the freeway, ramps and neighborhood waypoints using
+          OpenStreetMap road directions. The simulator rounds corners and sets its own speeds for
+          bends and road types. It simplifies lanes and traffic rules. Use the leg selector to start
+          a fresh traffic scene anywhere on the route, or choose another mission below it.
         </Text>
         <Text as="p" type="body">
           The orange car follows the selected orange path. The grey trail behind it shows where it
@@ -22,8 +23,10 @@ export default function HighwayAbout() {
       </Collapsible>
       <Collapsible trigger="About the map" defaultIsOpen={false} className="highway-details">
         <Text as="p" type="body">
-          The route leaves I-80 at Richards Boulevard, continues straight on E Street past 2nd
-          Street and turns left on 3rd Street. It returns to I-80 via D and 1st Streets.
+          The Davis route leaves I-80 at Richards Boulevard, continues straight on E Street past 2nd
+          Street and turns left on 3rd Street. It returns to I-80 via D and 1st Streets. The
+          Stockholm route leaves E20 near Västberga, visits Årsta Skolgränd via Södertäljevägen,
+          Årstabergsvägen and Sjöviksbacken, then joins Route 75 east towards Globen.
         </Text>
         <Text as="p" type="body">
           Map data{' '}
@@ -49,10 +52,10 @@ export default function HighwayAbout() {
           candidates, and their average before selecting a path.
         </Text>
         <Text as="p" type="body">
-          On I-80, the planner compares three lanes. It favors staying right when clear and must
-          return to the exit lane before the ramp. The planner predicts traffic five seconds ahead
-          at its current speed along the route or across the intersection. The ego executes the
-          first step of its selected path and replans.
+          On the freeway, the planner compares three lanes. It favors staying right when clear and
+          must return to the exit lane before the ramp. The planner predicts traffic five seconds
+          ahead at its current speed along the route or across the intersection. The ego executes
+          the first step of its selected path and replans.
         </Text>
       </Collapsible>
       <Collapsible
