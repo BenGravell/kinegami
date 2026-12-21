@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "kinegami"
 version = "0.1.0"
-description = "Trajectory kinematics, streaming exemplars, and interactive diagnostics"
+description = "Folding vehicle motion into a compact driving policy."
 requires-python = ">=3.11"
 dependencies = ["numpy>=2"]
 

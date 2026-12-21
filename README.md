@@ -1,4 +1,6 @@
-# Kinegami: Folding vehicle motion into a compact driving policy
+# Kinegami
+
+Folding vehicle motion into a compact driving policy.
 
 Kinegami (Kinematic Origami) follows recorded trajectories to see how cars drive, then fits a compact trajectory generation model.
 
