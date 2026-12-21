@@ -190,7 +190,7 @@ export default function App() {
     setRoute((route) => ({ ...route, autoplay: false }));
   }
   const dataset = page === 'dataset';
-  const { catalog, clusters, catalogError, clusterError } = useStoryCorpus(page);
+  const { catalog, representatives, catalogError } = useStoryCorpus(page);
   const startPhaseProgress = useCallback(
     (label, duration, start = storyNow(), onProgress) => {
       if (!autoplay) return () => {};
@@ -561,8 +561,8 @@ export default function App() {
                   <CorpusExplorer
                     key={playbackRun}
                     catalog={catalog}
-                    catalogError={catalogError || clusterError}
-                    clusters={clusters}
+                    catalogError={catalogError}
+                    representatives={representatives}
                     autoplay={autoplay}
                     startPhaseProgress={startPhaseProgress}
                   />

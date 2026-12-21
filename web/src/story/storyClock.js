@@ -10,10 +10,11 @@ export function now() {
 
 export function requestFrame(callback) {
   const id = ++nextId;
-  function tick() {
+  function tick(timestamp) {
     if (pausedAt !== null) return;
     pending.delete(id);
-    callback(now());
+    // The second time is shared by all callbacks for the same display frame.
+    callback(now(), timestamp - offset);
   }
   pending.set(id, {
     callback: tick,

@@ -79,9 +79,20 @@ export function drawCartesianGrid(context, { grid, axes }, viewport) {
   stroke(axes, 'rgb(45 45 45 / 65%)', 1);
 }
 
-export function drawPathBackdrop(context, colors, catalog, viewport, width, height) {
+export function drawPathBackdrop(context, colors, catalog, viewport, width, height, hullAlpha = 1) {
   const { scale, x0, y0 } = viewport;
   drawBackdrop(context, colors, width, height, scale, x0, y0);
+  context.save();
+  context.strokeStyle = colors.secondary;
+  context.globalAlpha = 0.65;
+  context.lineWidth = 1;
+  context.beginPath();
+  context.moveTo(x0, 0);
+  context.lineTo(x0, height);
+  context.moveTo(0, y0);
+  context.lineTo(width, y0);
+  context.stroke();
+  context.globalAlpha = hullAlpha;
   const hull = catalog.hull?.length >= 3 ? [catalog.hull] : [];
   for (const polygon of hull) {
     context.beginPath();
@@ -93,5 +104,5 @@ export function drawPathBackdrop(context, colors, catalog, viewport, width, heig
     context.fill();
     context.stroke();
   }
-  context.setLineDash([]);
+  context.restore();
 }

@@ -24,8 +24,8 @@ function repaint(surface, draw) {
   draw(prepareCanvas(surface, width, height), sceneColors(surface), width, height);
 }
 
-export function prepareCanvas(surface, width, height) {
-  const ratio = window.devicePixelRatio || 1;
+export function prepareCanvas(surface, width, height, maxPixelRatio = Infinity) {
+  const ratio = Math.min(window.devicePixelRatio || 1, maxPixelRatio);
   const w = Math.round(width * ratio);
   const h = Math.round(height * ratio);
   if (surface.width !== w || surface.height !== h) {

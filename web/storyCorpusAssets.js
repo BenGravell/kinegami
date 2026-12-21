@@ -5,7 +5,8 @@ import { URL, fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { parseCatalog, readParquetSelection } from './src/features/corpus/columnarCorpus.js';
 import { packStoryPaths } from './src/features/corpus/packedStoryPaths.js';
-import { fittingWindowCatalog, samplePathGroups } from './src/features/corpus/storyPathSample.js';
+import { fittingWindowCatalog, sampleWindows } from './src/features/corpus/storyPathSample.js';
+import { selectRepresentatives } from './src/features/corpus/selectRepresentatives.js';
 import { HULL_RADIUS_METRES } from './src/math/concaveHull.js';
 
 const moduleId = 'virtual:story-corpus';
@@ -118,7 +119,7 @@ export function storyCorpusAssets(directory) {
         return;
       }
 
-      const groups = await samplePathGroups(source, (key, indices) =>
+      const windows = await sampleWindows(source, (key, indices) =>
         readRows(directory, `group-${key}.parquet`, indices, ['positions_q', 'actions']),
       );
 
@@ -139,11 +140,14 @@ export function storyCorpusAssets(directory) {
           bounds,
           footprint,
         },
-        groups,
+        windows,
         HULL_RADIUS_METRES,
       );
-      if (groups.length) {
-        const asset = gzipSync(packStoryPaths(catalog, groups, { full }));
+      if (windows.length) {
+        const representatives = selectRepresentatives(windows, catalog);
+        const asset = gzipSync(
+          packStoryPaths(catalog, representatives, full ? windows : undefined),
+        );
         pathsAsset = this.emitFile({ type: 'asset', name: 'story-paths.bin.gz', source: asset });
         if (cacheFile) {
           try {

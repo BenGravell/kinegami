@@ -82,15 +82,6 @@ export function prepareDrive(canvas, catalog, colors, width, height, viewport) {
       ctx.arc(x, y, stroke * 0.8, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.globalAlpha = gather * (1 - zoom);
-    ctx.strokeStyle = colors.secondary;
-    ctx.lineWidth = 1;
-    ctx.setLineDash([5, 5]);
-    ctx.beginPath();
-    ctx.moveTo(x0, top);
-    ctx.lineTo(x0, y0 + 10);
-    ctx.stroke();
-    ctx.setLineDash([]);
     windows.forEach(({ points, angle, right }, i) => {
       const start = opening.windows + i * 0.4;
       const split = ease(start, start + 0.75, time);
@@ -121,5 +112,6 @@ export function prepareDrive(canvas, catalog, colors, width, height, viewport) {
       ctx.fillText(i + 5 + 's', curve.at(-1)[0] + 8, curve.at(-1)[1]);
     });
     ctx.restore();
+    return { x0, y0, scale: size, upward: true };
   };
 }

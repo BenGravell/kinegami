@@ -6,9 +6,8 @@ export const opening = {
   heading: 7,
   mirror: 9,
   cloud: 12,
-  groups: 14,
-  representatives: 16,
-  end: 18,
+  representatives: 14,
+  end: 16,
 };
 
 const chapterSeconds = opening.end + 5;
@@ -16,6 +15,6 @@ const prepared = opening.cloud / chapterSeconds;
 const organized = opening.end / chapterSeconds;
 export const datasetPhases = {
   'Preparing windows': [0, prepared],
-  'Organizing paths': [prepared, organized],
+  'Selecting paths': [prepared, organized],
   'Playing paths': [organized, 1],
 };

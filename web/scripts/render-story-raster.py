@@ -37,7 +37,7 @@ pixel_scale = width / (high[0] - low[0])
 density = np.zeros((height, width), dtype=np.uint32)
 offset = 4 + metadata_size
 path_length = catalog["frames"] * 2
-count = sum(group[0] for group in metadata["layout"])
+count = metadata["pathCount"]
 if not count or count != catalog["windowCount"]:
     raise ValueError(
         f"Expected {catalog['windowCount']:,} windows, found {count:,}. Rebuild with STORY_RASTER=1."
@@ -58,7 +58,7 @@ for _ in range(count):
     mask = Image.new("L", (right - left, bottom - top))
     ImageDraw.Draw(mask).line([(px - left, py - top) for px, py in points], fill=1, width=3)
     density[top:bottom, left:right] += np.asarray(mask, dtype=np.uint16)
-# Composite each window with the same 35% opacity as the colored SVG paths.
+# Composite each window with the same 35% opacity as the window cloud.
 alpha = Image.fromarray(np.uint8(255 * (1 - np.power(0.65, density))))
 image = Image.new("RGBA", (width, height), (83, 83, 83, 0))
 image.putalpha(alpha)

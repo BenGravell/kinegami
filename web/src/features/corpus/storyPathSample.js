@@ -1,9 +1,7 @@
-import { plotPathGroups } from '../../visualization/plotPathGroups.js';
 import { rollout, rolloutActions } from '../../model/rollout.js';
 import { concaveHull } from '../../math/concaveHull.js';
 
 const concurrentGroups = 6;
-const pathGroupCount = 16;
 
 export function orientWindowLeft(actions, speed, rate) {
   const path = rolloutActions(actions, speed, rate);
@@ -14,7 +12,7 @@ export function orientWindowLeft(actions, speed, rate) {
   };
 }
 
-export async function samplePathGroups(catalog, readPositions) {
+export async function sampleWindows(catalog, readPositions) {
   const keys = Object.keys(catalog.groups).filter((key) => catalog.groups[key].count > 0);
   const frames = Math.round(5 * catalog.sampleRate) + 1;
   const stride = Math.round(catalog.sampleRate);
@@ -29,7 +27,7 @@ export async function samplePathGroups(catalog, readPositions) {
   const first = starts[0];
   const end = starts.at(-1) + frames;
   const paths = [];
-  const sources = new Map();
+
   for (let start = 0; start < keys.length; start += concurrentGroups) {
     const batch = await Promise.all(
       keys.slice(start, start + concurrentGroups).map(async (key) => {
@@ -40,7 +38,7 @@ export async function samplePathGroups(catalog, readPositions) {
           Math.floor(((i + 0.5) * available) / count),
         );
         const records = await readPositions(key, indices, group.byteLength);
-        return records.flatMap(({ positions_q, actions }, i) => {
+        return records.flatMap(({ positions_q, actions }) => {
           if (!actions.slice(first * 2, end * 2).every(Number.isFinite)) return [];
           return starts.map((start) => {
             const dx =
@@ -62,7 +60,7 @@ export async function samplePathGroups(catalog, readPositions) {
               path[frame * 2] = Math.round(x / catalog.positionScale);
               path[frame * 2 + 1] = Math.round((sign * y) / catalog.positionScale);
             }
-            sources.set(path, { key, index: indices[i], start });
+
             return path;
           });
         });
@@ -72,30 +70,25 @@ export async function samplePathGroups(catalog, readPositions) {
       for (const path of rows) paths.push(path);
     }
   }
-  return plotPathGroups(paths, pathGroupCount).map((group) => ({
-    ...group,
-    source: sources.get(group.representative),
-  }));
+  return paths;
 }
 
 // Bounds must describe the normalized rollouts, not the original ten-second paths.
-export function fittingWindowCatalog(catalog, groups, radiusMetres) {
+export function fittingWindowCatalog(catalog, paths, radiusMetres) {
   const min = [0, 0];
   const max = [0, 0];
   const points = new Map();
-  for (const { members } of groups) {
-    for (const path of members) {
-      for (let i = 0; i < path.length; i += 2) {
-        const x = path[i];
-        const y = path[i + 1];
-        // The two signed 16-bit coordinates fit in one key without collisions.
-        const key = (x << 16) | (y & 0xffff);
-        if (!points.has(key)) points.set(key, [x, y]);
-        min[0] = Math.min(min[0], x);
-        min[1] = Math.min(min[1], y);
-        max[0] = Math.max(max[0], x);
-        max[1] = Math.max(max[1], y);
-      }
+  for (const path of paths) {
+    for (let i = 0; i < path.length; i += 2) {
+      const x = path[i];
+      const y = path[i + 1];
+      // The two signed 16-bit coordinates fit in one key without collisions.
+      const key = (x << 16) | (y & 0xffff);
+      if (!points.has(key)) points.set(key, [x, y]);
+      min[0] = Math.min(min[0], x);
+      min[1] = Math.min(min[1], y);
+      max[0] = Math.max(max[0], x);
+      max[1] = Math.max(max[1], y);
     }
   }
   const hull = concaveHull([...points.values()], radiusMetres / catalog.positionScale).map(
@@ -103,7 +96,7 @@ export function fittingWindowCatalog(catalog, groups, radiusMetres) {
   );
   return {
     ...catalog,
-    windowCount: groups.reduce((count, group) => count + group.members.length, 0),
+    windowCount: paths.length,
     windowStrideFrames: Math.round(catalog.sampleRate),
     frames: Math.round(5 * catalog.sampleRate) + 1,
     timeStart: 0,

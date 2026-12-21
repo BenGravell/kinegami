@@ -1,37 +1,20 @@
 import { storyPathGeometry } from './storyPathGeometry.js';
 
-// The figure draws one random member per group. Keep a variety of choices
-// without shipping the entire corpus to every visitor.
-const membersPerGroup = 32;
-
-export function packStoryPaths(catalog, groups, { full = false } = {}) {
-  groups = groups.map(({ members, representative }) => {
-    if (full || members.length <= membersPerGroup) return { members, representative };
-    const sampled = Array.from(
-      { length: membersPerGroup - 1 },
-      (_, i) => members[Math.floor(((i + 0.5) * members.length) / (membersPerGroup - 1))],
-    );
-    if (!sampled.includes(representative)) sampled.push(representative);
-    return { members: sampled, representative };
-  });
-  const layout = groups.map(({ members, representative }) => [
-    members.length,
-    members.indexOf(representative),
-  ]);
-  const metadata = new TextEncoder().encode(JSON.stringify({ catalog, layout }));
-  const pathCount = layout.reduce((sum, [length]) => sum + length, 0);
+// Production only needs the selected paths. Raster generation includes every window.
+export function packStoryPaths(catalog, representatives, paths = representatives) {
+  const indices = representatives.map((path) => paths.indexOf(path));
+  const pathCount = paths.length;
+  const metadata = new TextEncoder().encode(JSON.stringify({ catalog, indices, pathCount }));
   const packed = new Uint8Array(4 + metadata.length + pathCount * catalog.frames * 4);
   const view = new DataView(packed.buffer);
   view.setUint32(0, metadata.length, true);
   packed.set(metadata, 4);
   let offset = 4 + metadata.length;
   // Store consecutive XY differences as 16-bit integers. Gzip compresses these well.
-  for (const { members } of groups) {
-    for (const path of members) {
-      for (let i = 0; i < path.length; i++) {
-        view.setInt16(offset, path[i] - (path[i - 2] ?? 0), true);
-        offset += 2;
-      }
+  for (const path of paths) {
+    for (let i = 0; i < path.length; i++) {
+      view.setInt16(offset, path[i] - (path[i - 2] ?? 0), true);
+      offset += 2;
     }
   }
   return packed;
@@ -54,25 +37,31 @@ export async function loadPackedStoryPaths(url, signal) {
 export function unpackStoryPaths(bytes) {
   const view = new DataView(bytes);
   const metadataLength = view.getUint32(0, true);
-  const { catalog, layout } = JSON.parse(
+  const { catalog, indices, pathCount } = JSON.parse(
     new TextDecoder().decode(new Uint8Array(view.buffer, 4, metadataLength)),
   );
   let offset = 4 + metadataLength;
   const pathLength = catalog.frames * 2;
-  const pathCount = layout.reduce((sum, [count]) => sum + count, 0);
-  if (!layout.length || offset + pathCount * pathLength * 2 !== view.byteLength) {
+  if (
+    !indices.length ||
+    indices.some((i) => i < 0 || i >= pathCount) ||
+    offset + pathCount * pathLength * 2 !== view.byteLength
+  ) {
     throw Error('Incomplete packaged paths.');
   }
-  const groups = layout.map(([count, representative]) => {
-    const members = Array.from({ length: count }, () => {
-      const path = new Int16Array(pathLength);
-      for (let i = 0; i < path.length; i++) {
-        path[i] = view.getInt16(offset, true) + (path[i - 2] ?? 0);
-        offset += 2;
-      }
-      return path;
-    });
-    return { members, representative: members[representative] };
+  const paths = Array.from({ length: pathCount }, () => {
+    const path = new Int16Array(pathLength);
+    for (let i = 0; i < path.length; i++) {
+      path[i] = view.getInt16(offset, true) + (path[i - 2] ?? 0);
+      offset += 2;
+    }
+    return path;
   });
-  return { catalog, clusters: storyPathGeometry(catalog, groups) };
+  return {
+    catalog,
+    representatives: storyPathGeometry(
+      catalog,
+      indices.map((i) => paths[i]),
+    ),
+  };
 }

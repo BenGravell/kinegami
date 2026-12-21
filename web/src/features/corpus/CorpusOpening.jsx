@@ -12,7 +12,7 @@ import {
   upwardViewport,
 } from '../../visualization/cartesianPlot.js';
 import { sceneColors } from '../../visualization/trajectoryDrawing.js';
-import { prepareGroupMorph } from './groupMorph.js';
+import { exemplarColors } from './exemplarPalette.js';
 import { ease } from '../../visualization/trajectoryPose.js';
 import { prepareDrive } from './prepareDrive.js';
 import { opening } from './openingTimeline.js';
@@ -22,14 +22,13 @@ import storyRaster from '../../assets/story-raster.json';
 
 const captionChanges = Object.values(opening).slice(1, -1);
 
-export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseProgress }) {
+export default function CorpusOpening({ catalog, representatives, onFinish, startPhaseProgress }) {
   const figure = useRef(null),
     backdrop = useRef(null),
     example = useRef(null),
     raster = useRef(null),
-    morph = useRef(null),
+    selection = useRef(null),
     captions = useRef([]);
-  const visibleCount = clusters.reduce((total, group) => total + group.members.length, 0);
   const matchesRaster =
     catalog.windowCount === storyRaster.windowCount &&
     catalog.windowStrideFrames === storyRaster.windowStrideFrames &&
@@ -47,10 +46,10 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
       const current = ++generation;
       storyCancelFrame(request);
       stopProgress?.();
-      const { width, height } = figure.current.getBoundingClientRect();
+      const { clientWidth: width, clientHeight: height } = figure.current;
       if (!width || !height) return;
       const ratio = Math.min(window.devicePixelRatio || 1, 2);
-      for (const canvas of [backdrop.current, raster.current, example.current, morph.current]) {
+      for (const canvas of [backdrop.current, raster.current, example.current, selection.current]) {
         canvas.width = Math.round(width * ratio);
         canvas.height = Math.round(height * ratio);
         canvas.getContext('2d').setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -58,65 +57,56 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
       const frame = cartesianFrame(catalog.bounds, catalog.positionScale);
       const viewport = upwardViewport(frame, width, height, 0.94);
       const { x0, y0, scale } = viewport;
-      drawPathBackdrop(
-        backdrop.current.getContext('2d'),
-        sceneColors(backdrop.current),
-        catalog,
-        viewport,
-        width,
-        height,
-      );
-      const prepared = document.createElement('canvas');
-      prepared.width = raster.current.width;
-      prepared.height = raster.current.height;
-      const context = prepared.getContext('2d');
-      context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      context.strokeStyle = 'rgb(83 83 83 / 35%)';
-      const lineWidth = trajectoryWidth(frame, scale);
-      context.lineWidth = lineWidth;
-      backdrop.current.style.opacity = raster.current.style.opacity = '0';
-      morph.current.style.opacity = '0';
-      const drawMorph = prepareGroupMorph(
-        morph.current.getContext('2d'),
-        clusters,
-        catalog.positionScale,
-        viewport,
-        lineWidth,
-      );
-      let group = 0,
-        index = 0;
-      function startAnimation() {
+      const background = backdrop.current.getContext('2d');
+      const theme = sceneColors(backdrop.current);
+      const context = selection.current.getContext('2d');
+      const colors = exemplarColors(representatives.map((_, index) => index));
+      context.lineWidth = trajectoryWidth(frame, scale);
+      representatives.forEach(({ path }, index) => {
+        context.strokeStyle = 'rgb(' + colors.get(String(index)).join(' ') + ')';
+        context.beginPath();
+        for (const [x, y] of path) context.lineTo(...plotPoint(x, y, viewport));
+        context.stroke();
+      });
+      backdrop.current.style.opacity =
+        raster.current.style.opacity =
+        selection.current.style.opacity =
+          '0';
+      function startAnimation(hasCloud) {
         started ??= storyNow();
         const intro = preparing ? opening.cloud * 1000 : 0;
         const drawExample =
-          preparing &&
-          prepareDrive(
-            example.current,
-            catalog,
-            sceneColors(example.current),
-            width,
-            height,
-            viewport,
-          );
-        let organizing = false;
+          preparing && prepareDrive(example.current, catalog, theme, width, height, viewport);
+        let lastView, lastHullAlpha;
+        let selecting = false;
         if (preparing) stopProgress = startPhaseProgress('Preparing windows', intro, started);
         function animate(now) {
           const time = (now - started - intro) / 1000 + opening.cloud;
-          if (!organizing && time >= opening.cloud) {
-            organizing = true;
+          if (!selecting && time >= opening.cloud) {
+            selecting = true;
             stopProgress = startPhaseProgress(
-              'Organizing paths',
+              'Selecting paths',
               (opening.end - opening.cloud) * 1000,
               started + intro,
             );
           }
-          const reveal = preparing ? ease(opening.cloud - 0.3, opening.cloud + 0.5, time) : 1;
-          if (drawExample && reveal < 1) drawExample(time);
+          const reveal = preparing ? ease(opening.cloud, opening.cloud + 0.5, time) : 1;
+          const view = drawExample && reveal < 1 ? drawExample(time) : viewport;
           example.current.style.opacity = String(1 - reveal);
-          backdrop.current.style.opacity = String(
-            ease(opening.cloud + 0.5, opening.cloud + 1.3, time),
-          );
-          const fade = ease(opening.groups - 0.5, opening.groups + 0.5, time);
+          const gridAlpha = preparing ? ease(opening.origin, opening.origin + 0.4, time) : 1;
+          const hullAlpha = ease(opening.cloud + 0.5, opening.cloud + 1.3, time);
+          backdrop.current.style.opacity = String(gridAlpha);
+          if (
+            gridAlpha &&
+            (view.scale !== lastView?.scale ||
+              view.x0 !== lastView.x0 ||
+              view.y0 !== lastView.y0 ||
+              hullAlpha !== lastHullAlpha)
+          ) {
+            drawPathBackdrop(background, theme, catalog, view, width, height, hullAlpha);
+            lastView = view;
+            lastHullAlpha = hullAlpha;
+          }
           const amount = ease(opening.representatives - 0.6, opening.representatives + 0.6, time);
           const transitions = captionChanges.map((at) => ease(at - 0.2, at + 0.2, time));
           if (!preparing) transitions.fill(1, 0, 5);
@@ -127,44 +117,12 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
               (transitions[index - 1] ?? 1) * (1 - (transitions[index] ?? 0)),
             );
           });
-          raster.current.style.opacity = String(reveal * (1 - fade));
-          morph.current.style.opacity = String(fade);
-          if (fade > 0) drawMorph(amount);
+          raster.current.style.opacity = String(reveal * (1 - amount));
+          selection.current.style.opacity = String(hasCloud ? amount : reveal);
           if (time >= opening.end) onFinish();
           else request = storyRequestFrame(animate);
         }
         animate(storyNow());
-      }
-      function paintBatch() {
-        const deadline = storyNow() + 8;
-        while (group < clusters.length && storyNow() < deadline) {
-          const members = clusters[group].members;
-          const end = Math.min(index + 128, members.length);
-          for (; index < end; index++) {
-            const path = members[index];
-            context.beginPath();
-            for (let i = 0; i < path.length; i += 2) {
-              const [x, y] = plotPoint(
-                path[i] * catalog.positionScale,
-                path[i + 1] * catalog.positionScale,
-                viewport,
-              );
-              if (i === 0) context.moveTo(x, y);
-              else context.lineTo(x, y);
-            }
-            context.stroke();
-          }
-          if (index === members.length) {
-            group++;
-            index = 0;
-          }
-        }
-        if (group < clusters.length) request = storyRequestFrame(paintBatch);
-        else {
-          const visible = raster.current.getContext('2d');
-          visible.drawImage(prepared, 0, 0, width, height);
-          startAnimation();
-        }
       }
       if (matchesRaster) {
         const image = new Image();
@@ -182,16 +140,16 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
             (frame.max[1] - frame.min[1]) * scale,
           );
           ctx.restore();
-          startAnimation();
+          startAnimation(true);
         };
         image.onerror = () => {
           if (current === generation) {
             setRasterAvailable(false);
-            request = storyRequestFrame(paintBatch);
+            startAnimation(false);
           }
         };
         image.src = storyRasterUrl;
-      } else request = storyRequestFrame(paintBatch);
+      } else startAnimation(false);
     }
     setup();
     const observer = new ResizeObserver(setup);
@@ -202,13 +160,13 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
       storyCancelFrame(request);
       stopProgress?.();
     };
-  }, [catalog, clusters, matchesRaster, preparing, onFinish, startPhaseProgress]);
+  }, [catalog, representatives, matchesRaster, preparing, onFinish, startPhaseProgress]);
   return (
     <figure className="corpus-opening" ref={figure}>
       <canvas className="data-cloud" ref={backdrop} aria-hidden="true" />
       <canvas className="data-cloud" ref={raster} aria-hidden="true" />
       <canvas className="data-cloud" ref={example} aria-hidden="true" />
-      <canvas className="data-cloud group-morph" ref={morph} aria-hidden="true" />
+      <canvas className="data-cloud" ref={selection} aria-hidden="true" />
       <figcaption className="data-figure-caption">
         {[
           [catalog.count?.toLocaleString(), 'Recorded trajectories'],
@@ -217,11 +175,10 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
           ['Shared heading'],
           ['Mirror paths ending on the right'],
           [
-            (rasterAvailable ? catalog.windowCount : visibleCount).toLocaleString(),
-            'Five-second windows',
+            catalog.windowCount?.toLocaleString() ?? representatives.length.toLocaleString(),
+            rasterAvailable ? 'Five-second windows' : 'Windows in the dataset',
           ],
-          [clusters.length.toLocaleString(), 'Groups'],
-          [clusters.length.toLocaleString(), 'Representatives'],
+          [representatives.length.toLocaleString(), 'Representatives'],
         ].map(([heading, label], index) => (
           <section
             key={label ?? heading}

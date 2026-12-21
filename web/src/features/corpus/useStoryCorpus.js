@@ -23,8 +23,7 @@ export default function useStoryCorpus(page) {
 
   return {
     catalog: paths?.catalog,
-    clusters: paths?.clusters,
+    representatives: paths?.representatives,
     catalogError: error,
-    clusterError: error,
   };
 }

@@ -1,9 +1,8 @@
 import { exemplarColors } from './exemplarPalette.js';
 
-export function storyPathGeometry(catalog, groups) {
+export function storyPathGeometry(catalog, representatives) {
   const { frames, positionScale } = catalog;
-  return groups.map(({ representative, members }) => ({
-    members,
+  return representatives.map((representative) => ({
     path: Array.from({ length: frames }, (_, frame) => [
       representative[frame * 2] * positionScale,
       representative[frame * 2 + 1] * positionScale,
