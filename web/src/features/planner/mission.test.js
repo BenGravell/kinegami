@@ -10,45 +10,87 @@ import {
   crossingStreets,
   throughStreets,
 } from './mission.js';
-import { trafficPose, predictTraffic } from './roadPlanner.js';
+import { crossingTraffic, laneWidth, trafficPose, predictTraffic } from './roadPlanner.js';
+import stockholmMap from './stockholm.json' with { type: 'json' };
+import { carLength, carWidth } from '../../visualization/carSprite.js';
 const bank = JSON.parse(
   readFileSync(new URL('../../../../data/models/continuous-speed-bank.json', import.meta.url)),
 );
 
-test('Stockholm mission follows the requested streets and reaches the E20 exit', () => {
+test('Stockholm mission travels from Route 75 through Slakthusområdet to Hammarbyslussen', () => {
   const { legs, edges, exit, merge } = stockholmRoute;
   assert.deepEqual(
     legs.map(({ name }) => name),
     [
-      'E20 east · Västberga',
-      'Exit to Södertäljevägen',
-      'Södertäljevägen',
-      'Årstabergsvägen',
-      'Sjöviksbacken',
-      'Årstaskogs Väg',
-      'Årsta Skolgränd',
-      'Årstaskogs Väg',
-      'Årsta Skolgränd',
-      'Årstaskogs Väg',
-      'Sjöviksbacken',
-      'Årstabergsvägen',
-      'Åby Trafikplats',
-      'On-ramp to Route 75',
       'Route 75 east · Globen',
+      'Exit to Slakthusområdet',
+      'Arenavägen',
+      'Hallvägen',
+      'Slakthusgatan',
+      'Styckmästargatan',
+      'Hallvägen',
+      'Arenavägen',
+      'Enskedevägen',
+      'Sofielundsmotet',
+      'On-ramp to Nynäsvägen',
+      'Nynäsvägen north · Hammarbyslussen',
     ],
   );
   assert.ok(edges.every((edge, i) => i === 0 || edge.from === edges[i - 1].to));
   assert.equal(edges[0].street.kind, 'motorway');
   assert.equal(edges.at(-1).street.kind, 'motorway');
+  assert.ok(edges.some(({ street }) => street.name === 'Johanneshovsbron'));
+  const start = worldPose(stockholmRoute, 0);
+  const finish = worldPose(stockholmRoute, stockholmRoute.length);
+  assert.ok(Math.cos(start.heading) > 0.9);
+  assert.ok(Math.sin(finish.heading) < -0.8);
+  // The mapped lock runs from [2704.8, -348.6] to [2819.6, -384.5].
+  // Stop on Johanneshovsbron just after crossing its north edge.
+  assert.ok(Math.hypot(finish.x - 2711.7, finish.y + 361.1) < 5);
+  assert.ok(stockholmRoute.samples.length > stockholmRoute.length + 100);
   assert.equal(startMission(legs.length - 1, 'stockholm').ego.x, merge);
   assert.equal(startMission(legs.length, 'stockholm').complete, true);
   let state = startMission(0, 'stockholm');
   assert.equal(state.road, stockholmRoute);
-  for (let i = 0; i < 160 && state.distance < exit; i++) {
+  for (let i = 0; i < 750 && state.distance < exit; i++) {
     state = stepMission(bank, state);
     assert.equal(state.collision, false);
   }
   assert.ok(state.distance >= exit);
+  let final = startMission(legs.length - 1, 'stockholm');
+  final.ego.x = stockholmRoute.length - 15;
+  final.traffic = [];
+  for (let i = 0; i < 50 && !final.complete; i++) final = stepMission(bank, final);
+  assert.ok(final.complete);
+  assert.ok(final.distance < stockholmRoute.length + 3);
+});
+
+test('Stockholm follows one-way streets and counterclockwise roundabout arcs', () => {
+  const { nodes } = stockholmMap;
+  for (const { from, to, street } of stockholmRoute.edges) {
+    if (!street.oneWay) continue;
+    const index = street.points.indexOf(nodes[from]);
+    assert.ok(index >= 0);
+    assert.equal(street.points[index + 1], nodes[to], street.name);
+  }
+  for (const [name, cx, cy, radius] of [
+    ['Enskedevägen', 3173.5, 1314.5, 22],
+    ['Sofielundsmotet', 3276, 1272, 45],
+  ]) {
+    const arcs = stockholmRoute.edges.filter(
+      ({ from, to, street }) =>
+        street.name === name &&
+        [from, to].every((id) => Math.hypot(nodes[id][0] - cx, nodes[id][1] - cy) < radius),
+    );
+    assert.ok(arcs.length > 5, name);
+    for (const { from, to, street } of arcs) {
+      const [x, y] = nodes[from];
+      const [u, v] = nodes[to];
+      assert.ok(street.oneWay, name);
+      // Map y increases southward, so a negative cross product is counterclockwise.
+      assert.ok((x - cx) * (v - cy) - (y - cy) * (u - cx) < 0, name);
+    }
+  }
 });
 test('the two-block Davis route leaves and rejoins I-80 via directed ramps', () => {
   const { edges, legs, samples } = route;
@@ -90,6 +132,83 @@ function distanceToStreet({ x, y }, streets) {
   }
   return nearest;
 }
+
+test('the car stays within the paved Hallvägen to Slakthusgatan turn', () => {
+  const junctionLeg = stockholmRoute.legs.findIndex(({ name }) => name === 'Slakthusgatan');
+  const junction = stockholmRoute.legs[junctionLeg].s;
+  const streets = stockholmRoute.streets.filter(
+    ({ name, oneWay }) => !oneWay && ['Hallvägen', 'Slakthusgatan'].includes(name),
+  );
+  let state = startMission(junctionLeg - 1, 'stockholm');
+  for (let i = 0; i < 400 && state.ego.x < junction + 15; i++) {
+    state = stepMission(bank, state);
+    if (state.ego.x < junction - 15) continue;
+    const { x, y, heading } = worldPose(
+      stockholmRoute,
+      state.ego.x,
+      state.ego.y,
+      state.ego.heading,
+    );
+    for (const longitudinal of [-carLength / 2, carLength / 2]) {
+      for (const lateral of [-carWidth / 2, carWidth / 2]) {
+        const corner = {
+          x: x + longitudinal * Math.cos(heading) - lateral * Math.sin(heading),
+          y: y + longitudinal * Math.sin(heading) + lateral * Math.cos(heading),
+        };
+        assert.ok(distanceToStreet(corner, streets) <= laneWidth, 'vehicle clips the curb');
+      }
+    }
+    assert.equal(state.collision, false);
+  }
+  assert.ok(state.ego.x >= junction + 15);
+});
+
+test('Stockholm neighborhood traffic forms queues, yields to crossing cars and forces ego to wait', () => {
+  let state = startMission(2, 'stockholm');
+  assert.equal(state.traffic.length, 2);
+  assert.equal(startMission(4, 'stockholm').traffic.length, 2);
+  const end = stockholmRoute.legs[9].s;
+  let stoppedFrames = 0;
+  let crossStoppedFrames = 0;
+  let nearLimitFrames = 0;
+  let peakTraffic = 0;
+  let peakCrossing = 0;
+  for (let i = 0; i < 6000 && state.ego.x < end; i++) {
+    state = stepMission(bank, state);
+    const crossing = crossingTraffic(state.road);
+    peakTraffic = Math.max(peakTraffic, state.traffic.length);
+    peakCrossing = Math.max(peakCrossing, crossing.length);
+    if (state.ego.speed < 0.25) {
+      stoppedFrames++;
+      const { x } = state.ego;
+      const crossingOccupied = crossing.some(
+        (car) => Math.abs(car.y) < 4 && car.x > x && car.x - x < 15,
+      );
+      const closeLead = state.traffic.some((car) => !car.through && car.x > x && car.x - x < 20);
+      if (crossingOccupied && !closeLead) crossStoppedFrames++;
+    }
+    if (
+      state.traffic.some((car) => {
+        const limit = state.road.limitAt(car.x);
+        return (
+          car.neighborhood &&
+          car.targetSpeed >= 0.95 * limit &&
+          car.speed >= 0.9 * limit &&
+          car.speed <= 1.1 * limit
+        );
+      })
+    )
+      nearLimitFrames++;
+    assert.equal(state.plan.predictions.length, state.traffic.length + crossing.length);
+    assert.equal(state.collision, false);
+  }
+  assert.ok(peakTraffic >= 2 && peakTraffic <= 6);
+  assert.equal(peakCrossing, 4);
+  assert.ok(crossStoppedFrames >= 0.5 * bank.sample_rate_hz, 'ego stops for cross traffic itself');
+  assert.ok(nearLimitFrames >= 5 * bank.sample_rate_hz, 'traffic reaches the local speed limit');
+  assert.ok(stoppedFrames <= 40 * bank.sample_rate_hz);
+  assert.ok(state.ego.x >= end, 'ego resumes through the neighborhood');
+});
 
 test('cross traffic stays on Olive Drive in both directions', () => {
   for (const crossing of route.crossings) {
@@ -141,6 +260,26 @@ test('left-lane traffic stays on I-80 as the route shifts onto the ramp', () => 
     const pose = trafficPose({ ...car, x: car.x + (car.speed * i) / 10 }, route);
     assert.deepEqual([x, y], [pose.x, pose.y]);
     assert.ok(distanceToStreet(worldPose(route, x, y), throughStreets) < 4.1);
+  }
+});
+
+test('both exit routes stay in the right lane until the ramp diverges', () => {
+  for (const road of [route, stockholmRoute]) {
+    let previous = 0;
+    for (let d = -70; d <= 100; d++) {
+      const s = road.exit + d;
+      const ego = worldPose(road, s);
+      const rightLane = road.throughPose(s, 0).world;
+      const lateral =
+        (ego.y - rightLane.y) * Math.cos(rightLane.heading) -
+        (ego.x - rightLane.x) * Math.sin(rightLane.heading);
+      assert.ok(lateral >= -0.1, `${road.mission}: moved left at ${d} m`);
+      assert.ok(lateral >= previous - 0.1, `${road.mission}: moved back toward the highway`);
+      if (d <= -15) assert.ok(Math.abs(lateral) < 0.1);
+      previous = lateral;
+    }
+    assert.ok(previous > laneWidth);
+    assert.equal(road.samples[Math.ceil(road.exit + 100)].offset, 0);
   }
 });
 

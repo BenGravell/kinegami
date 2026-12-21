@@ -26,7 +26,7 @@ import {
 } from '../../visualization/trajectoryDrawing.js';
 import useSceneCanvas from '../../visualization/useSceneCanvas.js';
 import { plannerCostTerms } from './costTerms.js';
-import { speedLimit, trafficPose } from './roadPlanner.js';
+import { crossingTraffic, speedLimit, trafficPose } from './roadPlanner.js';
 import { missions, startMission, stepMission, worldPose } from './mission.js';
 
 function predictionRibbon(points, heading) {
@@ -296,16 +296,15 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
       0.25,
     );
   }
-  const actors = traffic.map((actor) => pose(trafficPose(actor, road)));
-  const crossing = road.crossCar && pose(road.crossCar);
+  const actors = [
+    ...traffic.map((actor) => pose(trafficPose(actor, road))),
+    ...crossingTraffic(road).map(pose),
+  ];
   if (visibility.predictions) {
     plan?.predictions.forEach((points, index) => {
       strokePath(
         ctx,
-        predictionRibbon(
-          points.map(project),
-          actors[index]?.heading ?? crossing?.heading ?? Math.PI / 2,
-        ),
+        predictionRibbon(points.map(project), actors[index]?.heading ?? Math.PI / 2),
         colors.secondary,
         carWidth,
         0.16,
@@ -340,8 +339,6 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
     for (const actor of actors) {
       drawVehicle(ctx, actor.x, actor.y, actor.heading, colors, { actor: true });
     }
-    if (crossing)
-      drawVehicle(ctx, crossing.x, crossing.y, crossing.heading, colors, { actor: true });
   }
   if (visibility.ego) drawVehicle(ctx, car.x, car.y, car.heading, colors, { body: colors.accent });
   if (visibility.collisions) {
@@ -443,7 +440,9 @@ function Simulation({ bank, running }) {
   const here = worldPose(road, ego.x, ego.y, ego.heading);
   const mission = missions[road.mission];
   const wide =
-    road.mission === 'stockholm' ? leg < 3 || leg >= 12 : leg === 0 || leg === road.legs.length - 1;
+    road.mission === 'stockholm'
+      ? leg <= 1 || leg >= road.legs.length - 2
+      : leg === 0 || leg === road.legs.length - 1;
   const jumpToLeg = (index) => setState(startMission(index, road.mission));
   const visiblePaths = plan ? [...plan.elites, ...plan.hybrids] : [];
   const canvas = useSceneCanvas((ctx, colors, width, height) =>

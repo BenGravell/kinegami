@@ -7,6 +7,10 @@ export const speedLimit = 20;
 // Five seconds at the speed limit, with clearance for the vehicle's footprint.
 export const trafficRecycleDistance = 5 * speedLimit + 20;
 
+export function crossingTraffic(road) {
+  return road?.crossCar ? [road.crossCar] : (road?.crossCars ?? []);
+}
+
 // Superimposed long and short bends form a continuous neighborhood route.
 export function roadCenter(x, road = { phase: 0 }) {
   if (road.straight) return 0;
@@ -300,8 +304,7 @@ export function planHighway(bank, ego, traffic, road) {
   const predictions = traffic.map((car) =>
     predictTraffic(trafficPose(car, road), bank.frames, bank.sample_rate_hz, road),
   );
-  if (road?.crossCar) {
-    const cross = road.crossCar;
+  for (const cross of crossingTraffic(road)) {
     predictions.push(
       Array.from({ length: bank.frames }, (_, i) => {
         const { x, y } = cross.at(cross.time + i / bank.sample_rate_hz);
@@ -499,9 +502,11 @@ export function stepHighway(bank, state) {
       ? [{ x: (x + observed.x) / 2, y: (y + observed.y) / 2, type: 'traffic' }]
       : [];
   });
-  const crossing = road?.crossCar && plan.predictions.at(-1)[1];
-  if (crossing && Math.abs(crossing[0] - x) < 3.3 && Math.abs(crossing[1] - y) < 3.3)
-    collisions.push({ x, y, type: 'cross traffic' });
+  for (const prediction of plan.predictions.slice(state.traffic.length)) {
+    const crossing = prediction[1];
+    if (crossing && Math.abs(crossing[0] - x) < 3.3 && Math.abs(crossing[1] - y) < 3.3)
+      collisions.push({ x, y, type: 'cross traffic' });
+  }
   const offset = y - roadCenter(x, road);
   const outside = road?.freewayAt?.(x)
     ? Math.max(offset, -2 * laneWidth - offset)

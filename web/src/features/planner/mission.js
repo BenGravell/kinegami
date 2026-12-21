@@ -12,7 +12,10 @@ const distance = ([x, y], [u, v]) => Math.hypot(x - u, y - v);
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 function makeGraph({ nodes, ways }) {
   const graph = nodes.map(() => []);
-  const streets = ways.map(([kind, name, oneWay, ids]) => {
+  const streets = ways.map(([highway, name, oneWay, ids]) => {
+    // Stockholm's divided trunk roads use the same lane model as motorways.
+    const kind =
+      highway === 'trunk' ? 'motorway' : highway === 'trunk_link' ? 'motorway_link' : highway;
     const points = ids.map((id) => nodes[id]);
     const street = { kind, name, oneWay, points };
     for (let i = 1; i < ids.length; i++) {
@@ -105,12 +108,25 @@ function buildRoute(
   for (const [i, edge] of edges.entries()) {
     const next = edges[i + 1],
       b = nodes[edge.to];
-    if (isDavis ? edge.to === 587 : edge.street.kind !== 'motorway' && i > 0) returning = true;
+    if (
+      isDavis
+        ? edge.to === 587
+        : !['motorway', 'motorway_link', 'secondary_link'].includes(edge.street.kind)
+    )
+      returning = true;
     if (!next) {
       append(b, edge.street);
       break;
     }
-    const r = Math.min(13, edge.length * 0.48, next.length * 0.48);
+    const incoming = Math.atan2(b[1] - nodes[edge.from][1], b[0] - nodes[edge.from][0]);
+    const outgoing = Math.atan2(nodes[next.to][1] - b[1], nodes[next.to][0] - b[0]);
+    const turn = Math.atan2(Math.sin(outgoing - incoming), Math.cos(outgoing - incoming));
+    // On Stockholm's narrow two-way streets, the right-lane offset puts a
+    // broadly rounded right turn outside the paved junction. A smaller
+    // setback keeps the car inside the intersection (map y increases south).
+    const tightRightTurn =
+      !isDavis && !edge.street.oneWay && !next.street.oneWay && turn > Math.PI / 3;
+    const r = Math.min(tightRightTurn ? 5 : 13, edge.length * 0.48, next.length * 0.48);
     const a = mix(b, nodes[edge.from], r / edge.length),
       c = mix(b, nodes[next.to], r / next.length);
     for (let j = 0; j <= 12; j++) {
@@ -225,6 +241,20 @@ function projectActor(road, point, x) {
 }
 
 function attachThroughRoad(route, throughRoad) {
+  // The mapped ramp starts on the freeway centreline. Keep the route in the
+  // rightmost lane until the ramp itself has moved out to that side.
+  for (let s = 0; s < route.merge; s++) {
+    const sample = route.samples[s];
+    const mainline = worldPose(throughRoad, s, 0, 0, true);
+    const separation =
+      (sample.y - mainline.y) * Math.cos(mainline.heading) -
+      (sample.x - mainline.x) * Math.sin(mainline.heading);
+    if (s >= route.exit && separation >= 2 * laneWidth) break;
+    // Taper the offset only as the ramp diverges. Over two lane widths, the
+    // blend keeps the combined lateral position moving away from the freeway.
+    const blend = Math.max(0, Math.min(1, separation / (2 * laneWidth)));
+    sample.offset = laneWidth * (1 - blend * blend * (3 - 2 * blend));
+  }
   route.throughPose = (station, lane) => {
     const offset = laneWidth + (lane * laneWidth) / 2;
     const point = worldPose(throughRoad, station, offset, 0, true);
@@ -240,12 +270,12 @@ function attachThroughRoad(route, throughRoad) {
 attachThroughRoad(route, throughRoad);
 
 function describeStockholm({ kind, name }, returning) {
-  if (kind === 'motorway') return returning ? 'Route 75 east · Globen' : 'E20 east · Västberga';
+  if (kind === 'motorway')
+    return returning ? 'Nynäsvägen north · Hammarbyslussen' : 'Route 75 east · Globen';
   if (kind === 'motorway_link')
-    return name === 'Östra Åbypåfarten' || name === '75'
-      ? 'On-ramp to Route 75'
-      : 'Exit to Södertäljevägen';
-  if (kind === 'secondary_link') return 'Årstabergsvägen';
+    return returning ? 'On-ramp to Nynäsvägen' : 'Exit to Slakthusområdet';
+  if (kind === 'secondary_link' && name.includes('Slakthusområdet'))
+    return 'Exit to Slakthusområdet';
   return name;
 }
 const stockholmOptions = { graph: stockholm, describeStreet: describeStockholm, isDavis: false };
@@ -271,14 +301,35 @@ export const missions = {
   stockholm: {
     name: 'Stockholm',
     route: stockholmRoute,
-    wideView: '-2200 -650 4550 1900',
-    detailView: '-850 -550 1550 1150',
-    marker: [85, 38],
+    wideView: '1450 -550 2200 2100',
+    detailView: '2250 550 1250 950',
+    marker: [65, 30],
     routeWidth: 28,
   },
 };
 route.mission = 'davis';
 stockholmRoute.mission = 'stockholm';
+
+function stationNearNode(road, node) {
+  const point = stockholmMap.nodes[node];
+  return road.samples.reduce(
+    (nearest, sample, s) => {
+      const gap = distance([sample.x, sample.y], point);
+      return gap < nearest.distance ? { s, distance: gap } : nearest;
+    },
+    { s: 0, distance: Infinity },
+  ).s;
+}
+
+const charkCrossing = stationNearNode(stockholmRoute, 1379);
+const charkTrafficRoad = buildRoute([1506, 1379, 1402, 1371, 1391], undefined, stockholmOptions);
+const charkTrafficStation = stationNearNode(charkTrafficRoad, 1379);
+const stockholmQueues = [
+  { stop: stockholmRoute.legs[3].s - 9, count: 2, wait: 2 }, // Arenavägen / Hallvägen
+  { stop: stockholmRoute.legs[6].s - 9, count: 2, wait: 2 }, // Styckmästargatan / Hallvägen
+  { stop: stationNearNode(stockholmRoute, 1506) - 9, count: 2, wait: 2 }, // Hallvägen / Charkmästargatan
+  { stop: stockholmRoute.legs[8].s - 9, count: 2, wait: 2 }, // Arenavägen / Enskedevägen
+];
 
 const crossingApproach = 16;
 function crossingActor(road, crossing, street, station, arrival, speed) {
@@ -315,7 +366,8 @@ function freewayTraffic(x, returning, shortApproach = false) {
 }
 
 function localTraffic(road, x) {
-  return [38, 92, 162].map((gap, i) => ({
+  const gaps = road.mission === 'stockholm' ? [45, 120] : [38, 92, 162];
+  return gaps.map((gap, i) => ({
     x: x + gap,
     lane: 0,
     speed: Math.min(road.limitAt(x) * 0.85, road.limitAt(x + gap)),
@@ -323,11 +375,57 @@ function localTraffic(road, x) {
   }));
 }
 
+// Set up platoons at neighborhood junctions before they enter view. The lead
+// car pauses at the junction; followers form a queue and move with IDM.
+function addStockholmQueues(road, x, traffic, nextQueue, outside) {
+  while (nextQueue < stockholmQueues.length && stockholmQueues[nextQueue].stop <= x + 230) {
+    const queue = stockholmQueues[nextQueue];
+    // Cars already heading toward the junction contribute to the queue size.
+    const approaching = traffic.filter(
+      (car) => !car.through && car.x >= x + 10 && car.x < queue.stop,
+    ).length;
+    const count = Math.max(1, queue.count - approaching);
+    const cars = Array.from({ length: count }, (_, i) => ({
+      x: queue.stop - i * 10,
+      lane: 0,
+      speed: 0,
+      cruise: 11 + i,
+      neighborhood: true,
+      neighborhoodUntil: queue.stop + 90,
+    })).filter(
+      (car) =>
+        car.x >= x + 10 &&
+        outside(worldPose(road, car.x)) &&
+        traffic.every((other) => other.through || Math.abs(other.x - car.x) >= 8),
+    );
+    if (cars.length) {
+      cars[0].queueHead = nextQueue;
+      traffic.push(...cars);
+    }
+    nextQueue++;
+  }
+  return nextQueue;
+}
+
 export function startMission(leg = 0, mission = 'davis') {
   const road = missions[mission].route,
     complete = leg === road.legs.length,
     x = complete ? road.length : road.legs[leg].s;
   const speed = road.limitAt(x) * 0.85;
+  const traffic =
+    leg === 0 || leg >= road.legs.length - 1
+      ? freewayTraffic(leg === 0 ? x : x + 55, leg !== 0, leg === 0 && road.exit < 200)
+      : localTraffic(road, x);
+  let nextQueue = 0;
+  if (mission === 'stockholm') {
+    nextQueue = stockholmQueues.findIndex(({ stop }) => stop >= x + 10);
+    if (nextQueue < 0) nextQueue = stockholmQueues.length;
+    if (x >= road.legs[2].s && nextQueue < stockholmQueues.length) {
+      traffic.length = 0;
+      nextQueue = addStockholmQueues(road, x, traffic, nextQueue, () => true);
+      if (!traffic.length) traffic.push(...localTraffic(road, x));
+    }
+  }
   return {
     road,
     ego: { x, y: 0, heading: 0, speed },
@@ -335,10 +433,8 @@ export function startMission(leg = 0, mission = 'davis') {
     complete,
     collision: false,
     time: 0,
-    traffic:
-      leg === 0 || leg >= road.legs.length - 1
-        ? freewayTraffic(leg === 0 ? x : x + 55, leg !== 0, leg === 0 && road.exit < 200)
-        : localTraffic(road, x),
+    traffic,
+    nextQueue,
     passes: 0,
     finalTraffic: x >= road.merge,
     townTraffic: x >= road.exit,
@@ -359,6 +455,26 @@ export function stepMission(bank, state) {
     actors.push(
       ...localTraffic(road, road.exit + 35).filter((car) => outside(worldPose(road, car.x))),
     );
+  const nextQueue =
+    road.mission === 'stockholm'
+      ? addStockholmQueues(road, x, actors, state.nextQueue ?? 0, outside)
+      : state.nextQueue;
+  let crossCars = road.crossCars ?? [];
+  let charkStarted = state.charkStarted;
+  if (
+    road.mission === 'stockholm' &&
+    !charkStarted &&
+    charkCrossing - x <= 115 &&
+    x < charkCrossing
+  ) {
+    charkStarted = true;
+    // A close-moving convoy occupies the crossing throughout the ego's approach.
+    crossCars = [10.5, 11.6, 12.7, 13.8]
+      .map((arrival) =>
+        crossingActor(road, charkCrossing, charkTrafficRoad, charkTrafficStation, arrival, 7),
+      )
+      .filter((car) => outside(car.world));
+  }
   const finalTraffic = state.finalTraffic || x >= road.merge - 90;
   if (finalTraffic && !state.finalTraffic) {
     const entering = freewayTraffic(road.merge + 55, true);
@@ -370,10 +486,35 @@ export function stepMission(bank, state) {
       ),
     );
   }
-  const traffic = actors.map((car) => ({
-    ...car,
-    targetSpeed: car.through ? car.cruise : Math.min(car.cruise, road.limitAt(car.x)),
-  }));
+  const traffic = actors.map((car) => {
+    const cruise = car.neighborhood && car.x >= road.legs[10].s ? 15 : car.cruise;
+    let targetSpeed = car.through ? cruise : Math.min(cruise, road.limitAt(car.x));
+    if (car.queueHead === undefined) return { ...car, targetSpeed };
+    let releaseAt = car.releaseAt;
+    const queue = stockholmQueues[car.queueHead];
+    if (releaseAt === undefined) {
+      // Start clearing the queue once the approaching ego reaches slow traffic,
+      // or earlier if other cars have already begun to back up at the junction.
+      const egoApproaching =
+        car.x - x < 170 &&
+        actors.some(
+          (other) =>
+            !other.through &&
+            other.x >= x &&
+            other.x <= car.x &&
+            other.x - x < 25 &&
+            other.speed < 2,
+        );
+      const queueBackedUp =
+        actors.filter(
+          (other) => !other.through && other.x <= car.x && car.x - other.x < 45 && other.speed < 2,
+        ).length >
+        queue.count + 1;
+      if (egoApproaching || queueBackedUp) releaseAt = time + queue.wait;
+    }
+    if (releaseAt === undefined || time < releaseAt) targetSpeed = 0;
+    return { ...car, targetSpeed, releaseAt };
+  });
   // Cross traffic at straight-through junctions enters only when the IDM platoon leaves a gap.
   // Its forecast also participates in the ego planner's collision cost.
   let crossCar = road.crossCar;
@@ -402,7 +543,7 @@ export function stepMission(bank, state) {
       6,
     );
   }
-  const next = stepHighway(bank, { ...state, road: { ...road, crossCar }, traffic });
+  const next = stepHighway(bank, { ...state, road: { ...road, crossCar, crossCars }, traffic });
   const turn = worldPose(road, next.ego.x).heading - worldPose(road, state.ego.x).heading;
   next.ego.lateralAcceleration +=
     (next.ego.speed * Math.atan2(Math.sin(turn), Math.cos(turn))) / dt;
@@ -412,19 +553,31 @@ export function stepMission(bank, state) {
         ? null
         : crossCar.at(crossCar.time + dt);
   }
+  const activeCrossCars = crossCars.map((car) =>
+    car.time > car.arrival && outside(car.world) ? null : car.at(car.time + dt),
+  );
+  next.road.crossCars = activeCrossCars.filter(Boolean);
   // Through traffic continues along I-80 instead of following the exit.
   const visible = (car) => {
     if (car.through) return car.x < road.exit + 150 || !outside(trafficPose(car, road).world);
+    if (car.neighborhood && car.x > car.neighborhoodUntil && outside(worldPose(road, car.x)))
+      return false;
     return car.x <= road.length || !outside(worldPose(road, car.x, (car.lane * laneWidth) / 2));
   };
   next.plan.predictions = next.plan.predictions.filter((_, i) =>
-    i === traffic.length ? next.road.crossCar : visible(next.traffic[i]),
+    i < traffic.length
+      ? visible(next.traffic[i])
+      : crossCar
+        ? next.road.crossCar
+        : activeCrossCars[i - traffic.length],
   );
   return {
     ...next,
     traffic: next.traffic.filter(visible),
     townTraffic,
     finalTraffic,
+    nextQueue,
+    charkStarted,
     passes:
       state.passes +
       next.traffic.filter((car, i) => car.freeway && traffic[i].x >= x && car.x < next.ego.x)

@@ -25,8 +25,9 @@ export default function HighwayAbout() {
         <Text as="p" type="body">
           The Davis route leaves I-80 at Richards Boulevard, continues straight on E Street past 2nd
           Street and turns left on 3rd Street. It returns to I-80 via D and 1st Streets. The
-          Stockholm route leaves E20 near Västberga, visits Årsta Skolgränd via Södertäljevägen,
-          Årstabergsvägen and Sjöviksbacken, then joins Route 75 east towards Globen.
+          Stockholm route starts on Route 75 east towards Globen, exits at Sofielund into
+          Slakthusområdet, then rejoins Nynäsvägen north and crosses Johanneshovsbron into
+          Södermalm, finishing above Hammarbyslussen.
         </Text>
         <Text as="p" type="body">
           Map data{' '}
@@ -86,7 +87,9 @@ export default function HighwayAbout() {
           Traffic cars follow the Intelligent Driver Model, adjusting acceleration for their desired
           speed, following gap, and relative speed to the car ahead. The first freeway stretch
           starts with a clear passing lane. On the return, two slow cars drive side by side. Cross
-          traffic enters selected intersections when the lead cars leave a gap.
+          traffic enters selected intersections when the lead cars leave a gap. In Slakthusområdet,
+          queues build up at junctions and a platoon on Charkmästargatan crosses Slakthusgatan,
+          creating stop-and-go traffic that the ego must navigate.
         </Text>
       </Collapsible>
     </section>
