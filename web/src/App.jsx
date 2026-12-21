@@ -25,6 +25,7 @@ import TrajectoryFigure from './features/fit/TrajectoryFigure.jsx';
 import CoverTrajectories from './features/story/CoverTrajectories.jsx';
 import HighwayAbout from './features/planner/HighwayAbout.jsx';
 import useStoryCorpus from './features/corpus/useStoryCorpus.js';
+import { datasetPhases } from './features/corpus/openingTimeline.js';
 import { preloadStory } from './story/preloadStory.js';
 import { actionBeats } from './features/story/actionBeats.js';
 import { cubicBeats } from './features/story/cubicBeats.js';
@@ -34,11 +35,6 @@ const CorpusExplorer = lazy(() => import('./features/corpus/CorpusExplorer.jsx')
 const PrimitiveExplorer = lazy(() => import('./features/fit/PrimitiveExplorer.jsx'));
 const RolloutDictionary = lazy(() => import('./features/rollout/RolloutDictionary.jsx'));
 const HighwayPlanner = lazy(() => import('./features/planner/RoadPlanner.jsx'));
-
-const datasetPhases = {
-  'Organizing paths': [0, 0.5],
-  'Playing paths': [0.5, 1],
-};
 
 class FigureBoundary extends Component {
   state = { failed: false };
@@ -83,11 +79,6 @@ const chapters = [
         How do real vehicles move?{' '}
         <a href="https://www.argoverse.org/av2.html">Argoverse 2 Motion Forecasting</a> data tells
         us.
-        <br />
-        From 80,000+ recorded trajectories, we take five-second windows starting one second apart.
-        We align each path to a shared origin and heading, mirror paths that end on the right, and
-        group similar shapes. The bold paths represent each group. The gray hull encloses all the
-        window paths.
       </>
     ),
   },

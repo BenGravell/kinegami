@@ -14,12 +14,18 @@ import {
 import { sceneColors } from '../../visualization/trajectoryDrawing.js';
 import { exemplarColors } from './exemplarPalette.js';
 import { ease } from '../../visualization/trajectoryPose.js';
+import { prepareDrive } from './prepareDrive.js';
+import { opening } from './openingTimeline.js';
+
 import storyRasterUrl from '../../assets/story-raster.png';
 import storyRaster from '../../assets/story-raster.json';
+
+const captionChanges = Object.values(opening).slice(1, -1);
 
 export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseProgress }) {
   const figure = useRef(null),
     backdrop = useRef(null),
+    example = useRef(null),
     raster = useRef(null),
     vectors = useRef(null),
     captions = useRef([]);
@@ -30,9 +36,11 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
     catalog.positionScale === storyRaster.positionScale &&
     JSON.stringify(catalog.bounds) === JSON.stringify(storyRaster.bounds);
   const [rasterAvailable, setRasterAvailable] = useState(matchesRaster);
-  const [captionPhase, setCaptionPhase] = useState(0);
+  const preparing = Boolean(catalog.exampleDrive);
+  const [captionPhase, setCaptionPhase] = useState(preparing ? 0 : 5);
   useLayoutEffect(() => {
-    let request,
+    let started,
+      request,
       stopProgress,
       generation = 0;
     function setup() {
@@ -42,7 +50,7 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
       const { width, height } = figure.current.getBoundingClientRect();
       if (!width || !height) return;
       const ratio = Math.min(window.devicePixelRatio || 1, 2);
-      for (const canvas of [backdrop.current, raster.current]) {
+      for (const canvas of [backdrop.current, raster.current, example.current]) {
         canvas.width = Math.round(width * ratio);
         canvas.height = Math.round(height * ratio);
         canvas.getContext('2d').setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -66,7 +74,7 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
       context.strokeStyle = 'rgb(83 83 83 / 35%)';
       const lineWidth = trajectoryWidth(frame, scale);
       context.lineWidth = lineWidth;
-      raster.current.style.opacity = '1';
+      backdrop.current.style.opacity = raster.current.style.opacity = '0';
       const svg = vectors.current;
       svg.replaceChildren();
       svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
@@ -124,30 +132,54 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
       let group = 0,
         index = 0;
       function startAnimation() {
-        const start = storyNow(),
-          duration = 7000;
-        let currentCaption = 0;
-        setCaptionPhase(0);
-        stopProgress = startPhaseProgress('Organizing paths', duration, start);
+        started ??= storyNow();
+        const intro = preparing ? opening.cloud * 1000 : 0;
+        const drawExample =
+          preparing &&
+          prepareDrive(
+            example.current,
+            catalog,
+            sceneColors(example.current),
+            width,
+            height,
+            viewport,
+          );
+        let organizing = false;
+        if (preparing) stopProgress = startPhaseProgress('Preparing windows', intro, started);
         function animate(now) {
-          const time = now - start;
-          const fade = ease(2300, 3200, time),
-            amount = ease(3900, 5000, time);
-          captions.current[0].style.opacity = String(1 - fade);
-          captions.current[1].style.opacity = String(fade * (1 - amount));
-          captions.current[2].style.opacity = String(amount);
-          const nextCaption = amount >= 0.5 ? 2 : fade >= 0.5 ? 1 : 0;
-          if (nextCaption !== currentCaption) {
-            currentCaption = nextCaption;
-            setCaptionPhase(nextCaption);
+          const time = (now - started - intro) / 1000 + opening.cloud;
+          if (!organizing && time >= opening.cloud) {
+            organizing = true;
+            stopProgress = startPhaseProgress(
+              'Organizing paths',
+              (opening.end - opening.cloud) * 1000,
+              started + intro,
+            );
           }
-          raster.current.style.opacity = String(1 - fade);
+          const reveal = preparing ? ease(opening.cloud - 0.3, opening.cloud + 0.5, time) : 1;
+          if (drawExample && reveal < 1) drawExample(time);
+          example.current.style.opacity = String(1 - reveal);
+          backdrop.current.style.opacity = String(
+            ease(opening.cloud + 0.5, opening.cloud + 1.3, time),
+          );
+          const fade = ease(opening.groups - 0.5, opening.groups + 0.5, time);
+          const amount = ease(opening.representatives - 0.6, opening.representatives + 0.6, time);
+          const transitions = captionChanges.map((at) => ease(at - 0.2, at + 0.2, time));
+          if (!preparing) transitions.fill(1, 0, 5);
+          const phase = transitions.findIndex((value) => value < 0.5);
+          setCaptionPhase(phase < 0 ? transitions.length : phase);
+          captions.current.forEach((element, index) => {
+            element.style.opacity = String(
+              (transitions[index - 1] ?? 1) * (1 - (transitions[index] ?? 0)),
+            );
+          });
+          raster.current.style.opacity = String(reveal * (1 - fade));
           svg.style.opacity = String(fade);
           if (amount > 0) updateVectors(amount);
-          if (time >= duration) onFinish();
+          if (time >= opening.end) onFinish();
           else request = storyRequestFrame(animate);
         }
-        request = storyRequestFrame(animate);
+        animate(storyNow());
       }
       function paintBatch() {
         const deadline = storyNow() + 8;
@@ -216,30 +248,36 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
       storyCancelFrame(request);
       stopProgress?.();
     };
-  }, [catalog, clusters, matchesRaster, onFinish, startPhaseProgress]);
+  }, [catalog, clusters, matchesRaster, preparing, onFinish, startPhaseProgress]);
   return (
     <figure className="corpus-opening" ref={figure}>
       <canvas className="data-cloud" ref={backdrop} aria-hidden="true" />
       <canvas className="data-cloud" ref={raster} aria-hidden="true" />
+      <canvas className="data-cloud" ref={example} aria-hidden="true" />
       <svg className="data-cloud" ref={vectors} aria-hidden="true" />
       <figcaption className="data-figure-caption">
         {[
+          [catalog.count?.toLocaleString(), 'Recorded trajectories'],
+          ['5 s', 'Windows starting 1 s apart'],
+          ['Shared origin'],
+          ['Shared heading'],
+          ['Mirror paths ending on the right'],
           [
             (rasterAvailable ? catalog.windowCount : visibleCount).toLocaleString(),
             'Five-second windows',
           ],
           [clusters.length.toLocaleString(), 'Groups'],
           [clusters.length.toLocaleString(), 'Representatives'],
-        ].map(([count, label], index) => (
+        ].map(([heading, label], index) => (
           <section
-            key={label}
+            key={label ?? heading}
             ref={(element) => {
               captions.current[index] = element;
             }}
             aria-hidden={captionPhase !== index}
-            style={{ opacity: index === 0 ? 1 : 0 }}
+            style={{ opacity: index === (preparing ? 0 : 5) ? 1 : 0 }}
           >
-            <strong>{count}</strong>
+            <strong className={label ? undefined : 'data-step-title'}>{heading}</strong>
             {label}
           </section>
         ))}

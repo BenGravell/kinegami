@@ -946,7 +946,7 @@ footer a {
   inset: var(--spacing-4) var(--spacing-4) auto;
   display: grid;
   color: var(--color-text-primary);
-  font: 700 var(--font-size-sm) var(--font-family-heading);
+  font: 700 var(--font-size-base) var(--font-family-heading);
 }
 
 .data-figure-caption strong {
@@ -958,6 +958,17 @@ footer a {
 .data-figure-caption > section {
   display: grid;
   grid-area: 1 / 1;
+  align-content: start;
+}
+
+.corpus-opening .data-figure-caption {
+  container-type: inline-size;
+}
+
+.data-figure-caption .data-step-title {
+  font-size: min(11cqi, 3.5rem);
+  letter-spacing: -0.045em;
+  text-wrap: balance;
 }
 
 .cluster-view-caption {

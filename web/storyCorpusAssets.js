@@ -123,8 +123,14 @@ export function storyCorpusAssets(directory) {
       );
 
       const { count, sampleRate, positionScale, bounds, footprint } = source;
+      // This S-bend gives the opening windows that finish on both sides of their heading.
+      const [example] =
+        source.groups[3]?.count > 83
+          ? await readRows(directory, 'group-3.parquet', [83], ['positions_q'])
+          : [];
       const catalog = fittingWindowCatalog(
         {
+          exampleDrive: example && Array.from(example.positions_q),
           count,
           frames: Math.round(5 * sampleRate) + 1,
           sampleRate,
