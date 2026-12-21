@@ -1320,14 +1320,6 @@ footer a {
   margin: 0;
   font-size: 1.35em;
 }
-.rate-trace {
-  min-width: 0;
-  flex: 1;
-  height: 2rem;
-  margin-inline: var(--spacing-1);
-  overflow: visible;
-  color: var(--color-story-action);
-}
 @media (max-width: 57rem) {
   .action-representation-prose > [aria-hidden='true'] {
     display: none;
@@ -1500,7 +1492,7 @@ footer a {
   gap: var(--spacing-1);
 }
 .car-rate .drive-reading {
-  flex: none;
+  flex: 1;
   gap: var(--spacing-3);
 }
 .car-rate math {
@@ -1625,9 +1617,6 @@ footer a {
   }
   .drive-instruments {
     grid-template-columns: 1.1fr 1.1fr 1fr;
-  }
-  .rate-trace {
-    display: none;
   }
   .car-rate .drive-reading {
     flex: 1;

@@ -47,7 +47,6 @@ function initialDrive() {
     heading: 0,
     speed: 7,
     trail: [[0, 0]],
-    history: [ratesAt(0, 7, 0)],
   };
 }
 
@@ -60,7 +59,6 @@ function advance(drive, dt) {
   const y = drive.y + distance * Math.sin(drive.heading + turn / 2);
   const time = drive.time + dt;
   const heading = drive.heading + turn;
-  const history = drive.history;
   return {
     time,
     x,
@@ -68,13 +66,6 @@ function advance(drive, dt) {
     heading,
     speed,
     trail: [...drive.trail.slice(-179), [x, y]],
-    history:
-      time - history.at(-1).time >= 1 / rate
-        ? [
-            ...history.filter((sample) => sample.time >= time - horizon),
-            ratesAt(time, speed, heading),
-          ]
-        : history,
   };
 }
 
@@ -226,7 +217,6 @@ const equations = [
       <mo>⁡</mo>
       <mi>θ</mi>
     </mrow>,
-    12,
     'm/s',
   ],
   [
@@ -238,7 +228,6 @@ const equations = [
       <mo>⁡</mo>
       <mi>θ</mi>
     </mrow>,
-    12,
     'm/s',
   ],
   [
@@ -247,10 +236,9 @@ const equations = [
       <mi>v</mi>
       <mi>κ</mi>
     </mrow>,
-    1,
     'rad/s',
   ],
-  ['v', <mi>a</mi>, 1.6, 'm/s²'],
+  ['v', <mi>a</mi>, 'm/s²'],
 ];
 
 function Kinematics({ drive }) {
@@ -261,47 +249,10 @@ function Kinematics({ drive }) {
         Kinematics
       </Text>
 
-      {equations.map(([symbol, expression, scale, unit]) => {
+      {equations.map(([symbol, expression, unit]) => {
         const value = nowRates[symbol];
-        const y = (rateValue) => 20 - (16 * rateValue) / scale;
-        const points = drive.history
-          .map(
-            (sample) =>
-              `${100 - (100 * (drive.time - sample.time)) / horizon},${y(sample[symbol])}`,
-          )
-          .join(' ');
         return (
           <Card className="drive-instrument car-rate" variant="muted" padding={2} key={symbol}>
-            <svg
-              className="rate-trace"
-              viewBox="0 0 100 40"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M0 20H100"
-                stroke="var(--color-border)"
-                strokeDasharray="3 3"
-                vectorEffect="non-scaling-stroke"
-              />
-              <polyline
-                points={`${points} 100,${y(value)}`}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                vectorEffect="non-scaling-stroke"
-              />
-              <line
-                x1="100"
-                x2="100"
-                y1={y(value)}
-                y2={y(value)}
-                stroke="currentColor"
-                strokeLinecap="round"
-                strokeWidth="7"
-                vectorEffect="non-scaling-stroke"
-              />
-            </svg>
             <section className="drive-reading">
               <math>
                 <mover>
@@ -370,8 +321,8 @@ export default function ActionRepresentationFigure({
       <header className="story-intro">
         {children}
         <p>
-          What if we knew what the driver did? Here we have a minimal kinematic model that captures
-          the essence of how cars drive.
+          What if we knew what the driver did? A minimal kinematic model captures the essence of how
+          cars drive.
         </p>
       </header>
       <section className="story-evidence" aria-label="Trajectory representation interactive figure">
