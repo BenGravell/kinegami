@@ -54,14 +54,15 @@ export function prepareDrive(canvas, catalog, colors, width, height, viewport) {
     ctx.clearRect(0, 0, width, height);
     ctx.save();
     ctx.lineCap = ctx.lineJoin = 'round';
-    const gather = ease(opening.origin, opening.heading - 0.3, time);
+    const sourceFade = ease(opening.origin - 0.25, opening.origin + 0.2, time);
+    const gather = ease(opening.origin + 0.3, opening.heading - 0.15, time);
     const rotate = ease(opening.heading, opening.mirror - 0.3, time);
     const mirror = ease(opening.mirror, opening.cloud - 1.3, time);
     const zoom = ease(opening.cloud - 1, opening.cloud, time);
     const x0 = mix(origin[0], viewport.x0, zoom);
     const y0 = mix(origin[1], viewport.y0, zoom);
     const size = mix(alignedScale, viewport.scale, zoom);
-    ctx.globalAlpha = 1 - gather;
+    ctx.globalAlpha = 1 - sourceFade;
     trace(
       source.slice(
         0,

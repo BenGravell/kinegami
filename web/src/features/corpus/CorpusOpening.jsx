@@ -12,7 +12,7 @@ import {
   upwardViewport,
 } from '../../visualization/cartesianPlot.js';
 import { sceneColors } from '../../visualization/trajectoryDrawing.js';
-import { exemplarColors } from './exemplarPalette.js';
+import { prepareGroupMorph } from './groupMorph.js';
 import { ease } from '../../visualization/trajectoryPose.js';
 import { prepareDrive } from './prepareDrive.js';
 import { opening } from './openingTimeline.js';
@@ -27,7 +27,7 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
     backdrop = useRef(null),
     example = useRef(null),
     raster = useRef(null),
-    vectors = useRef(null),
+    morph = useRef(null),
     captions = useRef([]);
   const visibleCount = clusters.reduce((total, group) => total + group.members.length, 0);
   const matchesRaster =
@@ -50,7 +50,7 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
       const { width, height } = figure.current.getBoundingClientRect();
       if (!width || !height) return;
       const ratio = Math.min(window.devicePixelRatio || 1, 2);
-      for (const canvas of [backdrop.current, raster.current, example.current]) {
+      for (const canvas of [backdrop.current, raster.current, example.current, morph.current]) {
         canvas.width = Math.round(width * ratio);
         canvas.height = Math.round(height * ratio);
         canvas.getContext('2d').setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -75,60 +75,14 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
       const lineWidth = trajectoryWidth(frame, scale);
       context.lineWidth = lineWidth;
       backdrop.current.style.opacity = raster.current.style.opacity = '0';
-      const svg = vectors.current;
-      svg.replaceChildren();
-      svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-      svg.style.opacity = '0';
-      const colors = exemplarColors(clusters.map((_, index) => index));
-      const sampled = [],
-        representatives = [];
-      const createPath = (color, width) => {
-        const element = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        element.setAttribute('fill', 'none');
-        element.setAttribute('stroke', color);
-        element.setAttribute('stroke-width', width);
-        svg.appendChild(element);
-        return element;
-      };
-      clusters.forEach(({ members, path }, group) => {
-        const color = `rgb(${colors.get(String(group)).join(' ')})`;
-        const count = Math.min(100, members.length);
-        for (let i = 0; i < count; i++) {
-          sampled.push({
-            member: members[Math.floor(((i + 0.5) * members.length) / count)],
-            target: path,
-            element: createPath(color, lineWidth),
-          });
-        }
-        const element = createPath(color, lineWidth);
-        element.setAttribute(
-          'd',
-          path
-            .map(([x, y], i) => `${i ? 'L' : 'M'}${plotPoint(x, y, viewport).join(',')}`)
-            .join(''),
-        );
-        representatives.push(element);
-      });
-      function updateVectors(amount) {
-        for (const { member, target, element } of sampled) {
-          let d = '';
-          for (let i = 0; i < member.length; i += 2) {
-            const x = member[i] * catalog.positionScale,
-              y = member[i + 1] * catalog.positionScale;
-            d += `${i ? 'L' : 'M'}${plotPoint(
-              x + (target[i / 2][0] - x) * amount,
-              y + (target[i / 2][1] - y) * amount,
-              viewport,
-            )
-              .map((v) => v.toFixed(1))
-              .join(',')}`;
-          }
-          element.setAttribute('d', d);
-          element.setAttribute('opacity', String(0.35 * (1 - amount)));
-        }
-        representatives.forEach((element) => element.setAttribute('opacity', String(amount)));
-      }
-      updateVectors(0);
+      morph.current.style.opacity = '0';
+      const drawMorph = prepareGroupMorph(
+        morph.current.getContext('2d'),
+        clusters,
+        catalog.positionScale,
+        viewport,
+        lineWidth,
+      );
       let group = 0,
         index = 0;
       function startAnimation() {
@@ -174,8 +128,8 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
             );
           });
           raster.current.style.opacity = String(reveal * (1 - fade));
-          svg.style.opacity = String(fade);
-          if (amount > 0) updateVectors(amount);
+          morph.current.style.opacity = String(fade);
+          if (fade > 0) drawMorph(amount);
           if (time >= opening.end) onFinish();
           else request = storyRequestFrame(animate);
         }
@@ -254,7 +208,7 @@ export default function CorpusOpening({ catalog, clusters, onFinish, startPhaseP
       <canvas className="data-cloud" ref={backdrop} aria-hidden="true" />
       <canvas className="data-cloud" ref={raster} aria-hidden="true" />
       <canvas className="data-cloud" ref={example} aria-hidden="true" />
-      <svg className="data-cloud" ref={vectors} aria-hidden="true" />
+      <canvas className="data-cloud group-morph" ref={morph} aria-hidden="true" />
       <figcaption className="data-figure-caption">
         {[
           [catalog.count?.toLocaleString(), 'Recorded trajectories'],
