@@ -504,6 +504,14 @@ footer a {
   font-size: 1.1em;
 }
 
+.dictionary-explanation-full {
+  font-size: 1.1em;
+}
+
+.dictionary-explanation-compact {
+  display: none;
+}
+
 .story-cover {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: stretch;
@@ -1217,6 +1225,32 @@ footer a {
 }
 
 @media (max-width: 57rem), (hover: none) and (max-height: 28rem) {
+  .dictionary-explanation-full {
+    display: none;
+  }
+
+  .dictionary-explanation-compact {
+    display: block;
+    position: relative;
+    font-size: var(--font-size-sm);
+  }
+
+  .dictionary-explanation-compact summary {
+    cursor: pointer;
+  }
+
+  .dictionary-explanation-compact > div {
+    position: absolute;
+    z-index: 3;
+    width: min(30rem, calc(100vw - 2rem));
+    max-height: 50dvh;
+    overflow-y: auto;
+    padding: var(--spacing-3);
+    border: var(--border-width) solid var(--color-border);
+    background: var(--color-background-surface);
+    box-shadow: 0 0.25rem 1rem #0003;
+  }
+
   .story-header {
     display: contents;
   }
