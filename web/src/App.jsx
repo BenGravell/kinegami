@@ -105,15 +105,22 @@ const chapters = [
     title: 'Writing a Dictionary',
     introduction: (
       <>
-        In downstream applications, like sampling-based motion planning, we need a compact, finite
-        description of the possible trajectories the vehicle should take.
+        With cubic action polynomials, we can describe five seconds of driving using just eight
+        numbers. The next step is to give a motion planner a small set of action profiles to choose
+        from.
         <br />
         <br />
-        For that, we use k-means to learn representatives that provide high coverage of the dataset.
-        Each dictionary size gets its own independent fit. Traction at the tire-road interface
-        limits lateral acceleration, which is the product of speed squared and curvature. We
-        therefore scale curvature inversely with the square of the initial speed, with a smooth
-        curvature limit at low speeds to reflect the finite steering range.
+        We use k-means to group similar trajectories from the dataset, then fit cubics for the
+        acceleration and curvature of each group’s representative. Together, these form a dictionary
+        of action profiles that capture a wide range of driving. We repeat the process for each
+        dictionary size.
+        <br />
+        <br />
+        An initial-speed modifier lets us reuse the same action profiles at different starting
+        speeds, making turns gentler as speed increases. Traction at the tire-road interface limits
+        lateral acceleration, which is the product of speed squared and curvature. We therefore
+        scale curvature inversely with the square of the initial speed, with a smooth curvature
+        limit at low speeds to reflect the finite steering range.
       </>
     ),
   },
