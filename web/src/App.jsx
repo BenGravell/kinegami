@@ -110,7 +110,10 @@ const chapters = [
         <br />
         <br />
         For that, we use k-means to learn representatives that provide high coverage of the dataset.
-        Each dictionary size gets its own independent fit.
+        Each dictionary size gets its own independent fit. Traction at the tire-road interface
+        limits lateral acceleration, which is the product of speed squared and curvature. We
+        therefore scale curvature inversely with the square of the initial speed, with a smooth
+        curvature limit at low speeds to reflect the finite steering range.
       </>
     ),
   },
