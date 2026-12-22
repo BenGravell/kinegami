@@ -1840,6 +1840,7 @@ footer a {
 }
 .highway-chart-card {
   min-width: 0;
+  container-type: inline-size;
   border: var(--border-width) solid var(--color-border);
 }
 .highway-chart-card :is(.highway-gg-chart, .highway-cost-chart) {
@@ -1848,7 +1849,17 @@ footer a {
   height: 6rem;
   color: var(--color-text-secondary);
   fill: currentColor;
-  font-size: 0.625rem;
+}
+.highway-gg-chart text {
+  --acceleration-label-size: var(--font-size-sm);
+  font-size: calc(var(--acceleration-label-size) * 140 / 96);
+  /* Match the KPI units after the SVG viewBox is scaled to fit. */
+  font-size: calc(var(--acceleration-label-size) / min(100cqi / 210px, 6rem / 140px));
+}
+@container (max-width: 8.5rem) {
+  .highway-gg-chart text {
+    --acceleration-label-size: var(--font-size-xs);
+  }
 }
 .highway-chart-card small {
   color: var(--color-text-secondary);

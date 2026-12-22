@@ -7,6 +7,8 @@ import {
   ChartColumn,
   Eye,
   EyeOff,
+  MoveHorizontal,
+  MoveVertical,
   RotateCcw,
   StepBack,
   StepForward,
@@ -60,7 +62,7 @@ const plotOffset = (g) => (metricPlotHeight / 2) * Math.max(-1, Math.min(1, g / 
 const costBarSlotWidth = metricChartWidth / plannerCostTerms.length;
 const costBarInset = 2;
 const costBarWidth = costBarSlotWidth - 2 * costBarInset;
-const costIconSize = 32;
+const metricIconSize = 32;
 const speedGaugeMax = speedLimit * 1.25;
 
 function KpiReading({ label, value, unit, secondary = false }) {
@@ -145,22 +147,25 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
             r="5"
             fill="var(--color-text-accent)"
           />
-          <text x="105" y="118" textAnchor="middle">
-            Lateral
-          </text>
-          <text x="45" y="55" textAnchor="middle" transform="rotate(-90 45 55)">
-            Longitudinal
-          </text>
-          <text x="49" y="9" textAnchor="end">
+          <MoveHorizontal
+            x={(metricChartWidth - metricIconSize) / 2}
+            y={metricPlotBottom + 3}
+            size={metricIconSize}
+            aria-hidden="true"
+          />
+          <MoveVertical
+            x={19}
+            y={metricPlotTop + (metricPlotHeight - metricIconSize) / 2}
+            size={metricIconSize}
+            aria-hidden="true"
+          />
+          <text x="49" y="14" textAnchor="end" dominantBaseline="middle">
             +{accelerationLimit}g
           </text>
-          <text x="49" y="105" textAnchor="end">
+          <text x="35" y="125" textAnchor="middle" dominantBaseline="middle">
             −{accelerationLimit}g
           </text>
-          <text x="55" y="115" textAnchor="middle">
-            −{accelerationLimit}g
-          </text>
-          <text x="155" y="115" textAnchor="middle">
+          <text x="155" y="125" textAnchor="middle" dominantBaseline="middle">
             +{accelerationLimit}g
           </text>
         </svg>
@@ -210,9 +215,9 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
                 );
               })}
               <Icon
-                x={(costBarSlotWidth - costIconSize) / 2}
+                x={(costBarSlotWidth - metricIconSize) / 2}
                 y={metricPlotBottom + 3}
-                size={costIconSize}
+                size={metricIconSize}
                 aria-hidden="true"
               />
             </g>
