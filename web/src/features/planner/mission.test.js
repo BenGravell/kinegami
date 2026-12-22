@@ -12,7 +12,7 @@ import {
 } from './mission.js';
 import { crossingTraffic, laneWidth, trafficPose, predictTraffic } from './roadPlanner.js';
 import stockholmMap from './stockholm.json' with { type: 'json' };
-import { carLength, carWidth } from '../../visualization/carSprite.js';
+import { carLength, carWidth, rearOverhang } from '../../visualization/carSprite.js';
 const bank = JSON.parse(
   readFileSync(new URL('../../../../data/models/continuous-speed-bank.json', import.meta.url)),
 );
@@ -149,7 +149,7 @@ test('the car stays within the paved Hallvägen to Slakthusgatan turn', () => {
       state.ego.y,
       state.ego.heading,
     );
-    for (const longitudinal of [-carLength / 2, carLength / 2]) {
+    for (const longitudinal of [-rearOverhang, carLength - rearOverhang]) {
       for (const lateral of [-carWidth / 2, carWidth / 2]) {
         const corner = {
           x: x + longitudinal * Math.cos(heading) - lateral * Math.sin(heading),

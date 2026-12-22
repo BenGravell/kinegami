@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { carLength, carWidth } from '../../visualization/carSprite.js';
+import { carLength, carWidth, rearOverhang } from '../../visualization/carSprite.js';
 import { cartesianFrame, plotPoint, upwardViewport } from '../../visualization/cartesianPlot.js';
 import { mix } from '../../visualization/trajectoryPose.js';
 import { prepareStoryCamera } from './storyPathViewport.js';
@@ -21,7 +21,7 @@ const tracks = Array.from({ length: 32 }, (_, i) => ({
 
 test('the camera follows all 32 cars between samples and restores the opening composition', () => {
   const camera = prepareStoryCamera(bounds, tracks);
-  const radius = Math.hypot(carLength, carWidth) / 2 + 0.08;
+  const radius = Math.hypot(carLength - rearOverhang, carWidth / 2) + 0.08;
   for (const [width, height] of [
     [900, 600],
     [320, 600],

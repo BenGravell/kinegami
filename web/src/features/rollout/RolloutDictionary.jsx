@@ -8,8 +8,8 @@ import decoderUrl from '../../../../data/models/action_decoder.py?url';
 import { actionBundleFiles } from './actionBundle.js';
 import { continuousSpeedCoefficients } from '../../model/continuousSpeed.js';
 import { rolloutCoefficients } from '../../model/rollout.js';
-import { trajectoryHeadings, trajectoryPose } from '../../visualization/trajectoryPose.js';
-import { carLength, carSprite, carWidth } from '../../visualization/carSprite.js';
+import { trajectoryPose } from '../../visualization/trajectoryPose.js';
+import { carCenterOffset, carSprite } from '../../visualization/carSprite.js';
 import RolloutCoverage from './RolloutCoverage.jsx';
 
 // Cover all available candidate counts and starting speeds on the same scale.
@@ -83,7 +83,7 @@ function project(bank, coefficients, initialSpeed) {
     const points = result.points.map(([x, y]) => [x, -y]);
     return {
       points,
-      headings: trajectoryHeadings(points),
+      headings: result.headings.map((heading) => -heading),
       d: `M ${points.map(([px, py]) => `${px.toFixed(3)},${py.toFixed(3)}`).join(' L ')}`,
     };
   });
@@ -136,24 +136,9 @@ function MovingCandidates({ paths, duration }) {
           key={index}
           transform={`translate(${points[0][0]} ${points[0][1]}) rotate(${(headings[0] * 180) / Math.PI})`}
         >
-          <g
-            transform={`scale(${carLength / carSprite.width} ${carWidth / carSprite.height}) translate(${-carSprite.width} ${-carSprite.height / 2})`}
-          >
-            <rect
-              width={carSprite.width}
-              height={carSprite.height}
-              rx={carSprite.bodyRadius}
-              fill="var(--color-text-accent)"
-            />
-            <rect
-              x={carSprite.windowX}
-              y={carSprite.windowY}
-              width={carSprite.windowWidth}
-              height={carSprite.windowHeight}
-              rx={carSprite.windowRadius}
-              fill="white"
-              fillOpacity="0.65"
-            />
+          <g transform={`translate(${carCenterOffset} 0)`}>
+            <path d={carSprite.body} fill="var(--color-text-accent)" />
+            <path d={carSprite.details} fill="var(--color-background-surface)" />
           </g>
         </g>
       ))}

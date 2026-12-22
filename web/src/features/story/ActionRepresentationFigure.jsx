@@ -322,7 +322,7 @@ export default function ActionRepresentationFigure({
         {children}
         <p>
           What if we knew what the driver did? A minimal kinematic model captures the essence of how
-          cars drive.
+          cars drive. The state position is the midpoint of the rear axle.
         </p>
       </header>
       <section className="story-evidence" aria-label="Trajectory representation interactive figure">

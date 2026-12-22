@@ -118,7 +118,7 @@ def rollout(
 
 
 def rollout(actions, initial_speed, sample_rate, *, return_terminal_speed=False):
-    """Midpoint bicycle rollout in the initial ego frame, one state per action sample."""
+    """Midpoint bicycle rollout of the rear axle, one state per sample in the initial ego frame."""
     actions = np.asarray(actions)
     dt = 1 / sample_rate
     speed = np.broadcast_to(np.asarray(initial_speed, dtype=float), actions.shape[:-2]).copy()

@@ -7,7 +7,7 @@ export function ease(start, end, value) {
   return t * t * (3 - 2 * t);
 }
 
-export function trajectoryHeadings(path) {
+export function trajectoryHeadings(path, fallback = 0) {
   let heading;
   const headings = path.map((_, i) => {
     const from = path[Math.max(0, i - 3)];
@@ -22,7 +22,7 @@ export function trajectoryHeadings(path) {
     }
     return heading;
   });
-  const initial = headings.find((angle) => angle !== undefined) ?? 0;
+  const initial = headings.find((angle) => angle !== undefined) ?? fallback;
   return headings.map((angle) => angle ?? initial);
 }
 

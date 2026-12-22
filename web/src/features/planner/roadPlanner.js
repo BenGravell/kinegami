@@ -1,5 +1,7 @@
 import { continuousSpeedCoefficients } from '../../model/continuousSpeed.js';
 import { rolloutCoefficients } from '../../model/rollout.js';
+import { carBodyCenter, carLength, carWidth } from '../../visualization/carSprite.js';
+import { trajectoryHeadings } from '../../visualization/trajectoryPose.js';
 
 export const laneWidth = 3.4;
 export const roadHalfWidth = laneWidth;
@@ -100,7 +102,7 @@ export function idmAcceleration(car, leader) {
   const desiredSpeed = car.targetSpeed ?? car.speed;
   const freeRoad = desiredSpeed > 0 ? 1 - (car.speed / desiredSpeed) ** 4 : -1;
   if (!leader) return acceleration * freeRoad;
-  const gap = Math.max(0.1, leader.x - car.x - 4.5);
+  const gap = Math.max(0.1, leader.x - car.x - carLength);
   const closingSpeed = car.speed - leader.speed;
   const desiredGap =
     2 +
@@ -301,18 +303,22 @@ export function planHighway(bank, ego, traffic, road) {
     lane,
     coefficients: roadFollowingCoefficients(bank, ego, lane, road),
   }));
-  const predictions = traffic.map((car) =>
-    predictTraffic(trafficPose(car, road), bank.frames, bank.sample_rate_hz, road),
+  const actors = traffic.map((car) => trafficPose(car, road));
+  const predictions = actors.map((car) =>
+    predictTraffic(car, bank.frames, bank.sample_rate_hz, road),
   );
+  const bodyPredictions = predictions.map((points, index) => {
+    const headings = trajectoryHeadings(points, actors[index].heading);
+    return points.map(([x, y], i) => carBodyCenter(x, y, headings[i]));
+  });
   for (const cross of crossingTraffic(road)) {
-    predictions.push(
-      Array.from({ length: bank.frames }, (_, i) => {
-        const { x, y } = cross.at(cross.time + i / bank.sample_rate_hz);
-        return [x, y];
-      }),
+    const poses = Array.from({ length: bank.frames }, (_, i) =>
+      cross.at(cross.time + i / bank.sample_rate_hz),
     );
+    predictions.push(poses.map(({ x, y }) => [x, y]));
+    bodyPredictions.push(poses.map(({ x, y, heading }) => carBodyCenter(x, y, heading)));
   }
-  const predictionCenters = predictions.map((prediction) =>
+  const predictionCenters = bodyPredictions.map((prediction) =>
     prediction.map(([x]) => roadCenter(x, road)),
   );
   const cos = Math.cos(ego.heading);
@@ -352,7 +358,8 @@ export function planHighway(bank, ego, traffic, road) {
     const { points } = path;
     let roadPenalty = 0;
     let trafficPenalty = 0;
-    for (const [i, [x, y]] of points.entries()) {
+    for (const [i, [rearX, rearY]] of points.entries()) {
+      const [x, y] = carBodyCenter(rearX, rearY, ego.heading + path.rollout.headings[i]);
       const center = roadCenter(x, road);
       const offset = y - center;
       if (road?.freewayAt?.(x)) {
@@ -361,7 +368,7 @@ export function planHighway(bank, ego, traffic, road) {
         // Penalize sharp lateral accelerations, especially on two-lane moves.
         if (i > 0 && i + 1 < points.length) {
           const acceleration =
-            (points[i + 1][1] - 2 * y + points[i - 1][1]) * bank.sample_rate_hz ** 2;
+            (points[i + 1][1] - 2 * rearY + points[i - 1][1]) * bank.sample_rate_hz ** 2;
           roadPenalty += 0.08 * Math.max(0, Math.abs(acceleration) - 2.5) ** 2;
         }
         // Prefer a centred, right-hand lane once there is room to return.
@@ -371,9 +378,9 @@ export function planHighway(bank, ego, traffic, road) {
         roadPenalty +=
           25000 * Math.max(0, Math.abs(offset) - (road?.samples ? 0.45 : roadHalfWidth - 1.5)) ** 2;
       }
-      for (let actor = 0; actor < predictions.length; actor++) {
-        if (i >= predictions[actor].length) continue;
-        const [actorX, actorY] = predictions[actor][i];
+      for (let actor = 0; actor < bodyPredictions.length; actor++) {
+        if (i >= bodyPredictions[actor].length) continue;
+        const [actorX, actorY] = bodyPredictions[actor][i];
         // Longitudinal separation is at least the absolute x separation.
         if (Math.abs(actorX - x) >= 8) continue;
         const cosine = Math.cos(roadHeading((x + actorX) / 2, road));
@@ -470,9 +477,7 @@ export function stepHighway(bank, state) {
   const plan = planHighway(bank, state.ego, state.traffic, road);
   const { points, rollout } = plan.best;
   const [x, y] = points[1];
-  const [localX, localY] = rollout.points[1];
-  // Midpoint integration gives half the first interval's heading change.
-  const heading = state.ego.heading + 2 * Math.atan2(localY, localX);
+  const heading = state.ego.heading + rollout.headings[1];
   const dt = 1 / bank.sample_rate_hz;
   const speed = rollout.speeds[1];
   const ego = {
@@ -495,26 +500,29 @@ export function stepHighway(bank, state) {
       car.x = newX;
     }
   }
+  const [bodyX, bodyY] = carBodyCenter(x, y, heading);
   const collisions = traffic.flatMap((car) => {
     const observed = trafficPose(car, road);
-    const gap = trafficSeparation(x, y, observed.x, observed.y, road);
-    return Math.abs(gap.longitudinal) < 4.5 && Math.abs(gap.lateral) < 1.9
-      ? [{ x: (x + observed.x) / 2, y: (y + observed.y) / 2, type: 'traffic' }]
+    const [actorX, actorY] = carBodyCenter(observed.x, observed.y, observed.heading);
+    const gap = trafficSeparation(bodyX, bodyY, actorX, actorY, road);
+    return Math.abs(gap.longitudinal) < carLength && Math.abs(gap.lateral) < carWidth + 0.1
+      ? [{ x: (bodyX + actorX) / 2, y: (bodyY + actorY) / 2, type: 'traffic' }]
       : [];
   });
-  for (const prediction of plan.predictions.slice(state.traffic.length)) {
-    const crossing = prediction[1];
-    if (crossing && Math.abs(crossing[0] - x) < 3.3 && Math.abs(crossing[1] - y) < 3.3)
-      collisions.push({ x, y, type: 'cross traffic' });
+  for (const cross of crossingTraffic(road)) {
+    const crossing = cross.at(cross.time + dt);
+    const [actorX, actorY] = carBodyCenter(crossing.x, crossing.y, crossing.heading);
+    if (Math.abs(actorX - bodyX) < 3.3 && Math.abs(actorY - bodyY) < 3.3)
+      collisions.push({ x: bodyX, y: bodyY, type: 'cross traffic' });
   }
-  const offset = y - roadCenter(x, road);
-  const outside = road?.freewayAt?.(x)
+  const offset = bodyY - roadCenter(bodyX, road);
+  const outside = road?.freewayAt?.(bodyX)
     ? Math.max(offset, -2 * laneWidth - offset)
     : Math.abs(offset);
   if (outside > (road?.samples ? 0.9 : roadHalfWidth - 1)) {
     collisions.push({
-      x,
-      y: roadCenter(x, road) + Math.sign(offset) * roadHalfWidth,
+      x: bodyX,
+      y: roadCenter(bodyX, road) + Math.sign(offset) * roadHalfWidth,
       type: 'road boundary',
     });
   }

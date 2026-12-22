@@ -15,7 +15,8 @@ import {
   rescaleSpeedCoefficients,
 } from '../../model/continuousSpeed.js';
 import { rolloutCoefficients } from '../../model/rollout.js';
-import { carLength, carWidth } from '../../visualization/carSprite.js';
+import { carLength, carWidth, rearOverhang } from '../../visualization/carSprite.js';
+import { trajectoryPose } from '../../visualization/trajectoryPose.js';
 
 const width = 960;
 const height = 1040;
@@ -160,7 +161,7 @@ function makeActorSprite(colors) {
   sprite.height = carWidth * resolution;
   const ctx = sprite.getContext('2d');
   ctx.scale(resolution, resolution);
-  drawVehicle(ctx, carLength / 2, carWidth / 2, 0, colors, { actor: true });
+  drawVehicle(ctx, rearOverhang, carWidth / 2, 0, colors, { actor: true });
   return sprite;
 }
 
@@ -217,52 +218,36 @@ function drawParticles(context, bank, dictionary, weights, time, particles, spri
           const coefficients = dictionary[index];
           const conditioned = rescaleSpeedCoefficients(bank, coefficients, speed, launchSpeed);
           const direction = Math.random() < 0.5 ? -1 : 1;
+          const { points, headings } = rolloutCoefficients(bank, conditioned, launchSpeed);
           particles[slot] = {
             cycle,
-            points: rolloutCoefficients(bank, conditioned, launchSpeed).points.map(([x, y]) => [
-              x,
-              y * direction,
-            ]),
+            points: points.map(([x, y]) => [x, y * direction]),
+            headings: headings.map((heading) => heading * direction),
           };
         }
-        const path = particles[slot].points;
+        const { points, headings } = particles[slot];
         const head = (elapsed - cycle * cycleLength) * last;
         const end = Math.min(last, head);
         const start = Math.max(0, head - length);
         if (start >= end) continue;
-        const pointAt = (position) => {
-          const index = Math.floor(position);
-          const fraction = position - index;
-          const next = Math.min(index + 1, last);
-          return [0, 1].map(
-            (axis) => path[index][axis] + (path[next][axis] - path[index][axis]) * fraction,
-          );
-        };
-        const from = pointAt(start);
-        const to = pointAt(end);
-        let dx = from[1] - to[1];
-        let dy = from[0] - to[0];
-        // A stopped rollout can have identical points. Keep the last moving
-        // direction instead of letting atan2(0, 0) point the car sideways.
-        if (dx === 0 && dy === 0) {
-          for (let j = Math.min(last, Math.ceil(end)); j > 0; j--) {
-            dx = path[j - 1][1] - path[j][1];
-            dy = path[j - 1][0] - path[j][0];
-            if (dx !== 0 || dy !== 0) break;
-          }
-          if (dx === 0 && dy === 0) dy = -1;
-        }
+        const [forward, lateral, heading] = trajectoryPose(points, headings, end);
         const visible = Math.min(1, (end - start) / length);
-        const x = origin[0] - to[1] * scale;
-        const y = origin[1] - to[0] * scale;
-        const angle = Math.atan2(dy, dx);
+        const x = origin[0] - lateral * scale;
+        const y = origin[1] - forward * scale;
+        const angle = -Math.PI / 2 - heading;
         context.save();
         context.translate(x, y);
         context.rotate(angle);
         context.globalAlpha = [0.7, 0.6, 0.5][band] * visible;
         const lengthPixels = carLength * scale * visible;
         const widthPixels = carWidth * scale * visible;
-        context.drawImage(sprite, -lengthPixels, -widthPixels / 2, lengthPixels, widthPixels);
+        context.drawImage(
+          sprite,
+          -rearOverhang * scale * visible,
+          -widthPixels / 2,
+          lengthPixels,
+          widthPixels,
+        );
         context.restore();
       }
     }
@@ -421,7 +406,7 @@ export default function CoverTrajectories() {
           (focus.initialSpeed - tableTransition.fromSpeed) * tableProgress
         : focus.initialSpeed;
       const initialSpeed = displayedInitialSpeed;
-      const { points, speeds } = rolloutCoefficients(bank, tableValues, initialSpeed);
+      const { points, speeds, headings } = rolloutCoefficients(bank, tableValues, initialSpeed);
       context.clearRect(0, 0, width, height);
       marksContext.clearRect(0, 0, width, height);
       drawParticles(marksContext, bank, dictionary, spatialWeights, time, particles, actorSprite);
@@ -456,22 +441,20 @@ export default function CoverTrajectories() {
       const position = progress * (points.length - 1);
       const index = Math.min(points.length - 2, Math.floor(position));
       const fraction = position - index;
-      const from = points[index];
-      const to = points[index + 1];
-      const center = from.map((value, i) => value + (to[i] - value) * fraction);
-      const focusX = origin[0] - center[1] * scale;
-      const focusY = origin[1] - center[0] * scale;
-      const heading = Math.atan2(to[1] - from[1], to[0] - from[0]);
+      const [x, y, heading] = trajectoryPose(points, headings, position);
+      const rear = [x, y];
+      const focusX = origin[0] - y * scale;
+      const focusY = origin[1] - x * scale;
       const currentSpeed = speeds[index] + (speeds[index + 1] - speeds[index]) * fraction;
       context.save();
       context.translate(...origin);
       context.transform(0, -scale, -scale, 0, 0, 0);
       drawTrails(context, colors, {
-        past: [...points.slice(0, index + 1), center],
-        future: [center, ...points.slice(index + 1)],
+        past: [...points.slice(0, index + 1), rear],
+        future: [rear, ...points.slice(index + 1)],
         paint: (i) => speedColor(i === 0 ? currentSpeed : speeds[index + i], initialSpeed),
       });
-      drawVehicle(context, ...center, heading, colors, {
+      drawVehicle(context, ...rear, heading, colors, {
         opacity: motion.matches ? 1 : highlightOpacity,
       });
       context.restore();

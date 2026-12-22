@@ -17,7 +17,8 @@ import {
 import bankUrl from '../../../../data/models/continuous-speed-bank.json?url';
 import { loadStoryJson } from '../../story/preloadStory.js';
 import { oceanColor } from '../../colormaps/ocean.js';
-import { carLength, carWidth } from '../../visualization/carSprite.js';
+import { carBodyCenter, carLength, carWidth } from '../../visualization/carSprite.js';
+import { trajectoryHeadings } from '../../visualization/trajectoryPose.js';
 import {
   drawBackdrop,
   drawTrails,
@@ -31,25 +32,18 @@ import { missions, startMission, stepMission, worldPose } from './mission.js';
 
 function predictionRibbon(points, heading) {
   if (!points.length) return [];
-  const first = points[0];
-  const last = points.at(-1);
-  const direction = (from, to) => {
-    const dx = to[0] - from[0];
-    const dy = to[1] - from[1];
-    const length = Math.hypot(dx, dy);
-    return length > 1e-6 ? [dx / length, dy / length] : [Math.cos(heading), Math.sin(heading)];
-  };
-  const next =
-    points.find((point) => Math.hypot(point[0] - first[0], point[1] - first[1]) > 1e-6) ?? first;
-  const previous =
-    points.findLast((point) => Math.hypot(point[0] - last[0], point[1] - last[1]) > 1e-6) ?? last;
-  const startDirection = direction(first, next);
-  const endDirection = direction(previous, last);
+  const headings = trajectoryHeadings(points, heading);
+  // The prediction points are at the rear axle. Sweep the body instead.
+  const centers = points.map(([x, y], i) => carBodyCenter(x, y, headings[i]));
+  const first = centers[0];
+  const last = centers.at(-1);
+  const firstHeading = headings[0];
+  const lastHeading = headings.at(-1);
   const extension = (carLength - carWidth) / 2;
   return [
-    [first[0] - startDirection[0] * extension, first[1] - startDirection[1] * extension],
-    ...points,
-    [last[0] + endDirection[0] * extension, last[1] + endDirection[1] * extension],
+    [first[0] - Math.cos(firstHeading) * extension, first[1] - Math.sin(firstHeading) * extension],
+    ...centers,
+    [last[0] + Math.cos(lastHeading) * extension, last[1] + Math.sin(lastHeading) * extension],
   ];
 }
 

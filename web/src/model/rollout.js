@@ -1,4 +1,4 @@
-// Midpoint integration in the initial ego frame. The final action has no interval.
+// Midpoint integration of the rear axle in the initial ego frame. The final action has no interval.
 export function rollout(frames, actionAt, initialSpeed, rate, maxSpeed = Infinity, minSpeed = 0) {
   let speed = initialSpeed;
   let heading = 0;
@@ -6,6 +6,7 @@ export function rollout(frames, actionAt, initialSpeed, rate, maxSpeed = Infinit
   let y = 0;
   let totalDistance = 0;
   const points = [[0, 0]];
+  const headings = [0];
   const distances = [0];
   const speeds = [initialSpeed];
   for (let t = 0; t < frames - 1; t++) {
@@ -19,10 +20,11 @@ export function rollout(frames, actionAt, initialSpeed, rate, maxSpeed = Infinit
     speed = nextSpeed;
     totalDistance += distance;
     points.push([x, y]);
+    headings.push(heading);
     distances.push(totalDistance);
     speeds.push(speed);
   }
-  return { points, distances, speeds, totalDistance, heading };
+  return { points, headings, distances, speeds, totalDistance, heading };
 }
 
 export function rolloutActions(actions, initialSpeed, rate) {

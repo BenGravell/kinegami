@@ -1,4 +1,4 @@
-import { carLength, carWidth, sceneGridSpacing } from './carSprite.js';
+import { carCenterOffset, carSprite, carWidth, sceneGridSpacing } from './carSprite.js';
 
 // Reversed CMasher guppy (Ellert van der Velden, BSD-3-Clause), sampled from
 // https://cmap-docs.readthedocs.io/en/stable/catalog/diverging/cmasher:guppy/
@@ -32,7 +32,7 @@ export function pedalColor(delta, orange = 'var(--color-text-accent)') {
 }
 
 // The grid uses screen coordinates. All other primitives draw in metres under
-// the scene's camera transform, with vehicle poses anchored at the body centre.
+// the scene's camera transform, with vehicle poses anchored at the rear axle.
 export function sceneColors(canvas) {
   const style = getComputedStyle(canvas);
   const color = (token) => style.getPropertyValue('--color-' + token).trim();
@@ -71,25 +71,28 @@ export function drawBackdrop(ctx, colors, width, height, scale, originX, originY
   ctx.restore();
 }
 
+let carPaths;
+
 export function drawVehicle(ctx, x, y, angle, colors, { actor = false, body, opacity = 1 } = {}) {
+  carPaths ??= { body: new Path2D(carSprite.body), details: new Path2D(carSprite.details) };
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
+  ctx.translate(carCenterOffset, 0);
   ctx.globalAlpha *= opacity;
   ctx.fillStyle = body ?? (actor ? colors.secondary : colors.surface);
-  ctx.beginPath();
-  ctx.roundRect(-carLength / 2, -carWidth / 2, carLength, carWidth, 0.48);
-  ctx.fill();
+  ctx.fill(carPaths.body);
   if (!actor) {
     ctx.strokeStyle = colors.ink;
     ctx.lineWidth = 0.16;
-    ctx.stroke();
+    ctx.stroke(carPaths.body);
   }
-  ctx.fillStyle = actor || body ? colors.surface : colors.border;
-  ctx.globalAlpha *= actor ? 0.65 : 1;
-  ctx.beginPath();
-  ctx.roundRect(-0.54, -0.54, 1.44, 1.08, 0.18);
-  ctx.fill();
+  ctx.fillStyle = actor || body ? colors.surface : colors.ink;
+  ctx.fill(carPaths.details);
+  if (body && !actor) {
+    ctx.lineWidth = 0.08;
+    ctx.stroke(carPaths.details);
+  }
   ctx.restore();
 }
 
