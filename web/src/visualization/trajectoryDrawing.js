@@ -73,7 +73,14 @@ export function drawBackdrop(ctx, colors, width, height, scale, originX, originY
 
 let carPaths;
 
-export function drawVehicle(ctx, x, y, angle, colors, { actor = false, body, opacity = 1 } = {}) {
+export function drawVehicle(
+  ctx,
+  x,
+  y,
+  angle,
+  colors,
+  { actor = false, body, opacity = 1, details = true } = {},
+) {
   carPaths ??= { body: new Path2D(carSprite.body), details: new Path2D(carSprite.details) };
   ctx.save();
   ctx.translate(x, y);
@@ -87,11 +94,13 @@ export function drawVehicle(ctx, x, y, angle, colors, { actor = false, body, opa
     ctx.lineWidth = 0.16;
     ctx.stroke(carPaths.body);
   }
-  ctx.fillStyle = actor || body ? colors.surface : colors.ink;
-  ctx.fill(carPaths.details);
-  if (body && !actor) {
-    ctx.lineWidth = 0.08;
-    ctx.stroke(carPaths.details);
+  if (details) {
+    ctx.fillStyle = actor || body ? colors.surface : colors.ink;
+    ctx.fill(carPaths.details);
+    if (body && !actor) {
+      ctx.lineWidth = 0.08;
+      ctx.stroke(carPaths.details);
+    }
   }
   ctx.restore();
 }

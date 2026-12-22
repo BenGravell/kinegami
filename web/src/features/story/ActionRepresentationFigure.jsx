@@ -322,7 +322,9 @@ export default function ActionRepresentationFigure({
         {children}
         <p>
           What if we knew what the driver did? A minimal kinematic model captures the essence of how
-          cars drive. The state position is the midpoint of the rear axle.
+          cars drive. The state is the position (x, y) at the midpoint of the rear axle, the angle
+          (theta) the body forward direction makes with the x-axis, and the signed speed (v) in the
+          body forward direction.
         </p>
       </header>
       <section className="story-evidence" aria-label="Trajectory representation interactive figure">

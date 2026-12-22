@@ -161,7 +161,7 @@ function makeActorSprite(colors) {
   sprite.height = carWidth * resolution;
   const ctx = sprite.getContext('2d');
   ctx.scale(resolution, resolution);
-  drawVehicle(ctx, rearOverhang, carWidth / 2, 0, colors, { actor: true });
+  drawVehicle(ctx, rearOverhang, carWidth / 2, 0, colors, { actor: true, details: false });
   return sprite;
 }
 
