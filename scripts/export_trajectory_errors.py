@@ -47,7 +47,13 @@ def operators(frames, budgets):
 
 
 def path_jerk(path, rate):
-    """RMS vehicle-frame jerk from the same sampled positions for every method."""
+    """RMS vehicle-frame jerk from positions, using midpoint quadrature.
+
+    Centered position differences estimate acceleration at interior samples.
+    Linear interpolation between these estimates makes jerk constant on each
+    interval, so midpoint integration of squared jerk is exact for that model.
+    The result covers the intervals between the first and last estimates.
+    """
     dx, dy = np.diff(path, axis=1).transpose(2, 0, 1)
     # Project each second difference onto the centered tangent and its normal.
     tx = dx[:, 1:] + dx[:, :-1]
@@ -137,6 +143,8 @@ def main():
     ]
     if counts[3].tolist() != histogram["counts"][2]:
         raise ValueError("Cubic error bins differ from Finding Lagom")
+    if jerk_counts[3].tolist() != histogram["jerk"]["counts"][2]:
+        raise ValueError("Cubic jerk bins differ from Finding Lagom")
     report = {
         "windows": len(windows),
         "frames": frames,

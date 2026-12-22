@@ -4,18 +4,12 @@ from unittest import TestCase
 
 import numpy as np
 
-from scripts.export_action_error_histogram import rms_jerk
 from scripts.export_trajectory_errors import operators, path_jerk, window_metrics
 
 MODELS = Path(__file__).resolve().parents[1] / "data/models"
 
 
 class TrajectoryErrorTests(TestCase):
-    def test_vehicle_frame_jerk(self):
-        # At 2 m/s, a curvature change of 0.1 adds 0.4 m/s² lateral acceleration.
-        actions = np.array([[[0, 0], [0.3, 0.1]], [[0, 0.1], [0, 0.1]]])
-        np.testing.assert_allclose(rms_jerk(actions, [2, 2], 10), [5, 0])
-
     def test_jerk_histogram_covers_each_window(self):
         report = json.loads((MODELS / "action-error-histogram.json").read_text())
         for counts in report["jerk"]["counts"]:
@@ -53,6 +47,9 @@ class TrajectoryErrorTests(TestCase):
         self.assertEqual(report["frames"], 51)
         self.assertEqual(report["rows"][-1]["bytes"], 400)
         self.assertEqual(report["histogram32"]["polynomial"], histogram["counts"][2])
+        self.assertEqual(report["jerk_histogram32"]["polynomial"], histogram["jerk"]["counts"][2])
+        cubic = next(row for row in report["rows"] if row["bytes"] == 32)
+        self.assertAlmostEqual(cubic["jerk"]["polynomial"], histogram["jerk"]["mean"][2])
         for counts in report["histogram32"].values():
             self.assertEqual(len(counts), len(histogram["edges_m"]))
             self.assertEqual(sum(counts), report["windows"])

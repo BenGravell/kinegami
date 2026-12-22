@@ -11,7 +11,7 @@ export const cubicBeats = [
     title: 'Too complex',
     model: 'Degree-twenty actions',
     introduction:
-      'A degree-twenty fit follows even tiny fluctuations in the recorded actions. Each quick change in braking or cornering increases jerk, the rate at which acceleration changes.',
+      "A degree-twenty polynomial follows even tiny fluctuations in the recorded actions. Each quick change in braking or cornering increases jerk. A gut check tells us that we probably don't need 42 numbers to represent 5 seconds of driving.",
   },
   {
     id: 'just-right',

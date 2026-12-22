@@ -5,22 +5,11 @@ from pathlib import Path
 
 import numpy as np
 
+from scripts.export_trajectory_errors import path_jerk
 from src.experiments.search_primitives import sample_windows
 from src.primitives import rollout
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def rms_jerk(actions, initial_speed, rate):
-    """RMS change per second in longitudinal and lateral acceleration (m/s³)."""
-    accel, curvature = actions.transpose(2, 0, 1)
-    speed = np.empty_like(accel, dtype=float)
-    speed[:, 0] = initial_speed
-    for t in range(actions.shape[1] - 1):
-        speed[:, t + 1] = np.maximum(0, speed[:, t] + accel[:, t] / rate)
-    lateral = speed**2 * curvature
-    changes = np.diff(accel, axis=1) ** 2 + np.diff(lateral, axis=1) ** 2
-    return rate * np.sqrt(changes.mean(axis=1))
 
 
 def main():
@@ -50,10 +39,9 @@ def main():
         for i, terms in enumerate((2, 21, 4)):
             q = basis[:, :terms]
             fitted = np.einsum("tf,nfc->ntc", q, np.einsum("tf,ntc->nfc", q, actions))
-            jerk[i, first : first + len(batch)] = rms_jerk(fitted, speeds, rate)
-            errors = np.linalg.norm(rollout(fitted, speeds, rate) - reference, axis=-1).mean(
-                axis=-1
-            )
+            path = rollout(fitted, speeds, rate)
+            jerk[i, first : first + len(batch)] = path_jerk(path, rate)
+            errors = np.linalg.norm(path - reference, axis=-1).mean(axis=-1)
             counts[i] += np.bincount(
                 np.minimum(np.searchsorted(edges, errors, side="right") - 1, len(edges) - 1),
                 minlength=len(edges),
