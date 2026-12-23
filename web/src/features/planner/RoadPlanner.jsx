@@ -249,6 +249,7 @@ const sceneLayers = {
   ego: 'Ego',
   selected: 'Planned trajectory',
   candidates: 'Candidate trajectories',
+  infeasible: 'Infeasible trajectories',
   actors: 'Actors',
   predictions: 'Actor predictions',
   road: 'Road',
@@ -334,8 +335,9 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
     paint: colors.accent,
     opacity: 0.65,
   });
-  if (visibility.candidates && visiblePaths.length) {
+  if (visibility.candidates || visibility.infeasible) {
     for (const path of visiblePaths) {
+      if (path.safetyFeasible && !visibility.candidates) continue;
       strokePath(ctx, path.points.map(project), costColors.get(path.score), 0.1, 0.45);
     }
   }
@@ -412,7 +414,7 @@ function Simulation({ bank, running }) {
   const [visibilityOpen, setVisibilityOpen] = useState(false);
   const [metricsOpen, setMetricsOpen] = useState(false);
   const [visibility, setVisibility] = useState(() =>
-    Object.fromEntries(Object.keys(sceneLayers).map((key) => [key, true])),
+    Object.fromEntries(Object.keys(sceneLayers).map((key) => [key, key !== 'infeasible'])),
   );
   useEffect(() => {
     if (!running || state.complete) return undefined;
@@ -448,10 +450,13 @@ function Simulation({ bank, running }) {
       ? leg <= 1 || leg >= road.legs.length - 2
       : leg === 0 || leg === road.legs.length - 1;
   const jumpToLeg = (index) => setState(startMission(index, road.mission));
-  const visiblePaths = plan
-    ? [...plan.paths, ...plan.hybrids, plan.average].sort((a, b) => a.score - b.score)
+  const allPaths = plan
+    ? [...plan.paths, ...plan.hybrids, ...(plan.average ? [plan.average] : [])].sort(
+        (a, b) => a.score - b.score,
+      )
     : [];
-  const costColors = candidateCostColors(visiblePaths, plan?.elites.at(-1)?.score);
+  const visiblePaths = allPaths.filter((path) => path.safetyFeasible || visibility.infeasible);
+  const costColors = candidateCostColors(allPaths, plan?.elites.at(-1)?.score ?? plan?.best.score);
   const canvas = useSceneCanvas((ctx, colors, width, height) =>
     drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths, costColors),
   );

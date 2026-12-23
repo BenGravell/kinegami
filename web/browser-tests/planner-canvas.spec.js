@@ -30,6 +30,27 @@ test('planner layers repaint independently while paused and after resizing', asy
     await toggle.click();
     expect((await image()) === original, name).toBe(true);
   }
+  const infeasible = page
+    .locator('.highway-visibility-desktop')
+    .getByRole('button', { name: 'Infeasible trajectories', exact: true });
+  const whiskers = page.locator('.highway-cost-chart line:not(.highway-cost-reference)');
+  const feasibleCount = await whiskers.count();
+  await expect(infeasible).toHaveAttribute('aria-pressed', 'false');
+  await infeasible.click();
+  expect(await image()).not.toBe(original);
+  expect(await whiskers.count()).toBeGreaterThan(feasibleCount);
+  const toggleColors = () =>
+    infeasible.evaluate((button) => {
+      const { color, backgroundColor, borderColor } = getComputedStyle(button);
+      return { color, backgroundColor, borderColor };
+    });
+  await page.emulateMedia({ colorScheme: 'light' });
+  const lightColors = await toggleColors();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  expect(await toggleColors()).toEqual(lightColors);
+  await infeasible.click();
+  expect(await image()).toBe(original);
+  await expect(whiskers).toHaveCount(feasibleCount);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect
     .poll(() =>

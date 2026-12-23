@@ -233,14 +233,21 @@ test('scores all dictionary actions and advances one step', () => {
         bank.speed_model.curvature_limit_per_m + 1e-12,
     ),
   );
-  assert.ok(plan.best.score >= Math.max(...plan.paths.map((path) => path.score)));
-  assert.equal(plan.elites.length, 64);
+  const feasible = plan.paths.filter((path) => path.safetyFeasible);
+  assert.ok(feasible.length > 0 && feasible.length < plan.paths.length);
+  assert.ok(plan.best.score >= Math.max(...feasible.map((path) => path.score)));
+  assert.equal(plan.elites.length, Math.min(64, feasible.length));
+  assert.ok(plan.elites.every((path) => path.safetyFeasible));
   assert.equal(plan.hybrids.length, 6);
-  assert.equal(plan.finalists.length, 8);
+  assert.deepEqual(
+    plan.finalists,
+    [plan.elites[0], ...plan.hybrids, plan.average].filter((path) => path.safetyFeasible),
+  );
   assert.equal(plan.best.score, Math.max(...plan.finalists.map((path) => path.score)));
   assert.ok(plan.elites.every((path, i) => i === 0 || path.score <= plan.elites[i - 1].score));
   for (let i = 0; i < 8; i++) {
-    const mean = plan.elites.reduce((sum, path) => sum + path.coefficients[i], 0) / 64;
+    const mean =
+      plan.elites.reduce((sum, path) => sum + path.coefficients[i], 0) / plan.elites.length;
     assert.ok(Math.abs(plan.average.coefficients[i] - mean) < 1e-10);
   }
   const next = stepHighway(bank, state);
@@ -338,7 +345,7 @@ test('reports collision areas and keeps advancing after a collision', () => {
   assert.ok(offRoad.collisions.some((collision) => collision.type === 'road boundary'));
 });
 
-test('scores off-road candidates instead of filtering them out', () => {
+test('retains off-road candidates for plotting and uses a fallback when all are infeasible', () => {
   const state = initialHighway();
   state.traffic = [];
   state.ego.y = roadCenter(state.ego.x) + 4;
@@ -346,14 +353,27 @@ test('scores off-road candidates instead of filtering them out', () => {
   const plan = planHighway(bank, state.ego, state.traffic);
   assert.equal(plan.paths.length, 262);
   assert.ok(plan.paths.every((path) => Number.isFinite(path.score)));
+  assert.ok(plan.paths.every((path) => path.roadInfeasible && !path.safetyFeasible));
+  assert.deepEqual(plan.elites, []);
+  assert.deepEqual(plan.hybrids, []);
+  assert.equal(plan.average, null);
+  assert.deepEqual(plan.finalists, [plan.best]);
+  assert.equal(
+    plan.best.costTerms.roadPenalty,
+    Math.min(...plan.paths.map((path) => path.costTerms.roadPenalty)),
+  );
 });
 
-test('predicted collisions reduce candidate scores without excluding them', () => {
+test('retains colliding candidates for plotting and excludes them from elite combinations', () => {
   const state = initialHighway();
   const clear = planHighway(bank, state.ego, []);
   const blocked = planHighway(bank, state.ego, [{ x: 0, lane: 1, speed: 0 }]);
   assert.equal(blocked.paths.length, 262);
   assert.ok(blocked.paths.every((path, i) => path.score < clear.paths[i].score));
+  assert.ok(blocked.paths.every((path) => path.trafficInfeasible && !path.safetyFeasible));
+  assert.deepEqual(blocked.elites, []);
+  assert.deepEqual(blocked.hybrids, []);
+  assert.deepEqual(blocked.finalists, [blocked.best]);
 });
 
 test('distant traffic ahead and behind does not change candidate scores', () => {

@@ -358,12 +358,17 @@ export function planHighway(bank, ego, traffic, road) {
     const { points } = path;
     let roadPenalty = 0;
     let trafficPenalty = 0;
+    let roadInfeasible = false;
+    let trafficInfeasible = false;
     for (const [i, [rearX, rearY]] of points.entries()) {
       const [x, y] = carBodyCenter(rearX, rearY, ego.heading + path.rollout.headings[i]);
       const center = roadCenter(x, road);
       const offset = y - center;
-      if (road?.freewayAt?.(x)) {
-        const outside = Math.max(0, offset - 0.45, -2 * laneWidth - offset - 0.45);
+      const freeway = road?.freewayAt?.(x);
+      const boundaryOffset = freeway ? Math.max(offset, -2 * laneWidth - offset) : Math.abs(offset);
+      roadInfeasible ||= boundaryOffset > (road?.samples ? 0.9 : roadHalfWidth - 1);
+      if (freeway) {
+        const outside = Math.max(0, boundaryOffset - 0.45);
         const laneError = offset - laneWidth * Math.round(offset / laneWidth);
         // Penalize sharp lateral accelerations, especially on two-lane moves.
         if (i > 0 && i + 1 < points.length) {
@@ -386,10 +391,14 @@ export function planHighway(bank, ego, traffic, road) {
         const cosine = Math.cos(roadHeading((x + actorX) / 2, road));
         const longitudinal = (actorX - x) / cosine;
         const lateral = (actorY - predictionCenters[actor][i] - (y - center)) * cosine;
+        trafficInfeasible ||=
+          actor < actors.length
+            ? Math.abs(longitudinal) < carLength && Math.abs(lateral) < carWidth + 0.1
+            : Math.abs(actorX - x) < 3.3 && Math.abs(actorY - y) < 3.3;
         trafficPenalty += trafficCollisionCost(longitudinal, lateral);
         // Prefer overtaking on the left when approaching a slower car.
         if (
-          road?.freewayAt?.(x) &&
+          freeway &&
           lateral < -2.3 &&
           traffic[actor]?.x > ego.x &&
           path.rollout.speeds[i] > traffic[actor].speed
@@ -410,12 +419,39 @@ export function planHighway(bank, ego, traffic, road) {
         0,
       );
     path.costTerms = { progress, roadPenalty, trafficPenalty, speedLimitPenalty };
+    path.roadInfeasible = roadInfeasible;
+    path.trafficInfeasible = trafficInfeasible;
+    path.safetyFeasible = !roadInfeasible && !trafficInfeasible;
     return progress - roadPenalty - trafficPenalty - speedLimitPenalty;
   };
   for (const path of paths) {
     path.score = scorePath(path);
   }
-  const elites = paths.toSorted((a, b) => b.score - a.score).slice(0, 64);
+  const elites = paths
+    .filter((path) => path.safetyFeasible)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 64);
+  if (!elites.length) {
+    // Keep replanning even when the current scene admits no collision-free candidate.
+    const best = paths.reduce((current, path) => {
+      const safetyCost = (candidate) =>
+        candidate.costTerms.roadPenalty + candidate.costTerms.trafficPenalty;
+      return safetyCost(path) < safetyCost(current) ||
+        (safetyCost(path) === safetyCost(current) && path.score > current.score)
+        ? path
+        : current;
+    });
+    return {
+      paths,
+      elites,
+      hybrids: [],
+      average: null,
+      finalists: [best],
+      best,
+      predictions,
+      baselines,
+    };
+  }
   const weightedPath = (weights) => {
     const coefficients = elites[0].coefficients.map((_, i) =>
       elites.reduce((sum, path, j) => sum + weights[j] * path.coefficients[i], 0),
@@ -430,7 +466,7 @@ export function planHighway(bank, ego, traffic, road) {
     weights,
   }));
   const average = weightedPath(elites.map(() => 1 / elites.length));
-  const finalists = [elites[0], ...hybrids, average];
+  const finalists = [elites[0], ...hybrids, average].filter((path) => path.safetyFeasible);
   const best = finalists.reduce((current, path) => (path.score > current.score ? path : current));
   return { paths, elites, hybrids, average, finalists, best, predictions, baselines };
 }

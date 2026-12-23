@@ -18,8 +18,9 @@ export default function HighwayAbout() {
           The orange car follows the selected orange path. The grey trail behind it shows where it
           has been. Candidate paths use the Guppy color scale, from orange for lower cost through
           red and purple to blue for higher cost. The purple midpoint marks the worst elite's cost.
-          Light grey bands show predicted traffic footprints, and red circles mark current
-          collisions.
+          Use the Infeasible trajectories visibility toggle to show paths that violate road
+          boundaries or collide with predicted traffic. Light grey bands show predicted traffic
+          footprints, and red circles mark current collisions.
         </Text>
       </Collapsible>
       <Collapsible trigger="About the map" defaultIsOpen={false} className="highway-details">
@@ -50,8 +51,10 @@ export default function HighwayAbout() {
         <Text as="p" type="body">
           The planner rolls out actions from a speed-dependent action dictionary around a baseline
           for each available lane, including mirrored steering and braking options. It scores the
-          resulting paths, then scores the best candidate, six weighted combinations of the 64 best
-          candidates, and their average before selecting a path.
+          resulting paths and retains up to 64 safety-feasible elites. It scores six weighted
+          combinations of the elites and their average, checks their safety, and selects the best
+          feasible path. If every candidate is infeasible, it executes the candidate with the lowest
+          combined road and traffic penalty and replans.
         </Text>
         <Text as="p" type="body">
           On the freeway, the planner compares three lanes. It favors staying right when clear and
