@@ -62,9 +62,8 @@ const plotOffset = (g) => (metricPlotHeight / 2) * Math.max(-1, Math.min(1, g / 
 const costBarSlotWidth = metricChartWidth / plannerCostTerms.length;
 const costBarInset = 2;
 const costBarWidth = costBarSlotWidth - 2 * costBarInset;
-const costBarGap = 3;
-const primaryCostBarWidth = (costBarWidth - costBarGap) * 0.7;
-const costWhiskerStart = costBarInset + primaryCostBarWidth + costBarGap;
+const primaryCostBarWidth = costBarWidth * 0.3;
+const costWhiskerStart = costBarSlotWidth - costBarInset - primaryCostBarWidth;
 const metricIconSize = 32;
 const speedGaugeMax = speedLimit * 1.25;
 
@@ -214,7 +213,7 @@ function PlannerMetrics({ ego, terms, candidates, costColors, trail }) {
                       x2={costBarSlotWidth - costBarInset}
                       y1={y}
                       y2={y}
-                      stroke={costColors.get(path.score)}
+                      stroke={costColors.get(path)}
                       strokeWidth="0.5"
                     />
                   );
@@ -338,7 +337,7 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
   if (visibility.candidates || visibility.infeasible) {
     for (const path of visiblePaths) {
       if (path.safetyFeasible && !visibility.candidates) continue;
-      strokePath(ctx, path.points.map(project), costColors.get(path.score), 0.1, 0.45);
+      strokePath(ctx, path.points.map(project), costColors.get(path), 0.1, 0.45);
     }
   }
   if (visibility.actors) {
@@ -456,7 +455,7 @@ function Simulation({ bank, running }) {
       )
     : [];
   const visiblePaths = allPaths.filter((path) => path.safetyFeasible || visibility.infeasible);
-  const costColors = candidateCostColors(allPaths, plan?.elites.at(-1)?.score ?? plan?.best.score);
+  const costColors = candidateCostColors(allPaths, plan?.elites.at(-1)?.score);
   const canvas = useSceneCanvas((ctx, colors, width, height) =>
     drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths, costColors),
   );

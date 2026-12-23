@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { guppyColor } from '../src/colormaps/guppy.js';
 
 test('planner layers repaint independently while paused and after resizing', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 850 });
@@ -35,10 +36,20 @@ test('planner layers repaint independently while paused and after resizing', asy
     .getByRole('button', { name: 'Infeasible trajectories', exact: true });
   const whiskers = page.locator('.highway-cost-chart line:not(.highway-cost-reference)');
   const feasibleCount = await whiskers.count();
+  const whiskerColors = () =>
+    whiskers.evaluateAll((lines) => lines.map((line) => getComputedStyle(line).stroke).sort());
+  const feasibleColors = await whiskerColors();
+  const blue = guppyColor(0.15);
+  expect(feasibleColors).toContain(guppyColor(0.881));
+  expect(feasibleColors).toContain(blue);
   await expect(infeasible).toHaveAttribute('aria-pressed', 'false');
   await infeasible.click();
   expect(await image()).not.toBe(original);
   expect(await whiskers.count()).toBeGreaterThan(feasibleCount);
+  const allColors = await whiskerColors();
+  expect(allColors).toEqual(
+    [...feasibleColors, ...Array(allColors.length - feasibleColors.length).fill(blue)].sort(),
+  );
   const toggleColors = () =>
     infeasible.evaluate((button) => {
       const { color, backgroundColor, borderColor } = getComputedStyle(button);
@@ -48,6 +59,7 @@ test('planner layers repaint independently while paused and after resizing', asy
   const lightColors = await toggleColors();
   await page.emulateMedia({ colorScheme: 'dark' });
   expect(await toggleColors()).toEqual(lightColors);
+  expect(await whiskerColors()).toEqual(allColors);
   await infeasible.click();
   expect(await image()).toBe(original);
   await expect(whiskers).toHaveCount(feasibleCount);
@@ -523,14 +535,26 @@ test('planner cost bars align with the acceleration plot and use the explanatory
     const gap = bar.whiskerStart - bar.primaryLeft - bar.primaryWidth;
     const whiskerWidth = bar.whiskerEnd - bar.whiskerStart;
     expect(gap).toBeGreaterThan(0);
-    expect(bar.primaryWidth / (bar.backgroundWidth - gap)).toBeCloseTo(0.7);
-    expect(whiskerWidth / (bar.backgroundWidth - gap)).toBeCloseTo(0.3);
+    expect(bar.primaryWidth / bar.backgroundWidth).toBeCloseTo(0.3);
+    expect(whiskerWidth / bar.backgroundWidth).toBeCloseTo(0.3);
+    expect(bar.primaryWidth).toBeCloseTo(whiskerWidth);
     expect(bar.referenceStart).toBe(bar.primaryLeft);
     expect(bar.referenceEnd).toBe(bar.whiskerEnd);
     expect(bar.referenceTop).toBe(bar.primaryTop);
     expect(bar.referenceBottom).toBe(bar.primaryTop);
     expect(bar.referenceColor).toBe(bar.primaryColor);
   }
+  const costColors = () =>
+    chart.locator('g > rect, g > line').evaluateAll((elements) =>
+      elements.map((element) => {
+        const { fill, stroke } = getComputedStyle(element);
+        return { fill, stroke };
+      }),
+    );
+  await page.emulateMedia({ colorScheme: 'light' });
+  const lightColors = await costColors();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  expect(await costColors()).toEqual(lightColors);
 
   await page.getByRole('button', { name: 'About the planner' }).click();
   await page.getByRole('button', { name: 'About the cost function' }).click();

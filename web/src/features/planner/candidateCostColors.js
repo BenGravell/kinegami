@@ -6,8 +6,12 @@ const eliteCutoffPosition = 0.5;
 const highCostPosition = 0.15;
 
 export function candidateCostColors(paths, worstEliteScore) {
-  if (!paths.length) return new Map();
-  const scores = paths.map((path) => path.score).sort((a, b) => b - a);
+  const infeasibleColor = guppyColor(highCostPosition);
+  const scores = paths
+    .filter((path) => path.safetyFeasible)
+    .map((path) => path.score)
+    .sort((a, b) => b - a);
+  if (!scores.length) return new Map(paths.map((path) => [path, infeasibleColor]));
   const bestScore = scores[0];
   const worstScore = scores.at(-1);
   const logRange = Math.log1p(bestScore - worstScore);
@@ -21,22 +25,31 @@ export function candidateCostColors(paths, worstEliteScore) {
     first = end;
   }
 
-  // Stretch each side of the elite cutoff independently, retaining the rank/log-cost blend.
-  // Tied scores share their color, with the elite cutoff taking priority at a tied endpoint.
+  // Stretch each side of an interior elite cutoff independently. Always span the
+  // cropped range when feasible scores differ, including when the cutoff is an endpoint.
   const bestFraction = fractions.get(bestScore);
   const eliteFraction = fractions.get(worstEliteScore);
   const worstFraction = fractions.get(worstScore);
-  const colors = new Map();
+  const interiorCutoff = eliteFraction > bestFraction && eliteFraction < worstFraction;
+  const scoreColors = new Map();
   for (const [score, fraction] of fractions) {
-    let position = eliteCutoffPosition;
-    if (fraction < eliteFraction) {
+    let position = lowCostPosition;
+    if (interiorCutoff && fraction <= eliteFraction) {
       const progress = (fraction - bestFraction) / (eliteFraction - bestFraction);
       position = lowCostPosition + (eliteCutoffPosition - lowCostPosition) * progress;
-    } else if (fraction > eliteFraction) {
+    } else if (interiorCutoff) {
       const progress = (fraction - eliteFraction) / (worstFraction - eliteFraction);
       position = eliteCutoffPosition + (highCostPosition - eliteCutoffPosition) * progress;
+    } else if (worstFraction > bestFraction) {
+      const progress = (fraction - bestFraction) / (worstFraction - bestFraction);
+      position = lowCostPosition + (highCostPosition - lowCostPosition) * progress;
     }
-    colors.set(score, guppyColor(position));
+    scoreColors.set(score, guppyColor(position));
   }
-  return colors;
+  return new Map(
+    paths.map((path) => [
+      path,
+      path.safetyFeasible ? scoreColors.get(path.score) : infeasibleColor,
+    ]),
+  );
 }

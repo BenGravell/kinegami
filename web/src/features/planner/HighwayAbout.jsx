@@ -16,11 +16,11 @@ export default function HighwayAbout() {
         </Text>
         <Text as="p" type="body">
           The orange car follows the selected orange path. The grey trail behind it shows where it
-          has been. Candidate paths use the Guppy color scale, from orange for lower cost through
-          red and purple to blue for higher cost. The purple midpoint marks the worst elite's cost.
-          Use the Infeasible trajectories visibility toggle to show paths that violate road
-          boundaries or collide with predicted traffic. Light grey bands show predicted traffic
-          footprints, and red circles mark current collisions.
+          has been. Feasible candidate paths use the Guppy color scale, from orange for lower cost
+          through red and purple to blue for higher cost. The purple midpoint marks the worst
+          elite's cost when it lies between the best and worst feasible costs. Infeasible paths are
+          blue and can be shown using the Infeasible trajectories visibility toggle. Light grey
+          bands show predicted traffic footprints, and red circles mark current collisions.
         </Text>
       </Collapsible>
       <Collapsible trigger="About the map" defaultIsOpen={false} className="highway-details">
@@ -71,8 +71,8 @@ export default function HighwayAbout() {
         <Text as="p" type="body">
           The cost chart uses four icons to show the terms that make up the score. Higher bars
           indicate more progress or lower penalties. The whiskers show the individual candidate
-          values, colored by total cost using the same Guppy scale as the trajectories. Each orange
-          line marks the selected trajectory's value across the whiskers.
+          values, using the same colors as the trajectories. Each orange line marks the selected
+          trajectory's value across the whiskers.
         </Text>
         <List density="compact" edge="flush">
           {plannerCostTerms.map(({ term, Icon, description }) => (
