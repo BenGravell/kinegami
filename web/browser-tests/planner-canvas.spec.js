@@ -472,6 +472,45 @@ test('planner cost bars align with the acceleration plot and use the explanatory
   }
   await page.setViewportSize({ width: 1366, height: 850 });
 
+  const playback = page.locator('.story-playback');
+  await playback.click();
+  await expect(chart.locator('.highway-cost-reference')).toHaveCount(4);
+  await playback.click();
+  const costGeometry = await chart.locator(':scope > g').evaluateAll((groups) =>
+    groups.map((group) => {
+      const [background, primary] = group.querySelectorAll(':scope > rect');
+      const whisker = group.querySelector(':scope > line:not(.highway-cost-reference)');
+      const reference = group.querySelector('.highway-cost-reference');
+      const number = (element, attribute) => Number(element.getAttribute(attribute));
+      return {
+        backgroundWidth: number(background, 'width'),
+        primaryWidth: number(primary, 'width'),
+        primaryLeft: number(primary, 'x'),
+        primaryTop: number(primary, 'y'),
+        whiskerStart: number(whisker, 'x1'),
+        whiskerEnd: number(whisker, 'x2'),
+        referenceStart: number(reference, 'x1'),
+        referenceEnd: number(reference, 'x2'),
+        referenceTop: number(reference, 'y1'),
+        referenceBottom: number(reference, 'y2'),
+        referenceColor: getComputedStyle(reference).stroke,
+        primaryColor: getComputedStyle(primary).fill,
+      };
+    }),
+  );
+  for (const bar of costGeometry) {
+    const gap = bar.whiskerStart - bar.primaryLeft - bar.primaryWidth;
+    const whiskerWidth = bar.whiskerEnd - bar.whiskerStart;
+    expect(gap).toBeGreaterThan(0);
+    expect(bar.primaryWidth / (bar.backgroundWidth - gap)).toBeCloseTo(0.7);
+    expect(whiskerWidth / (bar.backgroundWidth - gap)).toBeCloseTo(0.3);
+    expect(bar.referenceStart).toBe(bar.primaryLeft);
+    expect(bar.referenceEnd).toBe(bar.whiskerEnd);
+    expect(bar.referenceTop).toBe(bar.primaryTop);
+    expect(bar.referenceBottom).toBe(bar.primaryTop);
+    expect(bar.referenceColor).toBe(bar.primaryColor);
+  }
+
   await page.getByRole('button', { name: 'About the planner' }).click();
   await page.getByRole('button', { name: 'About the cost function' }).click();
   const about = page.locator('#highway-about');

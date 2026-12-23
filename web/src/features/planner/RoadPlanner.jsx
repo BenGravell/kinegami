@@ -18,7 +18,6 @@ import {
 } from 'lucide-react';
 import bankUrl from '../../../../data/models/continuous-speed-bank.json?url';
 import { loadStoryJson } from '../../story/preloadStory.js';
-import { turboColor } from '../../colormaps/turbo.js';
 import { carBodyCenter, carLength, carWidth } from '../../visualization/carSprite.js';
 import { trajectoryHeadings } from '../../visualization/trajectoryPose.js';
 import {
@@ -28,6 +27,7 @@ import {
   strokePath,
 } from '../../visualization/trajectoryDrawing.js';
 import useSceneCanvas from '../../visualization/useSceneCanvas.js';
+import { candidateCostColors } from './candidateCostColors.js';
 import { plannerCostTerms } from './costTerms.js';
 import { crossingTraffic, speedLimit, trafficPose } from './roadPlanner.js';
 import { missions, startMission, stepMission, worldPose } from './mission.js';
@@ -62,7 +62,9 @@ const plotOffset = (g) => (metricPlotHeight / 2) * Math.max(-1, Math.min(1, g / 
 const costBarSlotWidth = metricChartWidth / plannerCostTerms.length;
 const costBarInset = 2;
 const costBarWidth = costBarSlotWidth - 2 * costBarInset;
-const primaryCostBarWidth = costBarWidth * 0.7;
+const costBarGap = 3;
+const primaryCostBarWidth = (costBarWidth - costBarGap) * 0.7;
+const costWhiskerStart = costBarInset + primaryCostBarWidth + costBarGap;
 const metricIconSize = 32;
 const speedGaugeMax = speedLimit * 1.25;
 
@@ -94,23 +96,6 @@ function DistanceIcon() {
       <Route x="10" y="10" size={28} />
     </svg>
   );
-}
-
-function candidateCostColors(paths) {
-  const colors = new Map();
-  if (!paths.length) return colors;
-  const scores = paths.map((path) => path.score).sort((a, b) => b - a);
-  const bestScore = scores[0];
-  const logRange = Math.log1p(bestScore - scores.at(-1));
-  for (let first = 0; first < scores.length;) {
-    let end = first + 1;
-    while (end < scores.length && scores[end] === scores[first]) end++;
-    const percentile = scores.length > 1 ? (first + end - 1) / (2 * (scores.length - 1)) : 0;
-    const logCost = logRange ? Math.log1p(bestScore - scores[first]) / logRange : 0;
-    colors.set(scores[first], turboColor((percentile + logCost) / 2));
-    first = end;
-  }
-  return colors;
 }
 
 function PlannerMetrics({ ego, terms, candidates, costColors, trail }) {
@@ -196,50 +181,64 @@ function PlannerMetrics({ ego, terms, candidates, costColors, trail }) {
           role="img"
           aria-label="Costs for the selected trajectory and candidate trajectories, from left to right: progress, road safety, traffic safety, and speed limit. Higher bars indicate more progress or lower penalties. Fixed limits are 100 for progress and speed limit penalty, and 50,000 for each safety penalty."
         >
-          {plannerCostTerms.map(({ label, term, limit, Icon }, index) => (
-            <g key={term} transform={`translate(${index * costBarSlotWidth} 0)`}>
-              <title>{label}</title>
-              <rect
-                x={costBarInset}
-                y={metricPlotTop}
-                width={costBarWidth}
-                height={metricPlotHeight}
-                fill="white"
-              />
-              <rect
-                x={costBarInset}
-                y={
-                  metricPlotBottom -
-                  metricPlotHeight * (terms ? costBarFraction(terms[term], term, limit) : 0)
-                }
-                width={primaryCostBarWidth}
-                height={metricPlotHeight * (terms ? costBarFraction(terms[term], term, limit) : 0)}
-                fill="var(--color-text-accent)"
-              />
-              {candidates.map((path, candidateIndex) => {
-                const y =
-                  metricPlotBottom -
-                  metricPlotHeight * costBarFraction(path.costTerms[term], term, limit);
-                return (
+          {plannerCostTerms.map(({ label, term, limit, Icon }, index) => {
+            const selectedHeight = terms
+              ? metricPlotHeight * costBarFraction(terms[term], term, limit)
+              : 0;
+            const selectedTop = metricPlotBottom - selectedHeight;
+            return (
+              <g key={term} transform={`translate(${index * costBarSlotWidth} 0)`}>
+                <title>{label}</title>
+                <rect
+                  x={costBarInset}
+                  y={metricPlotTop}
+                  width={costBarWidth}
+                  height={metricPlotHeight}
+                  fill="white"
+                />
+                <rect
+                  x={costBarInset}
+                  y={selectedTop}
+                  width={primaryCostBarWidth}
+                  height={selectedHeight}
+                  fill="var(--color-text-accent)"
+                />
+                {candidates.map((path, candidateIndex) => {
+                  const y =
+                    metricPlotBottom -
+                    metricPlotHeight * costBarFraction(path.costTerms[term], term, limit);
+                  return (
+                    <line
+                      key={candidateIndex}
+                      x1={costWhiskerStart}
+                      x2={costBarSlotWidth - costBarInset}
+                      y1={y}
+                      y2={y}
+                      stroke={costColors.get(path.score)}
+                      strokeWidth="0.5"
+                    />
+                  );
+                })}
+                {terms && (
                   <line
-                    key={candidateIndex}
-                    x1={costBarInset + primaryCostBarWidth}
+                    className="highway-cost-reference"
+                    x1={costBarInset}
                     x2={costBarSlotWidth - costBarInset}
-                    y1={y}
-                    y2={y}
-                    stroke={costColors.get(path.score)}
-                    strokeWidth="0.5"
+                    y1={selectedTop}
+                    y2={selectedTop}
+                    stroke="var(--color-text-accent)"
+                    strokeWidth="1.5"
                   />
-                );
-              })}
-              <Icon
-                x={(costBarSlotWidth - metricIconSize) / 2}
-                y={metricPlotBottom + 3}
-                size={metricIconSize}
-                aria-hidden="true"
-              />
-            </g>
-          ))}
+                )}
+                <Icon
+                  x={(costBarSlotWidth - metricIconSize) / 2}
+                  y={metricPlotBottom + 3}
+                  size={metricIconSize}
+                  aria-hidden="true"
+                />
+              </g>
+            );
+          })}
         </svg>
       </Card>
     </>
@@ -337,7 +336,7 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
   });
   if (visibility.candidates && visiblePaths.length) {
     for (const path of visiblePaths) {
-      strokePath(ctx, path.points.map(project), costColors.get(path.score), 0.1, 0.65);
+      strokePath(ctx, path.points.map(project), costColors.get(path.score), 0.1, 0.45);
     }
   }
   if (visibility.actors) {
@@ -452,7 +451,7 @@ function Simulation({ bank, running }) {
   const visiblePaths = plan
     ? [...plan.paths, ...plan.hybrids, plan.average].sort((a, b) => a.score - b.score)
     : [];
-  const costColors = candidateCostColors(visiblePaths);
+  const costColors = candidateCostColors(visiblePaths, plan?.elites.at(-1)?.score);
   const canvas = useSceneCanvas((ctx, colors, width, height) =>
     drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths, costColors),
   );
