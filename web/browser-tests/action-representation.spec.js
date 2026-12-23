@@ -8,8 +8,9 @@ test('Kinematics keeps the instrument surface and ink across system preferences'
   const card = page.locator('.car-equations:visible');
   for (const colorScheme of ['dark', 'light', 'dark']) {
     await page.emulateMedia({ colorScheme });
-    await expect(page.locator('html')).toHaveCSS('color-scheme', 'light');
-    await expect(card).toHaveCSS('color-scheme', 'light');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect(page.locator('html')).toHaveCSS('color-scheme', 'light only');
+    await expect(card).toHaveCSS('color-scheme', 'light only');
     const surface = await page
       .locator('.drive-action .drive-instrument')
       .first()
@@ -20,6 +21,16 @@ test('Kinematics keeps the instrument surface and ink across system preferences'
     await expect(card.getByRole('heading')).toHaveCSS('color', ink);
     await expect(card.locator('math').first()).toHaveCSS('color', ink);
   }
+
+  // Chromium's automatic darkening is independent of the OS preference.
+  const cdp = await page.context().newCDPSession(page);
+  await page.evaluate(() => document.fonts.ready);
+  const heading = card.getByRole('heading');
+  const lightHeading = await heading.screenshot();
+  await cdp.send('Emulation.setAutoDarkModeOverride', { enabled: true });
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'light only');
+  await expect(card).toHaveCSS('color-scheme', 'light only');
+  expect(await heading.screenshot()).toEqual(lightHeading);
 });
 
 test('move through four representations to storage and Finding Lagom', async ({ page }) => {

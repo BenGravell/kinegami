@@ -16,9 +16,9 @@ export default function HighwayAbout() {
         </Text>
         <Text as="p" type="body">
           The orange car follows the selected orange path. The grey trail behind it shows where it
-          has been. Candidate paths use the Ocean color scale, from dark blue for lower cost to pale
-          green for higher cost. Light grey bands show predicted traffic footprints, and red circles
-          mark current collisions.
+          has been. Candidate paths use the Turbo color scale, from purple and blue for lower cost
+          through green and yellow to red for higher cost. Light grey bands show predicted traffic
+          footprints, and red circles mark current collisions.
         </Text>
       </Collapsible>
       <Collapsible trigger="About the map" defaultIsOpen={false} className="highway-details">
@@ -66,7 +66,8 @@ export default function HighwayAbout() {
       >
         <Text as="p" type="body">
           The cost chart uses four icons to show the terms that make up the score. Higher bars
-          indicate more progress or lower penalties.
+          indicate more progress or lower penalties. The whiskers show the individual candidate
+          values, colored by total cost using the same Turbo scale as the trajectories.
         </Text>
         <List density="compact" edge="flush">
           {plannerCostTerms.map(({ term, Icon, description }) => (

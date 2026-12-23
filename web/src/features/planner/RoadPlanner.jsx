@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import bankUrl from '../../../../data/models/continuous-speed-bank.json?url';
 import { loadStoryJson } from '../../story/preloadStory.js';
-import { oceanColor } from '../../colormaps/ocean.js';
+import { turboColor } from '../../colormaps/turbo.js';
 import { carBodyCenter, carLength, carWidth } from '../../visualization/carSprite.js';
 import { trajectoryHeadings } from '../../visualization/trajectoryPose.js';
 import {
@@ -62,6 +62,7 @@ const plotOffset = (g) => (metricPlotHeight / 2) * Math.max(-1, Math.min(1, g / 
 const costBarSlotWidth = metricChartWidth / plannerCostTerms.length;
 const costBarInset = 2;
 const costBarWidth = costBarSlotWidth - 2 * costBarInset;
+const primaryCostBarWidth = costBarWidth * 0.7;
 const metricIconSize = 32;
 const speedGaugeMax = speedLimit * 1.25;
 
@@ -95,7 +96,24 @@ function DistanceIcon() {
   );
 }
 
-function PlannerMetrics({ ego, terms, candidates, trail }) {
+function candidateCostColors(paths) {
+  const colors = new Map();
+  if (!paths.length) return colors;
+  const scores = paths.map((path) => path.score).sort((a, b) => b - a);
+  const bestScore = scores[0];
+  const logRange = Math.log1p(bestScore - scores.at(-1));
+  for (let first = 0; first < scores.length;) {
+    let end = first + 1;
+    while (end < scores.length && scores[end] === scores[first]) end++;
+    const percentile = scores.length > 1 ? (first + end - 1) / (2 * (scores.length - 1)) : 0;
+    const logCost = logRange ? Math.log1p(bestScore - scores[first]) / logRange : 0;
+    colors.set(scores[first], turboColor((percentile + logCost) / 2));
+    first = end;
+  }
+  return colors;
+}
+
+function PlannerMetrics({ ego, terms, candidates, costColors, trail }) {
   const longitudinal = (ego.longitudinalAcceleration ?? 0) / 9.81;
   const lateral = (ego.lateralAcceleration ?? 0) / 9.81;
   const costBarFraction = (value, term, limit) => {
@@ -194,7 +212,7 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
                   metricPlotBottom -
                   metricPlotHeight * (terms ? costBarFraction(terms[term], term, limit) : 0)
                 }
-                width={costBarWidth}
+                width={primaryCostBarWidth}
                 height={metricPlotHeight * (terms ? costBarFraction(terms[term], term, limit) : 0)}
                 fill="var(--color-text-accent)"
               />
@@ -205,11 +223,11 @@ function PlannerMetrics({ ego, terms, candidates, trail }) {
                 return (
                   <line
                     key={candidateIndex}
-                    x1={costBarSlotWidth / 2}
+                    x1={costBarInset + primaryCostBarWidth}
                     x2={costBarSlotWidth - costBarInset}
                     y1={y}
                     y2={y}
-                    stroke="black"
+                    stroke={costColors.get(path.score)}
                     strokeWidth="0.5"
                   />
                 );
@@ -242,7 +260,7 @@ const sceneLayers = {
   minimap: 'Minimap',
 };
 
-function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths) {
+function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths, costColors) {
   const { ego, road, traffic, plan } = state;
 
   const pose = ({ x, y, heading, world }) => world ?? worldPose(road, x, y, heading);
@@ -318,18 +336,6 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
     opacity: 0.65,
   });
   if (visibility.candidates && visiblePaths.length) {
-    const costColors = new Map();
-    const scores = visiblePaths.map((path) => path.score).sort((a, b) => b - a);
-    const bestScore = scores[0];
-    const logRange = Math.log1p(bestScore - scores.at(-1));
-    for (let first = 0; first < scores.length;) {
-      let end = first + 1;
-      while (end < scores.length && scores[end] === scores[first]) end++;
-      const percentile = scores.length > 1 ? (first + end - 1) / (2 * (scores.length - 1)) : 0;
-      const logCost = logRange ? Math.log1p(bestScore - scores[first]) / logRange : 0;
-      costColors.set(scores[first], oceanColor((percentile + logCost) / 2));
-      first = end;
-    }
     for (const path of visiblePaths) {
       strokePath(ctx, path.points.map(project), costColors.get(path.score), 0.1, 0.65);
     }
@@ -443,9 +449,12 @@ function Simulation({ bank, running }) {
       ? leg <= 1 || leg >= road.legs.length - 2
       : leg === 0 || leg === road.legs.length - 1;
   const jumpToLeg = (index) => setState(startMission(index, road.mission));
-  const visiblePaths = plan ? [...plan.elites, ...plan.hybrids] : [];
+  const visiblePaths = plan
+    ? [...plan.paths, ...plan.hybrids, plan.average].sort((a, b) => a.score - b.score)
+    : [];
+  const costColors = candidateCostColors(visiblePaths);
   const canvas = useSceneCanvas((ctx, colors, width, height) =>
-    drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths),
+    drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths, costColors),
   );
   const visibilityControls = (
     <div className="highway-visibility">
@@ -504,6 +513,7 @@ function Simulation({ bank, running }) {
             ego={ego}
             terms={plan?.best.costTerms}
             candidates={visiblePaths}
+            costColors={costColors}
             trail={state.accelerationTrail ?? []}
           />
         </section>
