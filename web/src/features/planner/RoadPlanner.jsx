@@ -397,7 +397,7 @@ function Simulation({ bank, running }) {
   );
   return (
     <section
-      className={`highway-panel${visibilityDrawerOpen ? ' visibility-open' : ''}${metricsOpen ? ' metrics-open' : ''}`}
+      className={`highway-panel${metricsOpen ? ' metrics-open' : ''}`}
       aria-label="Neighborhood driving simulation"
     >
       <header className="highway-controls">

@@ -116,7 +116,7 @@ test('planner layers repaint independently while paused and after resizing', asy
   await expect(mission).toBeVisible();
   await page.locator('.highway-visibility-trigger').click();
   await expect(page.locator('.highway-visibility-drawer')).toBeVisible();
-  await expect(mission).toBeHidden();
+  await expect(mission).toBeVisible();
   await expect(canvas).toBeVisible();
   await page
     .locator('.highway-visibility-drawer')
@@ -332,6 +332,10 @@ test('mobile planner metrics expand below the scene and collapse to restore scen
   await expect(toggle).toHaveAttribute('aria-controls', 'planner-metrics');
   await expect(metrics).toBeHidden();
   const closed = await scene.boundingBox();
+  await visibility.click();
+  const drawer = page.locator('#scene-visibility-panel');
+  await expect(drawer).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Hide minimap' })).toBeVisible();
   const hiddenBackground = await toggle.evaluate(
     (button) => getComputedStyle(button).backgroundColor,
   );
@@ -342,6 +346,8 @@ test('mobile planner metrics expand below the scene and collapse to restore scen
   await expect(toggle).not.toHaveCSS('background-color', hiddenBackground);
   await expect(toggle.locator('svg')).toHaveCSS('stroke-width', '2.75px');
   await expect(metrics).toBeVisible();
+  await expect(drawer).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Hide minimap' })).toBeVisible();
   const cards = metrics.locator(':scope > *');
   await expect(cards).toHaveCount(4);
   for (const card of await cards.all()) await expect(card).toBeVisible();
@@ -512,6 +518,7 @@ test('mission overlay fits without scrolling as the scene gets shorter', async (
     { width: 800, height: 600 },
     { width: 390, height: 568 },
     { width: 390, height: 480 },
+    { width: 667, height: 375 },
   ]) {
     await page.setViewportSize(viewport);
     if (viewport.height === 568) await page.getByRole('button', { name: 'Show metrics' }).click();
