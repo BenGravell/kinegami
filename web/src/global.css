@@ -1599,6 +1599,7 @@ footer a {
 }
 .drive-legend-past {
   background: var(--color-text-secondary);
+  opacity: 0.26;
 }
 .drive-legend-future {
   background: linear-gradient(90deg, var(--color-text-accent), #b4b4b4, #397af1);

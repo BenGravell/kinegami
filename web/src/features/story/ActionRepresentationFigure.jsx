@@ -71,6 +71,16 @@ function advance(drive, dt) {
 
 const horizon = 3;
 const rate = 24;
+// The sampled controls range from -1.6 to +1.4 m/s².
+const minAcceleration = -1.6;
+const maxAcceleration = 1.4;
+
+function forecastSpeedColor(speed, initialSpeed, seconds, acceleration, orange) {
+  const change = seconds > 0 ? (speed - initialSpeed) / seconds : acceleration;
+  const fraction = Math.min(1, Math.abs(change / (change < 0 ? minAcceleration : maxAcceleration)));
+  const target = change < 0 ? orange : '#397af1';
+  return `color-mix(in srgb, ${target} ${fraction * 100}%, #b4b4b4)`;
+}
 function drawDrive(ctx, colors, width, height, drive, forecast) {
   // Leave the two-line legend clear of the forecast on short screens.
   const legendHeight = width < 550 && height < 200 ? Math.min(36, height / 3) : 0;
@@ -85,7 +95,14 @@ function drawDrive(ctx, colors, width, height, drive, forecast) {
   ctx.rotate(drive.heading);
   drawTrails(ctx, colors, {
     future: forecast.points,
-    paint: (i) => pedalColor(forecast.speeds[i] - drive.speed, colors.accent),
+    paint: (i) =>
+      forecastSpeedColor(
+        forecast.speeds[i],
+        drive.speed,
+        i / rate,
+        controls(drive.time).acceleration,
+        colors.accent,
+      ),
   });
   drawVehicle(ctx, 0, 0, 0, colors);
 }
@@ -335,7 +352,7 @@ export default function ActionRepresentationFigure({
               ref={canvas}
               className="drive-road"
               role="img"
-              aria-label="Grey shows the past path. The next three seconds assume constant steering and pedal inputs. Blue shows a speed gain and orange a speed loss relative to now."
+              aria-label="Grey shows the past path. The next three seconds assume constant steering and pedal inputs. Blue shows a speed gain and orange a speed loss relative to now, with full color at the sampled acceleration limits."
             />
             <section className="drive-legend" aria-label="Trajectory legend">
               <p>
@@ -348,11 +365,11 @@ export default function ActionRepresentationFigure({
               </p>
               <p>
                 <span className="drive-legend-swatch drive-legend-blue" aria-hidden="true" />
-                Faster than now
+                Faster (blue at maximum acceleration)
               </p>
               <p>
                 <span className="drive-legend-swatch drive-legend-orange" aria-hidden="true" />
-                Slower than now
+                Slower (orange at minimum acceleration)
               </p>
             </section>
           </section>
