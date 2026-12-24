@@ -58,6 +58,9 @@ const metricChartViewBox = `0 0 ${metricChartWidth} 140`;
 const metricPlotHeight = 100;
 const metricPlotTop = 5;
 const metricPlotBottom = metricPlotTop + metricPlotHeight;
+const accelerationPlotLeft = (metricChartWidth - metricPlotHeight) / 2;
+const accelerationPlotRight = accelerationPlotLeft + metricPlotHeight;
+const accelerationLabelGap = 6;
 const plotOffset = (g) => (metricPlotHeight / 2) * Math.max(-1, Math.min(1, g / accelerationLimit));
 const metricIconSize = 32;
 const speedGaugeMax = speedLimit * 1.25;
@@ -105,7 +108,7 @@ function AccelerationChart({ ego, trail }) {
         aria-label={`Acceleration: longitudinal ${longitudinal.toFixed(2)} g, lateral ${lateral.toFixed(2)} g. Plot limits ±${accelerationLimit} g.`}
       >
         <rect
-          x="55"
+          x={accelerationPlotLeft}
           y={metricPlotTop}
           width={metricPlotHeight}
           height={metricPlotHeight}
@@ -151,13 +154,28 @@ function AccelerationChart({ ego, trail }) {
           size={metricIconSize}
           aria-hidden="true"
         />
-        <text x="49" y="14" textAnchor="end" dominantBaseline="middle">
+        <text
+          x={accelerationPlotLeft - accelerationLabelGap}
+          y="14"
+          textAnchor="end"
+          dominantBaseline="middle"
+        >
           +{accelerationLimit}g
         </text>
-        <text x="35" y="125" textAnchor="middle" dominantBaseline="middle">
+        <text
+          x={accelerationPlotLeft - accelerationLabelGap}
+          y="125"
+          textAnchor="end"
+          dominantBaseline="middle"
+        >
           −{accelerationLimit}g
         </text>
-        <text x="155" y="125" textAnchor="middle" dominantBaseline="middle">
+        <text
+          x={accelerationPlotRight + accelerationLabelGap}
+          y="125"
+          textAnchor="start"
+          dominantBaseline="middle"
+        >
           +{accelerationLimit}g
         </text>
       </svg>
