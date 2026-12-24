@@ -398,35 +398,6 @@ function Simulation({ bank, running }) {
   const canvas = useSceneCanvas((ctx, colors, width, height) =>
     drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths, costColors),
   );
-  const visibilityControls = (
-    <div className="highway-visibility">
-      <ToggleButtonGroup
-        className="highway-visibility-group"
-        label="Scene visibility"
-        type="multiple"
-        orientation="vertical"
-        size="sm"
-        isDisabled={state.complete}
-        value={Object.keys(visibility).filter((key) => visibility[key])}
-        onChange={(selected) =>
-          setVisibility((current) =>
-            Object.fromEntries(Object.keys(current).map((key) => [key, selected.includes(key)])),
-          )
-        }
-      >
-        {Object.entries(sceneLayers).map(([key, label]) => (
-          <ToggleButton
-            key={key}
-            className="highway-visibility-toggle"
-            value={key}
-            label={label}
-            icon={<EyeOff size={15} />}
-            pressedIcon={<Eye size={15} />}
-          />
-        ))}
-      </ToggleButtonGroup>
-    </div>
-  );
   return (
     <section
       className={`highway-panel${visibilityDrawerOpen ? ' visibility-open' : ''}${metricsOpen ? ' metrics-open' : ''}`}
@@ -536,9 +507,9 @@ function Simulation({ bank, running }) {
           role="img"
           aria-label="Top-down neighborhood street with moving traffic, candidate trajectories and the selected orange trajectory"
         />
-        <section className="highway-visibility-mobile" aria-label="Scene visibility">
+        <section className="highway-visibility" aria-label="Scene visibility">
           <IconButton
-            className="highway-scene-button"
+            className="highway-scene-button highway-visibility-trigger"
             label={visibilityDrawerOpen ? 'Hide scene visibility' : 'Show scene visibility'}
             icon={<Image size={16} />}
             aria-expanded={visibilityDrawerOpen}
@@ -546,6 +517,38 @@ function Simulation({ bank, running }) {
             isDisabled={state.complete}
             onClick={() => setVisibilityOpen((open) => !open)}
           />
+          <section
+            id="scene-visibility-panel"
+            className="highway-visibility-drawer"
+            hidden={!visibilityDrawerOpen}
+          >
+            <ToggleButtonGroup
+              className="highway-visibility-group"
+              label="Scene visibility"
+              type="multiple"
+              orientation="vertical"
+              size="sm"
+              value={Object.keys(visibility).filter((key) => visibility[key])}
+              onChange={(selected) =>
+                setVisibility((current) =>
+                  Object.fromEntries(
+                    Object.keys(current).map((key) => [key, selected.includes(key)]),
+                  ),
+                )
+              }
+            >
+              {Object.entries(sceneLayers).map(([key, label]) => (
+                <ToggleButton
+                  key={key}
+                  className="highway-visibility-toggle"
+                  value={key}
+                  label={label}
+                  icon={<EyeOff size={15} />}
+                  pressedIcon={<Eye size={15} />}
+                />
+              ))}
+            </ToggleButtonGroup>
+          </section>
         </section>
         <IconButton
           className="highway-metrics-trigger highway-scene-button"
@@ -565,15 +568,6 @@ function Simulation({ bank, running }) {
           />
         )}
       </figure>
-      <section
-        id="scene-visibility-panel"
-        className="highway-visibility-popover"
-        aria-label="Scene visibility"
-        inert={!visibilityDrawerOpen}
-      >
-        {visibilityControls}
-      </section>
-      <div className="highway-visibility-desktop">{visibilityControls}</div>
     </section>
   );
 }

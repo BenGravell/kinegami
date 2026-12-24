@@ -1,5 +1,47 @@
 import { test, expect } from '@playwright/test';
 
+test('planner stays on a single page with no space reserved for the closed drawer', async ({
+  page,
+}) => {
+  await page.goto('/#highway');
+  const canvas = page.locator('.highway-figure canvas');
+  const drawer = page.locator('#scene-visibility-panel');
+  const trigger = page.locator('.highway-visibility-trigger');
+  await expect(canvas).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const viewport of [
+    { width: 1366, height: 850 },
+    { width: 1024, height: 600 },
+    { width: 390, height: 844 },
+    { width: 667, height: 375 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect(drawer).toBeHidden();
+    const bounds = await canvas.boundingBox();
+    expect(bounds.height).toBeGreaterThan(0);
+    await trigger.click();
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByRole('button', { name: 'Ego' })).toBeVisible();
+    expect(await canvas.boundingBox()).toEqual(bounds);
+    await trigger.click();
+    await expect(drawer).toBeHidden();
+    expect(await drawer.boundingBox()).toBeNull();
+    expect(await canvas.boundingBox()).toEqual(bounds);
+    const overflow = await page
+      .locator('html, .story-evidence, .highway-figure')
+      .evaluateAll((elements) =>
+        elements
+          .filter(
+            (element) =>
+              element.scrollWidth > element.clientWidth ||
+              element.scrollHeight > element.clientHeight,
+          )
+          .map((element) => element.className || element.tagName),
+      );
+    expect(overflow).toEqual([]);
+  }
+});
+
 test('planner layers repaint independently while paused and after resizing', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 850 });
   await page.goto('/#highway');
@@ -11,6 +53,9 @@ test('planner layers repaint independently while paused and after resizing', asy
   await expect(distance).not.toHaveText('0 m');
   await play.click();
   const paused = await distance.textContent();
+  const drawer = page.locator('.highway-visibility-drawer');
+  const trigger = page.locator('.highway-visibility-trigger');
+  await trigger.click();
   const image = () => canvas.evaluate((surface) => surface.toDataURL());
   const original = await image();
   for (const name of [
@@ -22,17 +67,13 @@ test('planner layers repaint independently while paused and after resizing', asy
     'Lane markings',
     'Route guide',
   ]) {
-    const toggle = page
-      .locator('.highway-visibility-desktop')
-      .getByRole('button', { name, exact: true });
+    const toggle = drawer.getByRole('button', { name, exact: true });
     await toggle.click();
     expect((await image()) !== original, name).toBe(true);
     await toggle.click();
     expect((await image()) === original, name).toBe(true);
   }
-  const infeasible = page
-    .locator('.highway-visibility-desktop')
-    .getByRole('button', { name: 'Infeasible trajectories', exact: true });
+  const infeasible = drawer.getByRole('button', { name: 'Infeasible trajectories', exact: true });
   const dots = page.locator('.highway-cost-chart [data-cost-term="progress"] .highway-cost-dot');
   const candidateCount = () =>
     dots.evaluateAll((marks) =>
@@ -70,6 +111,8 @@ test('planner layers repaint independently while paused and after resizing', asy
     .toBe(true);
   await expect(distance).toHaveText(paused);
   const mission = page.locator('.highway-figure .mission');
+  await expect(drawer).toBeVisible();
+  await trigger.click();
   await expect(mission).toBeVisible();
   await page.locator('.highway-visibility-trigger').click();
   await expect(page.locator('.highway-visibility-drawer')).toBeVisible();
@@ -79,7 +122,7 @@ test('planner layers repaint independently while paused and after resizing', asy
     .locator('.highway-visibility-drawer')
     .getByRole('button', { name: 'Grid', exact: true })
     .click();
-  await page.getByRole('button', { name: 'Close scene visibility' }).click();
+  await trigger.click();
   await expect(mission).toBeVisible();
   await play.click();
   await expect(distance).not.toHaveText(paused);
@@ -275,7 +318,7 @@ test('mobile planner metrics expand below the scene and collapse to restore scen
   const scene = page.locator('.highway-figure');
   const metrics = page.locator('#planner-metrics');
   const toggle = page.locator('.highway-metrics-trigger');
-  const visibility = page.getByRole('button', { name: 'Scene visibility', exact: true });
+  const visibility = page.getByRole('button', { name: 'Show scene visibility', exact: true });
   await expect(toggle).toHaveAccessibleName('Show metrics');
   for (const button of [visibility, toggle]) {
     await expect(button).toHaveText('');
@@ -355,9 +398,8 @@ test('mission completion celebrates, dims the scene and offers a centered reset'
   const mutedColor = await jump.evaluate((element) => getComputedStyle(element).color);
   await expect(map.locator('svg > polyline')).toHaveCSS('stroke', mutedColor);
   await expect(map.locator('svg > circle')).toHaveCSS('fill', mutedColor);
-  await expect(
-    page.locator('.highway-visibility-desktop').getByRole('button', { name: 'Ego' }),
-  ).toBeDisabled();
+  await expect(page.locator('.highway-visibility-trigger')).toBeDisabled();
+  await expect(page.locator('.highway-visibility-drawer')).toBeHidden();
   await page.locator('.story-playback').click();
 
   for (const viewport of [
@@ -419,7 +461,9 @@ test('mission completion celebrates, dims the scene and offers a centered reset'
 test('Minimap toggles the entire mission box on desktop and mobile', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 760 });
   await page.goto('/#highway');
-  const panel = page.locator('.highway-visibility-desktop');
+  const panel = page.locator('.highway-visibility-drawer');
+  await page.locator('.highway-visibility-trigger').click();
+  await expect(panel).toBeVisible();
   const mission = page.getByRole('navigation', { name: 'Davis mission' });
   const map = mission.locator('svg').first();
   const controls = mission.getByLabel('Jump to leg');
@@ -430,6 +474,7 @@ test('Minimap toggles the entire mission box on desktop and mobile', async ({ pa
   await expect(panel.getByRole('button', { name: 'Map labels', exact: true })).toHaveCount(0);
   await expect(panel.getByRole('button', { name: 'Mission controls', exact: true })).toHaveCount(0);
   await expect(panel.getByRole('button', { name: /minimap/i })).toHaveCount(0);
+  await page.locator('.highway-visibility-trigger').click();
   const toggle = page.getByRole('button', { name: 'Hide minimap' });
   await expect(toggle).toHaveText('');
   await expect(toggle.locator('svg')).toHaveCSS('stroke-width', '2.75px');
@@ -447,7 +492,7 @@ test('Minimap toggles the entire mission box on desktop and mobile', async ({ pa
   const drawer = page.locator('.highway-visibility-drawer');
   await page.locator('.highway-visibility-trigger').click();
   await expect(drawer.getByRole('button', { name: /minimap/i })).toHaveCount(0);
-  await drawer.getByRole('button', { name: 'Close scene visibility' }).click();
+  await page.locator('.highway-visibility-trigger').click();
   await page.getByRole('button', { name: 'Show minimap' }).click();
   await expect(map).toBeVisible();
   await expect(controls).toBeVisible();
