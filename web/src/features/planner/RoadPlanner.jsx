@@ -15,7 +15,6 @@ import {
   StepBack,
   StepForward,
   Route,
-  X,
 } from 'lucide-react';
 import bankUrl from '../../../../data/models/continuous-speed-bank.json?url';
 import { loadStoryJson } from '../../story/preloadStory.js';
@@ -537,15 +536,17 @@ function Simulation({ bank, running }) {
           role="img"
           aria-label="Top-down neighborhood street with moving traffic, candidate trajectories and the selected orange trajectory"
         />
-        <IconButton
-          className="highway-visibility-trigger highway-scene-button"
-          label="Scene visibility"
-          icon={<Image size={16} />}
-          aria-expanded={visibilityDrawerOpen}
-          aria-controls="scene-visibility-panel"
-          isDisabled={state.complete}
-          onClick={() => setVisibilityOpen(true)}
-        />
+        <section className="highway-visibility-mobile" aria-label="Scene visibility">
+          <IconButton
+            className="highway-scene-button"
+            label={visibilityDrawerOpen ? 'Hide scene visibility' : 'Show scene visibility'}
+            icon={<Image size={16} />}
+            aria-expanded={visibilityDrawerOpen}
+            aria-controls="scene-visibility-panel"
+            isDisabled={state.complete}
+            onClick={() => setVisibilityOpen((open) => !open)}
+          />
+        </section>
         <IconButton
           className="highway-metrics-trigger highway-scene-button"
           label={metricsOpen ? 'Hide metrics' : 'Show metrics'}
@@ -564,30 +565,14 @@ function Simulation({ bank, running }) {
           />
         )}
       </figure>
-      <div
-        className="highway-visibility-mobile"
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') setVisibilityOpen(false);
-        }}
+      <section
+        id="scene-visibility-panel"
+        className="highway-visibility-popover"
+        aria-label="Scene visibility"
+        inert={!visibilityDrawerOpen}
       >
-        <aside
-          id="scene-visibility-panel"
-          className="highway-visibility-drawer"
-          aria-label="Scene visibility"
-          inert={!visibilityDrawerOpen}
-        >
-          <div className="highway-visibility-drawer-header">
-            <strong>Scene visibility</strong>
-            <IconButton
-              label="Close scene visibility"
-              icon={<X size={16} />}
-              size="sm"
-              onClick={() => setVisibilityOpen(false)}
-            />
-          </div>
-          {visibilityControls}
-        </aside>
-      </div>
+        {visibilityControls}
+      </section>
       <div className="highway-visibility-desktop">{visibilityControls}</div>
     </section>
   );

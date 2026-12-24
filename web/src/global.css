@@ -2147,7 +2147,7 @@ footer a {
   min-height: 0;
 }
 .highway-visibility-mobile,
-.highway-visibility-trigger,
+.highway-visibility-popover,
 .highway-metrics-trigger {
   display: none;
 }
@@ -2180,57 +2180,39 @@ footer a {
     display: none;
   }
   .highway-visibility-mobile {
-    grid-row: 1;
-    grid-column: 2;
-    display: block;
-    min-width: 0;
-    min-height: 0;
-    overflow: hidden;
-  }
-  .highway-visibility-trigger,
-  .highway-metrics-trigger {
-    display: inline-flex;
     position: absolute;
-    inset-inline-end: var(--spacing-2);
-  }
-  .highway-visibility-trigger {
-    inset-block-start: var(--spacing-2);
-  }
-  .highway-metrics-trigger {
-    inset-block-end: var(--spacing-2);
-  }
-  .visibility-open .highway-visibility-trigger,
-  .visibility-open .highway-metrics-trigger,
-  .visibility-open .mission-overlay {
-    display: none;
-  }
-  .highway-visibility-drawer {
+    z-index: 1;
+    inset: var(--spacing-2) var(--spacing-2) auto auto;
     display: flex;
     flex-direction: column;
-    box-sizing: border-box;
-    width: min(18rem, 60vw);
-    height: 100%;
-    padding: var(--spacing-3);
-    overflow: auto;
-    background: var(--color-background-surface);
-    border-inline-start: var(--border-width) solid var(--color-border);
+    align-items: flex-end;
+    gap: var(--spacing-1);
+    max-height: calc(100% - 2 * var(--spacing-2));
   }
-  .highway-visibility-drawer-header {
-    position: sticky;
-    top: 0;
-    z-index: 1;
+  .highway-visibility-popover {
+    display: block;
+    grid-row: 1;
+    grid-column: 2;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    padding: var(--spacing-2);
     background: var(--color-background-surface);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--spacing-2);
-    flex: none;
-    margin-bottom: var(--spacing-2);
+    border: var(--border-width) solid var(--color-border);
+  }
+  .visibility-open .mission-overlay {
+    display: none;
   }
   @media (prefers-reduced-motion: reduce) {
     .highway-panel {
       transition: none;
     }
+  }
+  .highway-metrics-trigger {
+    display: inline-flex;
+    position: absolute;
+    inset-inline-end: var(--spacing-2);
+    inset-block-end: var(--spacing-2);
   }
 }
 .sampling-figure {
@@ -2437,7 +2419,6 @@ footer a {
 }
 .mission-leg-controls > button:disabled,
 .mission select:disabled,
-.highway-visibility-trigger[aria-disabled='true'],
 .highway-metrics-trigger[aria-disabled='true'] {
   background: var(--color-background-muted);
   color: var(--color-text-secondary);
