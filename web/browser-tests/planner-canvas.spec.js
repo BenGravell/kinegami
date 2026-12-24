@@ -276,23 +276,28 @@ test('mobile planner metrics expand below the scene and collapse to restore scen
   const metrics = page.locator('#planner-metrics');
   const toggle = page.locator('.highway-metrics-trigger');
   const visibility = page.getByRole('button', { name: 'Scene visibility', exact: true });
-  await expect(toggle).toHaveText('Show metrics');
+  await expect(toggle).toHaveAccessibleName('Show metrics');
+  for (const button of [visibility, toggle]) {
+    await expect(button).toHaveText('');
+    const bounds = await button.boundingBox();
+    const icon = await button.locator('svg').boundingBox();
+    expect(bounds.width).toBe(bounds.height);
+    expect(icon.x + icon.width / 2).toBeCloseTo(bounds.x + bounds.width / 2, 0);
+    expect(icon.y + icon.height / 2).toBeCloseTo(bounds.y + bounds.height / 2, 0);
+  }
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(toggle).toHaveAttribute('aria-controls', 'planner-metrics');
   await expect(metrics).toBeHidden();
   const closed = await scene.boundingBox();
-  for (const property of ['background-color', 'color', 'border-color', 'border-radius']) {
-    await expect(toggle).toHaveCSS(
-      property,
-      await visibility.evaluate(
-        (button, property) => getComputedStyle(button).getPropertyValue(property),
-        property,
-      ),
-    );
-  }
+  const hiddenBackground = await toggle.evaluate(
+    (button) => getComputedStyle(button).backgroundColor,
+  );
+  await expect(toggle.locator('svg')).toHaveCSS('stroke-width', '2px');
   await toggle.click();
-  await expect(toggle).toHaveText('Hide metrics');
+  await expect(toggle).toHaveAccessibleName('Hide metrics');
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(toggle).not.toHaveCSS('background-color', hiddenBackground);
+  await expect(toggle.locator('svg')).toHaveCSS('stroke-width', '2.75px');
   await expect(metrics).toBeVisible();
   const cards = metrics.locator(':scope > *');
   await expect(cards).toHaveCount(4);
@@ -309,7 +314,7 @@ test('mobile planner metrics expand below the scene and collapse to restore scen
   await expect(toggle).toBeHidden();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(metrics).toBeHidden();
-  await expect(toggle).toHaveText('Show metrics');
+  await expect(toggle).toHaveAccessibleName('Show metrics');
 });
 
 test('mission completion celebrates, dims the scene and offers a centered reset', async ({
@@ -424,19 +429,29 @@ test('Minimap toggles the entire mission box on desktop and mobile', async ({ pa
   await expect(controls).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Map labels', exact: true })).toHaveCount(0);
   await expect(panel.getByRole('button', { name: 'Mission controls', exact: true })).toHaveCount(0);
-  await panel.getByRole('button', { name: 'Minimap', exact: true }).click();
+  await expect(panel.getByRole('button', { name: /minimap/i })).toHaveCount(0);
+  const toggle = page.getByRole('button', { name: 'Hide minimap' });
+  await expect(toggle).toHaveText('');
+  await expect(toggle.locator('svg')).toHaveCSS('stroke-width', '2.75px');
+  const bounds = await toggle.boundingBox();
+  const missionBounds = await mission.boundingBox();
+  expect(bounds.width).toBe(bounds.height);
+  expect(bounds.y).toBeGreaterThanOrEqual(missionBounds.y + missionBounds.height);
+  await toggle.click();
   await expect(mission).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Show minimap' }).locator('svg')).toHaveCSS(
+    'stroke-width',
+    '2px',
+  );
   await page.setViewportSize({ width: 390, height: 720 });
   const drawer = page.locator('.highway-visibility-drawer');
-  const toggleOnMobile = async () => {
-    await page.locator('.highway-visibility-trigger').click();
-    await drawer.getByRole('button', { name: 'Minimap', exact: true }).click();
-    await drawer.getByRole('button', { name: 'Close scene visibility' }).click();
-  };
-  await toggleOnMobile();
+  await page.locator('.highway-visibility-trigger').click();
+  await expect(drawer.getByRole('button', { name: /minimap/i })).toHaveCount(0);
+  await drawer.getByRole('button', { name: 'Close scene visibility' }).click();
+  await page.getByRole('button', { name: 'Show minimap' }).click();
   await expect(map).toBeVisible();
   await expect(controls).toBeVisible();
-  await toggleOnMobile();
+  await toggle.click();
   await expect(mission).toHaveCount(0);
 });
 

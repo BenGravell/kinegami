@@ -1861,7 +1861,7 @@ footer a {
   fill: var(--color-background-surface);
 }
 .highway-cost-caret {
-  fill: var(--color-story-action);
+  fill: var(--color-text-accent);
 }
 .highway-buttons button {
   width: 100%;
@@ -2004,7 +2004,8 @@ footer a {
   border-radius: 999px;
   color: var(--color-text-secondary);
 }
-.highway-visibility .highway-visibility-toggle[aria-pressed='true'] {
+.highway-visibility .highway-visibility-toggle[aria-pressed='true'],
+.highway-scene-button[aria-expanded='true'] {
   border-color: var(--color-text-primary);
   background-color: color-mix(
     in srgb,
@@ -2117,6 +2118,16 @@ footer a {
   border: var(--border-width) solid currentColor;
 }
 
+.highway-scene-button[aria-expanded='true'] svg {
+  stroke-width: 2.75;
+}
+
+.highway-scene-button[aria-expanded='false'] {
+  background: var(--color-background-muted);
+  color: var(--color-text-secondary);
+  border-color: var(--color-border);
+}
+
 /* Give enabled buttons a physical response while they are being pressed. */
 :is(button, .story-actions > a, .story-contents a):not(:disabled):not(
     [aria-disabled='true']
@@ -2190,7 +2201,7 @@ footer a {
   }
   .visibility-open .highway-visibility-trigger,
   .visibility-open .highway-metrics-trigger,
-  .visibility-open .mission {
+  .visibility-open .mission-overlay {
     display: none;
   }
   .highway-visibility-drawer {
@@ -2368,7 +2379,7 @@ footer a {
   position: relative;
   overflow: hidden;
 }
-.mission {
+.mission-overlay {
   position: absolute;
   z-index: 1;
   inset: var(--spacing-2) auto auto var(--spacing-2);
@@ -2377,6 +2388,16 @@ footer a {
   width: clamp(8rem, 17vw, 12rem);
   max-width: calc(100% - 2 * var(--spacing-2));
   max-height: calc(100% - 2 * var(--spacing-2));
+  gap: var(--spacing-1);
+}
+.mission-overlay > button {
+  align-self: flex-start;
+  flex: none;
+}
+.mission {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   overflow: clip;
   color: var(--color-text-primary);
   gap: var(--spacing-1);
@@ -2416,8 +2437,8 @@ footer a {
 }
 .mission-leg-controls > button:disabled,
 .mission select:disabled,
-.highway-visibility-trigger:disabled,
-.highway-metrics-trigger:disabled {
+.highway-visibility-trigger[aria-disabled='true'],
+.highway-metrics-trigger[aria-disabled='true'] {
   background: var(--color-background-muted);
   color: var(--color-text-secondary);
   border-color: var(--color-border);
@@ -2532,11 +2553,25 @@ footer a {
   }
 }
 @media (max-width: 40rem), (max-height: 42rem) {
-  .mission {
+  .mission-overlay {
     width: 7.5rem;
+  }
+  .mission {
     font-size: 0.7rem;
   }
   .mission > svg {
     max-height: 12dvh;
+  }
+}
+@media (max-width: 40rem) and (max-height: 32rem) {
+  .metrics-open .mission-overlay {
+    flex-direction: row;
+    width: auto;
+  }
+  .metrics-open .mission {
+    width: 7.5rem;
+  }
+  .metrics-open .mission-overlay > button {
+    align-self: flex-end;
   }
 }

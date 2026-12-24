@@ -7,13 +7,14 @@ import {
   ChartColumn,
   Eye,
   EyeOff,
+  Image,
+  Map as MapIcon,
   MoveHorizontal,
   MoveVertical,
   RotateCcw,
   StepBack,
   StepForward,
   Route,
-  SlidersHorizontal,
   X,
 } from 'lucide-react';
 import bankUrl from '../../../../data/models/continuous-speed-bank.json?url';
@@ -195,7 +196,6 @@ const sceneLayers = {
   guide: 'Route guide',
   grid: 'Grid',
   collisions: 'Collisions',
-  minimap: 'Minimap',
 };
 
 function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths, costColors) {
@@ -351,6 +351,7 @@ function Simulation({ bank, running }) {
   const [state, setState] = useState(startMission);
   const [visibilityOpen, setVisibilityOpen] = useState(false);
   const [metricsOpen, setMetricsOpen] = useState(false);
+  const [minimapOpen, setMinimapOpen] = useState(true);
   const [visibility, setVisibility] = useState(() =>
     Object.fromEntries(Object.keys(sceneLayers).map((key) => [key, key !== 'infeasible'])),
   );
@@ -459,84 +460,93 @@ function Simulation({ bank, running }) {
         </span>
       </header>
       <figure className={`highway-figure${state.complete ? ' mission-finished' : ''}`}>
-        {visibility.minimap && (
-          <nav className="mission" aria-label={`${mission.name} mission`}>
-            <svg
-              viewBox={wide ? mission.wideView : mission.detailView}
-              role="img"
-              aria-label={`${mission.name} street map and current position`}
-            >
-              {streetLayers[road.mission]}
-              <polyline
-                points={road.overview}
-                fill="none"
-                stroke="var(--color-text-accent)"
-                strokeWidth={mission.routeWidth}
-                strokeLinejoin="round"
-              />
-              <circle cx={here.x} cy={here.y} r={mission.marker[wide ? 0 : 1]} fill="black" />
-            </svg>
-            <select
-              aria-label="Jump to leg"
-              value={leg}
-              disabled={state.complete}
-              onChange={(event) => jumpToLeg(Number(event.target.value))}
-            >
-              {road.legs.map((item, i) => (
-                <option key={i} value={i}>
-                  {i + 1}.{' '}
-                  {road.mission === 'davis' && i === 0
-                    ? 'Highway pass'
-                    : road.mission === 'davis' && i === road.legs.length - 1
-                      ? 'Freeway return'
-                      : item.name}
-                </option>
-              ))}
-            </select>
-            <section className="mission-leg-controls" aria-label="Leg navigation">
-              <IconButton
-                className="highway-scene-button"
-                label="Previous leg"
-                icon={<StepBack size={16} />}
-                isDisabled={state.complete || leg <= 0}
-                onClick={() => jumpToLeg(leg - 1)}
-              />
-              <IconButton
-                className="highway-scene-button"
-                label="Next leg"
-                icon={<StepForward size={16} />}
-                isDisabled={state.complete}
-                onClick={() => jumpToLeg(leg + 1)}
-              />
-            </section>
-            <select
-              aria-label="Mission route"
-              value={road.mission}
-              onChange={(event) => setState(startMission(0, event.target.value))}
-            >
-              {Object.entries(missions).map(([id, { name }]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </nav>
-        )}
+        <section className="mission-overlay" aria-label="Minimap">
+          {minimapOpen && (
+            <nav className="mission" aria-label={`${mission.name} mission`}>
+              <svg
+                viewBox={wide ? mission.wideView : mission.detailView}
+                role="img"
+                aria-label={`${mission.name} street map and current position`}
+              >
+                {streetLayers[road.mission]}
+                <polyline
+                  points={road.overview}
+                  fill="none"
+                  stroke="var(--color-text-accent)"
+                  strokeWidth={mission.routeWidth}
+                  strokeLinejoin="round"
+                />
+                <circle cx={here.x} cy={here.y} r={mission.marker[wide ? 0 : 1]} fill="black" />
+              </svg>
+              <select
+                aria-label="Jump to leg"
+                value={leg}
+                disabled={state.complete}
+                onChange={(event) => jumpToLeg(Number(event.target.value))}
+              >
+                {road.legs.map((item, i) => (
+                  <option key={i} value={i}>
+                    {i + 1}.{' '}
+                    {road.mission === 'davis' && i === 0
+                      ? 'Highway pass'
+                      : road.mission === 'davis' && i === road.legs.length - 1
+                        ? 'Freeway return'
+                        : item.name}
+                  </option>
+                ))}
+              </select>
+              <section className="mission-leg-controls" aria-label="Leg navigation">
+                <IconButton
+                  className="highway-scene-button"
+                  label="Previous leg"
+                  icon={<StepBack size={16} />}
+                  isDisabled={state.complete || leg <= 0}
+                  onClick={() => jumpToLeg(leg - 1)}
+                />
+                <IconButton
+                  className="highway-scene-button"
+                  label="Next leg"
+                  icon={<StepForward size={16} />}
+                  isDisabled={state.complete}
+                  onClick={() => jumpToLeg(leg + 1)}
+                />
+              </section>
+              <select
+                aria-label="Mission route"
+                value={road.mission}
+                onChange={(event) => setState(startMission(0, event.target.value))}
+              >
+                {Object.entries(missions).map(([id, { name }]) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </nav>
+          )}
+          <IconButton
+            className="highway-scene-button"
+            label={minimapOpen ? 'Hide minimap' : 'Show minimap'}
+            icon={<MapIcon size={16} />}
+            aria-expanded={minimapOpen}
+            onClick={() => setMinimapOpen((open) => !open)}
+          />
+        </section>
         <canvas
           ref={canvas}
           role="img"
           aria-label="Top-down neighborhood street with moving traffic, candidate trajectories and the selected orange trajectory"
         />
-        <Button
+        <IconButton
           className="highway-visibility-trigger highway-scene-button"
           label="Scene visibility"
-          icon={<SlidersHorizontal size={16} />}
+          icon={<Image size={16} />}
           aria-expanded={visibilityDrawerOpen}
           aria-controls="scene-visibility-panel"
           isDisabled={state.complete}
           onClick={() => setVisibilityOpen(true)}
         />
-        <Button
+        <IconButton
           className="highway-metrics-trigger highway-scene-button"
           label={metricsOpen ? 'Hide metrics' : 'Show metrics'}
           icon={<ChartColumn size={16} />}
