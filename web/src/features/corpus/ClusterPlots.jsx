@@ -35,6 +35,7 @@ export default function ClusterPlots({
   }, [representatives]);
   const camera = useMemo(() => prepareStoryCamera(bounds, tracks), [bounds, tracks]);
   const canvas = useRef(null);
+  const hasOpening = Boolean(opening);
   useLayoutEffect(() => {
     const surface = canvas.current;
     const colors = sceneColors(surface);
@@ -44,7 +45,9 @@ export default function ClusterPlots({
     trails.width = 0;
     const length = bounds.max[0] - bounds.min[0];
     const breadth = bounds.max[1] - bounds.min[1];
+    const fadeDuration = 700;
     let frame = 0,
+      carOpacity = playing || hasOpening ? 0 : 1,
       width,
       height,
       context,
@@ -61,14 +64,9 @@ export default function ClusterPlots({
       context.transform(0, -scale, -scale, 0, 0, 0);
       context.drawImage(trails, bounds.min[0], bounds.min[1], length, breadth);
       poses.forEach(([x, y, heading], index) => {
-        const overlap = poses.reduce(
-          (sum, [otherX, otherY], other) =>
-            other === index ? sum : sum + 1 - ease(0, 3.5, Math.hypot(x - otherX, y - otherY)),
-          0,
-        );
         drawVehicle(context, x, y, heading, colors, {
           body: tracks[index].color,
-          opacity: 1 / (1 + overlap * 0.36),
+          opacity: carOpacity,
         });
       });
       context.restore();
@@ -107,9 +105,13 @@ export default function ClusterPlots({
 
     const start = now();
     const stopProgress =
-      playing && duration > 0 ? startPhaseProgress('Playing paths', duration, start) : null;
+      playing && duration > 0
+        ? startPhaseProgress('Playing paths', duration + fadeDuration, start)
+        : null;
     function advance(_, timestamp) {
-      frame = Math.min(last, (Math.max(0, timestamp - start) * catalog.sampleRate) / 1000);
+      const elapsed = Math.max(0, timestamp - start);
+      carOpacity = ease(0, fadeDuration, elapsed);
+      frame = Math.min(last, (Math.max(0, elapsed - fadeDuration) * catalog.sampleRate) / 1000);
       draw();
       if (frame < last) request = requestFrame(advance);
     }
@@ -119,7 +121,7 @@ export default function ClusterPlots({
       cancelFrame(request);
       stopProgress?.();
     };
-  }, [bounds, camera, catalog, playing, startPhaseProgress, tracks]);
+  }, [bounds, camera, catalog, hasOpening, playing, startPhaseProgress, tracks]);
 
   return (
     <section className="cluster-scene-stage" aria-label="Recorded path playback">

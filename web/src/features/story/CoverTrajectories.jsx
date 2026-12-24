@@ -6,10 +6,7 @@ import {
 } from '../../visualization/trajectoryDrawing.js';
 import { prepareCanvas } from '../../visualization/useSceneCanvas.js';
 import { loadStoryJson } from '../../story/preloadStory.js';
-import { useLayoutEffect, useRef, useState } from 'react';
-import { Card } from '@astryxdesign/core/Card';
-import ActionPlot from '../fit/ActionPlot.jsx';
-import plotBounds from '../../visualization/plotBounds.js';
+import { useLayoutEffect, useRef } from 'react';
 import continuousUrl from '../../../../data/models/continuous-speed-bank.json?url';
 import {
   continuousSpeedCoefficients,
@@ -27,42 +24,6 @@ const scale = 7.5;
 const transitionDuration = 4500;
 const tourSize = 32;
 const trajectoryDuration = 5000;
-const actionNames = ['Acceleration', 'Curvature'];
-const actionUnits = ['m/s²', 'm⁻¹'];
-const emptyProfile = { fitted: [], bounds: [0, -1, 5, 1] };
-
-function CoefficientCard({ name, values }) {
-  return (
-    <Card className="highway-chart-card story-cover-coefficients" variant="muted" padding={1}>
-      <table aria-label={`${name} polynomial coefficients`}>
-        <thead>
-          <tr>
-            {[0, 1, 2, 3].map((column) => (
-              <th scope="col" key={column}>
-                c<sub>{column}</sub>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            {[0, 1, 2, 3].map((column) => {
-              const value = values?.[column];
-              const rounded = value === undefined ? null : Math.abs(value).toFixed(2);
-              return (
-                <td key={column}>
-                  {rounded === null
-                    ? '—'
-                    : `${value < 0 && rounded !== '0.00' ? '−' : '+'}${rounded}`}
-                </td>
-              );
-            })}
-          </tr>
-        </tbody>
-      </table>
-    </Card>
-  );
-}
 // Use the decoded action, not coefficient magnitude: the decoder has an offset.
 function actionMagnitude(bank, coefficients) {
   const { offset, modes } = bank.decoder;
@@ -295,7 +256,6 @@ function drawParticles(context, bank, dictionary, weights, time, particles, spri
 export default function CoverTrajectories() {
   const canvas = useRef(null);
   const elapsed = useRef(0);
-  const [readout, setReadout] = useState(null);
 
   useLayoutEffect(() => {
     const surface = canvas.current;
@@ -382,20 +342,10 @@ export default function CoverTrajectories() {
       if (displayedFocus !== focus) {
         displayedFocus = focus;
         const { coefficients } = focus;
-        const profiles = [[], []];
-        for (let t = 0; t < bank.frames; t++) {
-          const action = [...bank.decoder.offset[t]];
-          coefficients.forEach((value, i) => {
-            action[0] += value * bank.decoder.modes[i][2 * t];
-            action[1] += value * bank.decoder.modes[i][2 * t + 1];
-          });
-          action.forEach((value, i) => profiles[i].push([t / bank.sample_rate_hz, value]));
-        }
         tableTransition = {
           start: time,
           fromValues: tableValues || coefficients,
           toValues: coefficients,
-          plots: profiles.map((fitted) => ({ fitted, bounds: plotBounds([fitted], true) })),
           fromSpeed: displayedInitialSpeed ?? focus.initialSpeed,
         };
       }
@@ -407,12 +357,6 @@ export default function CoverTrajectories() {
           (value, i) =>
             tableTransition.fromValues[i] + (value - tableTransition.fromValues[i]) * progress,
         );
-        setReadout({
-          values: tableValues,
-          plots: tableTransition.plots,
-          progress,
-          seconds: (bank.frames - 1) / bank.sample_rate_hz,
-        });
       }
       displayedInitialSpeed = tableTransition
         ? tableTransition.fromSpeed +
@@ -452,7 +396,6 @@ export default function CoverTrajectories() {
             ? 1
             : 0;
       const position = progress * (points.length - 1);
-      const index = Math.min(points.length - 2, Math.floor(position));
       const [x, y, heading] = trajectoryPose(points, headings, position);
       const rear = [x, y];
       const focusX = origin[0] - y * scale;
@@ -461,8 +404,7 @@ export default function CoverTrajectories() {
       context.translate(...origin);
       context.transform(0, -scale, -scale, 0, 0, 0);
       drawTrails(context, colors, {
-        past: [...points.slice(0, index + 1), rear],
-        future: [rear, ...points.slice(index + 1)],
+        future: points,
         paint: colors.accent,
       });
       drawVehicle(context, ...rear, heading, colors, {
@@ -553,37 +495,14 @@ export default function CoverTrajectories() {
   }, []);
 
   return (
-    <>
-      <figure className="story-cover-art">
-        <canvas
-          ref={canvas}
-          width={width}
-          height={height}
-          role="img"
-          aria-label="A magnifying glass follows a white car among grey cars. Its past path is grey and its future path is orange. The plots and coefficient cards show its modeled actions."
-        />
-      </figure>
-      <section className="story-cover-actions" aria-label="Highlighted trajectory actions">
-        {actionNames.map((name, channel) => {
-          const title = `${name} (${actionUnits[channel]})`;
-          const seconds = readout?.seconds ?? trajectoryDuration / 1000;
-          return (
-            <section className="story-cover-action" key={name}>
-              <ActionPlot
-                title={title}
-                seconds={seconds}
-                {...(readout?.plots[channel] ?? emptyProfile)}
-                progress={readout?.progress}
-                label={`${title} over ${seconds} seconds for the highlighted car.`}
-              />
-              <CoefficientCard
-                name={name}
-                values={readout?.values.slice(channel * 4, channel * 4 + 4)}
-              />
-            </section>
-          );
-        })}
-      </section>
-    </>
+    <figure className="story-cover-art">
+      <canvas
+        ref={canvas}
+        width={width}
+        height={height}
+        role="img"
+        aria-label="A magnifying glass follows a white car among grey cars. Its full path is orange."
+      />
+    </figure>
   );
 }

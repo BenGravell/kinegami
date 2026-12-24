@@ -514,7 +514,7 @@ footer a {
 
 .story-cover {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
   row-gap: var(--spacing-2);
   align-items: stretch;
 }
@@ -550,51 +550,6 @@ footer a {
   min-width: 0;
   min-height: 0;
   height: 100%;
-}
-
-.story-cover-actions {
-  --fit-ink: var(--color-text-accent);
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--spacing-2);
-  min-inline-size: 0;
-}
-
-.story-cover-action {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  gap: var(--spacing-1);
-  min-inline-size: 0;
-}
-
-.story-cover-action .fit-action-plot {
-  block-size: clamp(5rem, 19dvh, 12rem);
-  margin: 0;
-}
-
-.story-cover-action .fit-action-plot figcaption {
-  color: var(--color-text-accent);
-}
-
-.story-cover-coefficients table {
-  inline-size: 100%;
-  table-layout: fixed;
-  border-collapse: collapse;
-  color: var(--color-text-accent);
-  font-variant-numeric: tabular-nums;
-  font-size: clamp(0.625rem, 7cqi, var(--font-size-sm));
-  text-align: center;
-}
-
-.story-cover-coefficients th {
-  font-weight: normal;
-}
-
-.story-cover-coefficients td {
-  font-size: clamp(0.625rem, 7cqi, var(--font-size-lg));
-  font-weight: 700;
-  white-space: nowrap;
 }
 
 .story-cover-playback {
@@ -1277,11 +1232,7 @@ footer a {
   }
 
   .story-spread.story-cover {
-    grid-template-rows: auto minmax(0, 1fr) auto;
-  }
-
-  .story-cover-actions {
-    padding-block-end: var(--spacing-1);
+    grid-template-rows: auto minmax(0, 1fr);
   }
 
   .story-spread.story-fit .story-intro {
@@ -1296,7 +1247,6 @@ footer a {
 
   .story-spread .story-intro,
   .story-cover-art,
-  .story-cover-actions,
   .fit-scene {
     padding-inline: max(var(--spacing-3), env(safe-area-inset-left))
       max(var(--spacing-3), env(safe-area-inset-right));
@@ -1342,7 +1292,7 @@ footer a {
   }
 
   .story-spread.story-cover {
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr);
   }
 
   .story-spread .story-intro {
