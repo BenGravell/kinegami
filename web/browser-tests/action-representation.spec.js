@@ -94,7 +94,7 @@ test('move through four representations to storage and Finding Lagom', async ({ 
     const plot = page.locator('.payload-plot');
     await expect(plot.locator('.plot-title')).toHaveText([
       'Mean position error across all windows',
-      'Mean RMS jerk (m/s³)',
+      'Mean RMS jerk across all windows (m/s³)',
       'Payload size (bytes)',
     ]);
     await expect(page.locator('.payload-scrubber output')).toHaveText('32 bytes');

@@ -71,7 +71,7 @@ function PayloadPlot({ rows, selected, select }) {
       value: (d, key) => d[key],
     },
     {
-      title: 'Mean RMS jerk (m/s³)',
+      title: 'Mean RMS jerk across all windows (m/s³)',
       ticks: jerkTicks,
       top: 93 + panelHeight,
       bottom: height - 67,
