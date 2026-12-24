@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { guppyColor } from '../src/colormaps/guppy.js';
 
 test('planner layers repaint independently while paused and after resizing', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 850 });
@@ -34,22 +33,19 @@ test('planner layers repaint independently while paused and after resizing', asy
   const infeasible = page
     .locator('.highway-visibility-desktop')
     .getByRole('button', { name: 'Infeasible trajectories', exact: true });
-  const whiskers = page.locator('.highway-cost-chart line:not(.highway-cost-reference)');
-  const feasibleCount = await whiskers.count();
-  const whiskerColors = () =>
-    whiskers.evaluateAll((lines) => lines.map((line) => getComputedStyle(line).stroke).sort());
-  const feasibleColors = await whiskerColors();
-  const blue = guppyColor(0.15);
-  expect(feasibleColors).toContain(guppyColor(0.881));
-  expect(feasibleColors).toContain(blue);
+  const dots = page.locator('.highway-cost-chart [data-cost-term="progress"] .highway-cost-dot');
+  const candidateCount = () =>
+    dots.evaluateAll((marks) =>
+      marks.reduce((count, mark) => count + Number(mark.dataset.count), 0),
+    );
+  const feasibleCount = await candidateCount();
+  expect(feasibleCount).toBeGreaterThan(0);
   await expect(infeasible).toHaveAttribute('aria-pressed', 'false');
   await infeasible.click();
   expect(await image()).not.toBe(original);
-  expect(await whiskers.count()).toBeGreaterThan(feasibleCount);
-  const allColors = await whiskerColors();
-  expect(allColors).toEqual(
-    [...feasibleColors, ...Array(allColors.length - feasibleColors.length).fill(blue)].sort(),
-  );
+  expect(await candidateCount()).toBeGreaterThan(feasibleCount);
+  const dotColors = () =>
+    dots.evaluateAll((marks) => marks.map((mark) => getComputedStyle(mark).fill));
   const toggleColors = () =>
     infeasible.evaluate((button) => {
       const { color, backgroundColor, borderColor } = getComputedStyle(button);
@@ -57,12 +53,13 @@ test('planner layers repaint independently while paused and after resizing', asy
     });
   await page.emulateMedia({ colorScheme: 'light' });
   const lightColors = await toggleColors();
+  const lightDotColors = await dotColors();
   await page.emulateMedia({ colorScheme: 'dark' });
   expect(await toggleColors()).toEqual(lightColors);
-  expect(await whiskerColors()).toEqual(allColors);
+  expect(await dotColors()).toEqual(lightDotColors);
   await infeasible.click();
   expect(await image()).toBe(original);
-  await expect(whiskers).toHaveCount(feasibleCount);
+  expect(await candidateCount()).toBe(feasibleCount);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect
     .poll(() =>
@@ -470,18 +467,68 @@ test('mission overlay fits without scrolling as the scene gets shorter', async (
   }
 });
 
-test('planner cost bars align with the acceleration plot and use the explanatory icons', async ({
+test('planner costs show four vertical swarms with icons and selected markers', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1366, height: 850 });
   await page.goto('/#highway');
   const chart = page.locator('.highway-cost-chart');
+  const primary = chart.locator('.highway-cost-primary');
   await expect(chart).toBeVisible();
   await expect(chart.locator('text')).toHaveCount(0);
-  const icons = ['arrow-up', 'fence', 'car-front', 'gauge'];
-  for (const icon of icons) {
+  await expect(chart.locator('line')).toHaveCount(0);
+  for (const icon of ['arrow-up', 'fence', 'car-front', 'gauge']) {
     await expect(chart.locator(`svg.lucide-${icon}`)).toBeVisible();
   }
+  await expect(primary).toHaveCount(0);
+
+  const playback = page.locator('.story-playback');
+  await playback.click();
+  await expect(primary).toHaveCount(4);
+  await playback.click();
+  await expect(chart.locator('line')).toHaveCount(0);
+
+  const swarms = chart.locator('[data-cost-term]');
+  await expect(swarms).toHaveCount(4);
+  for (const swarm of await swarms.all()) {
+    await expect(swarm.locator('.highway-cost-primary title')).toContainText('Selected');
+    const markStyles = await swarm.evaluate((column) => {
+      const track = column.querySelector('.highway-cost-track');
+      const dots = [...column.querySelectorAll('circle.highway-cost-dot')];
+      const carets = [...column.querySelectorAll('polygon.highway-cost-caret')];
+      const left = track.x.baseVal.value;
+      const right = left + track.width.baseVal.value;
+      return {
+        radii: [...new Set(dots.map((dot) => dot.r.baseVal.value))],
+        carets: carets.map((caret, index) => {
+          const [innerTop, outerTop, outerBottom, innerBottom] = Array.from(caret.points);
+          const rise = innerTop.y - outerTop.y;
+          const run = Math.abs(innerTop.x - outerTop.x);
+          const edge = index === 0 ? left : right;
+          return {
+            outside: index === 0 ? outerTop.x < edge : outerTop.x > edge,
+            parallelEdges:
+              innerTop.x === edge && innerBottom.x === edge && outerTop.x === outerBottom.x,
+            symmetric: innerTop.y === -innerBottom.y && outerTop.y === -outerBottom.y,
+            narrowHeight: innerBottom.y - innerTop.y,
+            outerAngle: (Math.atan2(run, rise) * 180) / Math.PI,
+          };
+        }),
+      };
+    });
+    expect(markStyles.radii).toEqual([expect.closeTo(2.2)]);
+    expect(markStyles.carets).toHaveLength(2);
+    for (const caret of markStyles.carets) {
+      expect(caret).toEqual({
+        outside: true,
+        parallelEdges: true,
+        symmetric: true,
+        narrowHeight: expect.closeTo(2 * markStyles.radii[0]),
+        outerAngle: expect.closeTo(60),
+      });
+    }
+  }
+
   for (const viewport of [
     { width: 1366, height: 850 },
     { width: 1024, height: 768 },
@@ -490,78 +537,43 @@ test('planner cost bars align with the acceleration plot and use the explanatory
   ]) {
     await page.setViewportSize(viewport);
     if (viewport.width === 390) await page.getByRole('button', { name: 'Show metrics' }).click();
-    const square = await page
-      .locator('.highway-gg-chart > rect')
-      .evaluate((rect) => rect.getBoundingClientRect().toJSON());
-    const bars = await chart
-      .locator('g > rect:first-of-type')
-      .evaluateAll((rects) => rects.map((rect) => rect.getBoundingClientRect().toJSON()));
-    expect(bars).toHaveLength(4);
-    expect(Math.abs(square.width - square.height)).toBeLessThan(0.1);
-    for (const bar of bars) {
-      expect(Math.abs(bar.y - square.y)).toBeLessThan(0.1);
-      expect(Math.abs(bar.height - square.height)).toBeLessThan(0.1);
+    await expect(chart).toBeVisible();
+    const card = page.locator('.highway-chart-card').filter({ has: chart });
+    const boxes = { chart: await chart.boundingBox(), card: await card.boundingBox() };
+    expect(boxes.chart.x).toBeGreaterThanOrEqual(boxes.card.x);
+    expect(boxes.chart.x + boxes.chart.width).toBeLessThanOrEqual(
+      boxes.card.x + boxes.card.width + 0.1,
+    );
+    expect(boxes.card.x + boxes.card.width).toBeLessThanOrEqual(viewport.width);
+    const acceleration = await page.locator('.highway-gg-chart > rect').boundingBox();
+    for (const track of await chart.locator('.highway-cost-track').all()) {
+      const box = await track.boundingBox();
+      expect(Math.abs(box.y - acceleration.y)).toBeLessThan(1);
+      expect(Math.abs(box.height - acceleration.height)).toBeLessThan(1);
     }
   }
-  await page.setViewportSize({ width: 1366, height: 850 });
 
-  const playback = page.locator('.story-playback');
-  await playback.click();
-  await expect(chart.locator('.highway-cost-reference')).toHaveCount(4);
-  await playback.click();
-  const costGeometry = await chart.locator(':scope > g').evaluateAll((groups) =>
-    groups.map((group) => {
-      const [background, primary] = group.querySelectorAll(':scope > rect');
-      const whisker = group.querySelector(':scope > line:not(.highway-cost-reference)');
-      const reference = group.querySelector('.highway-cost-reference');
-      const number = (element, attribute) => Number(element.getAttribute(attribute));
-      return {
-        backgroundWidth: number(background, 'width'),
-        primaryWidth: number(primary, 'width'),
-        primaryLeft: number(primary, 'x'),
-        primaryTop: number(primary, 'y'),
-        whiskerStart: number(whisker, 'x1'),
-        whiskerEnd: number(whisker, 'x2'),
-        referenceStart: number(reference, 'x1'),
-        referenceEnd: number(reference, 'x2'),
-        referenceTop: number(reference, 'y1'),
-        referenceBottom: number(reference, 'y2'),
-        referenceColor: getComputedStyle(reference).stroke,
-        primaryColor: getComputedStyle(primary).fill,
-      };
-    }),
-  );
-  for (const bar of costGeometry) {
-    const gap = bar.whiskerStart - bar.primaryLeft - bar.primaryWidth;
-    const whiskerWidth = bar.whiskerEnd - bar.whiskerStart;
-    expect(gap).toBeGreaterThan(0);
-    expect(bar.primaryWidth / bar.backgroundWidth).toBeCloseTo(0.3);
-    expect(whiskerWidth / bar.backgroundWidth).toBeCloseTo(0.3);
-    expect(bar.primaryWidth).toBeCloseTo(whiskerWidth);
-    expect(bar.referenceStart).toBe(bar.primaryLeft);
-    expect(bar.referenceEnd).toBe(bar.whiskerEnd);
-    expect(bar.referenceTop).toBe(bar.primaryTop);
-    expect(bar.referenceBottom).toBe(bar.primaryTop);
-    expect(bar.referenceColor).toBe(bar.primaryColor);
-  }
   const costColors = () =>
-    chart.locator('g > rect, g > line').evaluateAll((elements) =>
-      elements.map((element) => {
-        const { fill, stroke } = getComputedStyle(element);
-        return { fill, stroke };
-      }),
-    );
+    chart
+      .locator(
+        '.lucide, .highway-cost-track, .highway-cost-primary, .highway-cost-caret, .highway-cost-dot',
+      )
+      .evaluateAll((marks) =>
+        marks.map((mark) => {
+          const { fill, stroke } = getComputedStyle(mark);
+          return { fill, stroke };
+        }),
+      );
   await page.emulateMedia({ colorScheme: 'light' });
   const lightColors = await costColors();
   await page.emulateMedia({ colorScheme: 'dark' });
   expect(await costColors()).toEqual(lightColors);
 
+  await page.setViewportSize({ width: 1366, height: 850 });
   await page.getByRole('button', { name: 'About the planner' }).click();
   await page.getByRole('button', { name: 'About the cost function' }).click();
   const about = page.locator('#highway-about');
-  for (const icon of icons) {
-    await expect(about.locator(`svg.lucide-${icon}`)).toBeVisible();
-  }
+  await expect(about.getByText('Orange markers', { exact: false })).toBeVisible();
 });
 
 test('planner info icon matches the heading capital height and alignment', async ({ page }) => {

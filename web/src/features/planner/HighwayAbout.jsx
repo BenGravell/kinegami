@@ -69,10 +69,10 @@ export default function HighwayAbout() {
         className="highway-details"
       >
         <Text as="p" type="body">
-          The cost chart uses four icons to show the terms that make up the score. Higher bars
-          indicate more progress or lower penalties. The whiskers show the individual candidate
-          values, using the same colors as the trajectories. Each orange line marks the selected
-          trajectory's value across the whiskers.
+          Each column shows one contribution to the score. Higher dots indicate more progress or
+          lower penalties. Penalty columns use a logarithmic scale to show small differences near
+          zero. Dots show candidate values and can group nearby values. Orange markers at the sides
+          show the selected trajectory.
         </Text>
         <List density="compact" edge="flush">
           {plannerCostTerms.map(({ term, Icon, description }) => (

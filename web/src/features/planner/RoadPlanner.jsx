@@ -28,7 +28,7 @@ import {
 } from '../../visualization/trajectoryDrawing.js';
 import useSceneCanvas from '../../visualization/useSceneCanvas.js';
 import { candidateCostColors } from './candidateCostColors.js';
-import { plannerCostTerms } from './costTerms.js';
+import CostSwarm from './CostSwarm.jsx';
 import { crossingTraffic, speedLimit, trafficPose } from './roadPlanner.js';
 import { missions, startMission, stepMission, worldPose } from './mission.js';
 
@@ -59,11 +59,6 @@ const metricPlotHeight = 100;
 const metricPlotTop = 5;
 const metricPlotBottom = metricPlotTop + metricPlotHeight;
 const plotOffset = (g) => (metricPlotHeight / 2) * Math.max(-1, Math.min(1, g / accelerationLimit));
-const costBarSlotWidth = metricChartWidth / plannerCostTerms.length;
-const costBarInset = 2;
-const costBarWidth = costBarSlotWidth - 2 * costBarInset;
-const primaryCostBarWidth = costBarWidth * 0.3;
-const costWhiskerStart = costBarSlotWidth - costBarInset - primaryCostBarWidth;
 const metricIconSize = 32;
 const speedGaugeMax = speedLimit * 1.25;
 
@@ -97,150 +92,76 @@ function DistanceIcon() {
   );
 }
 
-function PlannerMetrics({ ego, terms, candidates, costColors, trail }) {
+function AccelerationChart({ ego, trail }) {
   const longitudinal = (ego.longitudinalAcceleration ?? 0) / 9.81;
   const lateral = (ego.lateralAcceleration ?? 0) / 9.81;
-  const costBarFraction = (value, term, limit) => {
-    const fraction = Math.max(0, Math.min(1, value / limit));
-    return term === 'progress' ? fraction : 1 - fraction;
-  };
   return (
-    <>
-      <Card className="highway-chart-card" variant="muted" padding={2}>
-        <span className="highway-metric-label">Acceleration</span>
-        <svg
-          className="highway-gg-chart"
-          viewBox={metricChartViewBox}
-          role="img"
-          aria-label={`Acceleration: longitudinal ${longitudinal.toFixed(2)} g, lateral ${lateral.toFixed(2)} g. Plot limits ±${accelerationLimit} g.`}
-        >
-          <rect
-            x="55"
-            y={metricPlotTop}
-            width={metricPlotHeight}
-            height={metricPlotHeight}
-            fill="white"
+    <Card className="highway-chart-card" variant="muted" padding={2}>
+      <span className="highway-metric-label">Acceleration</span>
+      <svg
+        className="highway-gg-chart"
+        viewBox={metricChartViewBox}
+        role="img"
+        aria-label={`Acceleration: longitudinal ${longitudinal.toFixed(2)} g, lateral ${lateral.toFixed(2)} g. Plot limits ±${accelerationLimit} g.`}
+      >
+        <rect
+          x="55"
+          y={metricPlotTop}
+          width={metricPlotHeight}
+          height={metricPlotHeight}
+          fill="white"
+          stroke="var(--color-border)"
+        />
+        {accelerationRings.map((g) => (
+          <circle
+            key={g}
+            cx="105"
+            cy="55"
+            r={plotOffset(g)}
+            fill="none"
             stroke="var(--color-border)"
           />
-          {accelerationRings.map((g) => (
-            <circle
-              key={g}
-              cx="105"
-              cy="55"
-              r={plotOffset(g)}
-              fill="none"
-              stroke="var(--color-border)"
-            />
-          ))}
-          <path d="M55 55h100 M105 5v100" stroke="var(--color-border)" />
-          {trail.map((point, index) => (
-            <circle
-              key={index}
-              cx={105 + plotOffset(point.lateral)}
-              cy={55 - plotOffset(point.longitudinal)}
-              r="3"
-              fill="var(--color-text-secondary)"
-              opacity={1 - (trail.length - index) / accelerationTrailSamples}
-            />
-          ))}
+        ))}
+        <path d="M55 55h100 M105 5v100" stroke="var(--color-border)" />
+        {trail.map((point, index) => (
           <circle
-            cx={105 + plotOffset(lateral)}
-            cy={55 - plotOffset(longitudinal)}
-            r="5"
-            fill="var(--color-text-accent)"
+            key={index}
+            cx={105 + plotOffset(point.lateral)}
+            cy={55 - plotOffset(point.longitudinal)}
+            r="3"
+            fill="var(--color-text-secondary)"
+            opacity={1 - (trail.length - index) / accelerationTrailSamples}
           />
-          <MoveHorizontal
-            x={(metricChartWidth - metricIconSize) / 2}
-            y={metricPlotBottom + 3}
-            size={metricIconSize}
-            aria-hidden="true"
-          />
-          <MoveVertical
-            x={19}
-            y={metricPlotTop + (metricPlotHeight - metricIconSize) / 2}
-            size={metricIconSize}
-            aria-hidden="true"
-          />
-          <text x="49" y="14" textAnchor="end" dominantBaseline="middle">
-            +{accelerationLimit}g
-          </text>
-          <text x="35" y="125" textAnchor="middle" dominantBaseline="middle">
-            −{accelerationLimit}g
-          </text>
-          <text x="155" y="125" textAnchor="middle" dominantBaseline="middle">
-            +{accelerationLimit}g
-          </text>
-        </svg>
-      </Card>
-      <Card className="highway-chart-card" variant="muted" padding={2}>
-        <span className="highway-metric-label">Costs</span>
-        <svg
-          className="highway-cost-chart"
-          viewBox={metricChartViewBox}
-          role="img"
-          aria-label="Costs for the selected trajectory and candidate trajectories, from left to right: progress, road safety, traffic safety, and speed limit. Higher bars indicate more progress or lower penalties. Fixed limits are 100 for progress and speed limit penalty, and 50,000 for each safety penalty."
-        >
-          {plannerCostTerms.map(({ label, term, limit, Icon }, index) => {
-            const selectedHeight = terms
-              ? metricPlotHeight * costBarFraction(terms[term], term, limit)
-              : 0;
-            const selectedTop = metricPlotBottom - selectedHeight;
-            return (
-              <g key={term} transform={`translate(${index * costBarSlotWidth} 0)`}>
-                <title>{label}</title>
-                <rect
-                  x={costBarInset}
-                  y={metricPlotTop}
-                  width={costBarWidth}
-                  height={metricPlotHeight}
-                  fill="white"
-                />
-                <rect
-                  x={costBarInset}
-                  y={selectedTop}
-                  width={primaryCostBarWidth}
-                  height={selectedHeight}
-                  fill="var(--color-text-accent)"
-                />
-                {candidates.map((path, candidateIndex) => {
-                  const y =
-                    metricPlotBottom -
-                    metricPlotHeight * costBarFraction(path.costTerms[term], term, limit);
-                  return (
-                    <line
-                      key={candidateIndex}
-                      x1={costWhiskerStart}
-                      x2={costBarSlotWidth - costBarInset}
-                      y1={y}
-                      y2={y}
-                      stroke={costColors.get(path)}
-                      strokeWidth="0.5"
-                    />
-                  );
-                })}
-                {terms && (
-                  <line
-                    className="highway-cost-reference"
-                    x1={costBarInset}
-                    x2={costBarSlotWidth - costBarInset}
-                    y1={selectedTop}
-                    y2={selectedTop}
-                    stroke="var(--color-text-accent)"
-                    strokeWidth="1.5"
-                  />
-                )}
-                <Icon
-                  x={(costBarSlotWidth - metricIconSize) / 2}
-                  y={metricPlotBottom + 3}
-                  size={metricIconSize}
-                  aria-hidden="true"
-                />
-              </g>
-            );
-          })}
-        </svg>
-      </Card>
-    </>
+        ))}
+        <circle
+          cx={105 + plotOffset(lateral)}
+          cy={55 - plotOffset(longitudinal)}
+          r="5"
+          fill="var(--color-text-accent)"
+        />
+        <MoveHorizontal
+          x={(metricChartWidth - metricIconSize) / 2}
+          y={metricPlotBottom + 3}
+          size={metricIconSize}
+          aria-hidden="true"
+        />
+        <MoveVertical
+          x={19}
+          y={metricPlotTop + (metricPlotHeight - metricIconSize) / 2}
+          size={metricIconSize}
+          aria-hidden="true"
+        />
+        <text x="49" y="14" textAnchor="end" dominantBaseline="middle">
+          +{accelerationLimit}g
+        </text>
+        <text x="35" y="125" textAnchor="middle" dominantBaseline="middle">
+          −{accelerationLimit}g
+        </text>
+        <text x="155" y="125" textAnchor="middle" dominantBaseline="middle">
+          +{accelerationLimit}g
+        </text>
+      </svg>
+    </Card>
   );
 }
 
@@ -512,13 +433,8 @@ function Simulation({ bank, running }) {
             secondaryLabel="To Next Leg"
             secondaryValue={legRemaining.toLocaleString()}
           />
-          <PlannerMetrics
-            ego={ego}
-            terms={plan?.best.costTerms}
-            candidates={visiblePaths}
-            costColors={costColors}
-            trail={state.accelerationTrail ?? []}
-          />
+          <AccelerationChart ego={ego} trail={state.accelerationTrail ?? []} />
+          <CostSwarm selected={plan?.best} candidates={visiblePaths} costColors={costColors} />
         </section>
         <span className="highway-collision-status" role="status">
           {state.collision ? 'Collision' : ''}
