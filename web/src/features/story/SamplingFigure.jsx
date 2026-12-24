@@ -63,7 +63,7 @@ function PayloadPlot({ rows, selected, select }) {
   const cx = x(selected);
   const panels = [
     {
-      title: `Mean error across ${windowCount} windows`,
+      title: 'Mean position error across all windows',
       ticks: compact ? errorTicks.filter((_, i) => i % 2 === 0 || i === 5) : errorTicks,
       top: 34,
       bottom: 34 + panelHeight,

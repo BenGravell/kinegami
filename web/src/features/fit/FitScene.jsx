@@ -146,7 +146,7 @@ export default function FitScene({
           <dd>{metric}</dd>
         </section>
         <section className="fit-error">
-          <dt>Mean error across all windows</dt>
+          <dt>Mean position error across all windows</dt>
           <dd>{(error * 100).toFixed(2)} cm</dd>
         </section>
         {jerk !== undefined && (
@@ -170,7 +170,7 @@ export default function FitScene({
           edges={histogram.edges_m}
           label={
             jerkCounts
-              ? 'Mean path error (m)'
+              ? 'Mean position error (m)'
               : `Mean position error (m) across ${histogram.windows.toLocaleString('en-US')} windows`
           }
         />

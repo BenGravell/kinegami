@@ -93,7 +93,7 @@ test('move through four representations to storage and Finding Lagom', async ({ 
     await expect(page).toHaveURL(/#good-representation(?:\/polynomials)?$/);
     const plot = page.locator('.payload-plot');
     await expect(plot.locator('.plot-title')).toHaveText([
-      'Mean error across 482,970 windows',
+      'Mean position error across all windows',
       'Mean RMS jerk (m/s³)',
       'Payload size (bytes)',
     ]);
