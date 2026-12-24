@@ -51,6 +51,7 @@ function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgre
       progress={transition.progress}
       metricLabel="Coefficients"
       metric={Math.round(transition.terms)}
+      coefficients={model.coefficients}
       error={transition.error}
       jerk={transition.jerk}
       counts={transition.counts}

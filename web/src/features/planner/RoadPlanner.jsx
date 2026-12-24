@@ -194,8 +194,9 @@ const sceneLayers = {
   markings: 'Lane markings',
   guide: 'Route guide',
   grid: 'Grid',
-  collisions: 'Collisions',
 };
+
+const hiddenByDefault = new Set(['selected', 'infeasible', 'guide']);
 
 function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths, costColors) {
   const { ego, road, traffic, plan } = state;
@@ -242,13 +243,24 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
     ctx.setLineDash([]);
   }
   if (visibility.guide) {
-    strokePath(
-      ctx,
-      Array.from({ length: 122 }, (_, i) => project([ego.x + i, 0])),
-      colors.accent,
-      0.7,
-      0.25,
-    );
+    const guide = Array.from({ length: 122 }, (_, i) => project([ego.x + i, 0]));
+    strokePath(ctx, guide, colors.secondary, 0.7, 0.35);
+
+    const spacing = 10;
+    const firstDot = Math.ceil(ego.x / spacing) * spacing;
+    ctx.save();
+    ctx.globalAlpha *= 0.75;
+    ctx.fillStyle = 'white';
+    ctx.strokeStyle = 'black';
+    ctx.lineWidth = 0.16;
+    for (let s = firstDot; s <= ego.x + guide.length - 1; s += spacing) {
+      const [x, y] = project([s, 0]);
+      ctx.beginPath();
+      ctx.arc(x, y, 0.4, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
   }
   const actors = [
     ...traffic.map((actor) => pose(trafficPose(actor, road))),
@@ -284,19 +296,6 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
     }
   }
   if (visibility.ego) drawVehicle(ctx, car.x, car.y, car.heading, colors, { body: colors.accent });
-  if (visibility.collisions) {
-    for (const collision of state.collisions ?? []) {
-      ctx.beginPath();
-      ctx.arc(...project([collision.x, collision.y]), 2, 0, 2 * Math.PI);
-      ctx.strokeStyle = colors.collision;
-      ctx.fillStyle = colors.collision;
-      ctx.lineWidth = 0.3;
-      ctx.globalAlpha = 0.35;
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.stroke();
-    }
-  }
 }
 
 const streetLayers = Object.fromEntries(
@@ -352,7 +351,7 @@ function Simulation({ bank, running }) {
   const [metricsOpen, setMetricsOpen] = useState(false);
   const [minimapOpen, setMinimapOpen] = useState(true);
   const [visibility, setVisibility] = useState(() =>
-    Object.fromEntries(Object.keys(sceneLayers).map((key) => [key, key !== 'infeasible'])),
+    Object.fromEntries(Object.keys(sceneLayers).map((key) => [key, !hiddenByDefault.has(key)])),
   );
   useEffect(() => {
     if (!running || state.complete) return undefined;
@@ -410,7 +409,14 @@ function Simulation({ bank, running }) {
             label="Speed"
             value={Math.round(ego.speed)}
             unit="m/s"
-            secondaryLabel="Limit"
+            secondaryLabel={
+              <span className="highway-limit-label">
+                <svg aria-hidden="true" width="0.7em" height="0.7em" viewBox="0 0 10 10">
+                  <path fill="black" d="M0 1H10L5 10Z" />
+                </svg>
+                Limit
+              </span>
+            }
             secondaryValue={Math.round(currentLimit * 10) / 10}
           />
           <KpiCard
@@ -425,9 +431,6 @@ function Simulation({ bank, running }) {
           <AccelerationChart ego={ego} trail={state.accelerationTrail ?? []} />
           <CostSwarm selected={plan?.best} candidates={visiblePaths} costColors={costColors} />
         </section>
-        <span className="highway-collision-status" role="status">
-          {state.collision ? 'Collision' : ''}
-        </span>
       </header>
       <figure className={`highway-figure${state.complete ? ' mission-finished' : ''}`}>
         <section className="mission-overlay" aria-label="Minimap">

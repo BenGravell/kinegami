@@ -80,6 +80,7 @@ export default function FitScene({
   samples,
   metricLabel,
   metric,
+  coefficients,
   payload,
   error,
   jerk,
@@ -162,6 +163,15 @@ export default function FitScene({
           payload ? 'Payload and distributions across windows' : 'Distribution across windows'
         }
       >
+        {coefficients && (
+          <ul className="fit-coefficients" aria-label="Coefficient values">
+            {coefficients.map((value, i) => (
+              <li key={i} title={String(value)}>
+                {value.toFixed(4).replace('-', '−')}
+              </li>
+            ))}
+          </ul>
+        )}
         {payload && <PayloadBits payload={payload} />}
         <Distribution
           max={histogramMax}

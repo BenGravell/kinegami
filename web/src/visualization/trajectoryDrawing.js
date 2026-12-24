@@ -31,7 +31,6 @@ export function sceneColors(canvas) {
     secondary: color('text-secondary'),
     border: color('border'),
     accent: color('text-accent'),
-    collision: color('story-collision'),
   };
 }
 
