@@ -31,7 +31,7 @@ import useSceneCanvas from '../../visualization/useSceneCanvas.js';
 import { candidateCostColors } from './candidateCostColors.js';
 import CostSwarm from './CostSwarm.jsx';
 import { crossingTraffic, speedLimit, trafficPose } from './roadPlanner.js';
-import { missions, startMission, stepMission, worldPose } from './mission.js';
+import { missions, startMission, stepMission, streetWidth, worldPose } from './mission.js';
 
 function predictionRibbon(points, heading) {
   if (!points.length) return [];
@@ -223,7 +223,7 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
   if (visibility.road) {
     for (const border of [true, false]) {
       for (const street of road.streets) {
-        const width = street.kind === 'motorway' ? 10.2 : street.oneWay ? 4.8 : 6.8;
+        const width = streetWidth(street);
         strokePath(
           ctx,
           street.points,

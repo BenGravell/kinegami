@@ -361,12 +361,17 @@ export function planHighway(bank, ego, traffic, road) {
     let roadInfeasible = false;
     let trafficInfeasible = false;
     for (const [i, [rearX, rearY]] of points.entries()) {
-      const [x, y] = carBodyCenter(rearX, rearY, ego.heading + path.rollout.headings[i]);
+      const heading = ego.heading + path.rollout.headings[i];
+      const [x, y] = carBodyCenter(rearX, rearY, heading);
       const center = roadCenter(x, road);
       const offset = y - center;
       const freeway = road?.freewayAt?.(x);
       const boundaryOffset = freeway ? Math.max(offset, -2 * laneWidth - offset) : Math.abs(offset);
       roadInfeasible ||= boundaryOffset > (road?.samples ? 0.9 : roadHalfWidth - 1);
+      if (!roadInfeasible && road?.onPavement && !road.onPavement(rearX, rearY, heading)) {
+        roadInfeasible = true;
+        roadPenalty += 25000;
+      }
       if (freeway) {
         const outside = Math.max(0, boundaryOffset - 0.45);
         const laneError = offset - laneWidth * Math.round(offset / laneWidth);
@@ -555,7 +560,10 @@ export function stepHighway(bank, state) {
   const outside = road?.freewayAt?.(bodyX)
     ? Math.max(offset, -2 * laneWidth - offset)
     : Math.abs(offset);
-  if (outside > (road?.samples ? 0.9 : roadHalfWidth - 1)) {
+  if (
+    outside > (road?.samples ? 0.9 : roadHalfWidth - 1) ||
+    road?.onPavement?.(x, y, heading) === false
+  ) {
     collisions.push({
       x: bodyX,
       y: roadCenter(bodyX, road) + Math.sign(offset) * roadHalfWidth,

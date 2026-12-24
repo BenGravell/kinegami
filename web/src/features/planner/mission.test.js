@@ -7,6 +7,7 @@ import {
   worldPose,
   startMission,
   stepMission,
+  streetWidth,
   crossingStreets,
   throughStreets,
 } from './mission.js';
@@ -133,6 +134,22 @@ function distanceToStreet({ x, y }, streets) {
   return nearest;
 }
 
+function assertOnPavement({ road, ego }, streets) {
+  const { x, y, heading } = worldPose(road, ego.x, ego.y, ego.heading);
+  for (const longitudinal of [-rearOverhang, carLength - rearOverhang]) {
+    for (const lateral of [-carWidth / 2, carWidth / 2]) {
+      const corner = {
+        x: x + longitudinal * Math.cos(heading) - lateral * Math.sin(heading),
+        y: y + longitudinal * Math.sin(heading) + lateral * Math.cos(heading),
+      };
+      assert.ok(
+        streets.some((street) => distanceToStreet(corner, [street]) <= streetWidth(street) / 2),
+        `${road.mission}: vehicle clips the curb at ${ego.x} m`,
+      );
+    }
+  }
+}
+
 test('the car stays within the paved Hallvägen to Slakthusgatan turn', () => {
   const junctionLeg = stockholmRoute.legs.findIndex(({ name }) => name === 'Slakthusgatan');
   const junction = stockholmRoute.legs[junctionLeg].s;
@@ -143,21 +160,7 @@ test('the car stays within the paved Hallvägen to Slakthusgatan turn', () => {
   for (let i = 0; i < 400 && state.ego.x < junction + 15; i++) {
     state = stepMission(bank, state);
     if (state.ego.x < junction - 15) continue;
-    const { x, y, heading } = worldPose(
-      stockholmRoute,
-      state.ego.x,
-      state.ego.y,
-      state.ego.heading,
-    );
-    for (const longitudinal of [-rearOverhang, carLength - rearOverhang]) {
-      for (const lateral of [-carWidth / 2, carWidth / 2]) {
-        const corner = {
-          x: x + longitudinal * Math.cos(heading) - lateral * Math.sin(heading),
-          y: y + longitudinal * Math.sin(heading) + lateral * Math.cos(heading),
-        };
-        assert.ok(distanceToStreet(corner, streets) <= laneWidth, 'vehicle clips the curb');
-      }
-    }
+    assertOnPavement(state, streets);
     assert.equal(state.collision, false);
   }
   assert.ok(state.ego.x >= junction + 15);
@@ -286,6 +289,33 @@ test('both exit routes stay in the right lane until the ramp diverges', () => {
     assert.ok(previous > laneWidth);
     assert.equal(road.samples[Math.ceil(road.exit + 100)].offset, 0);
   }
+});
+
+test('all four corners stay on the freeway or ramp through both exits', () => {
+  for (const road of [route, stockholmRoute]) {
+    const streets = road.streets.filter(
+      ({ kind }) => kind === 'motorway' || kind === 'motorway_link',
+    );
+    let state = startMission(0, road.mission);
+    state.ego.x = road.exit - 40;
+    state.ego.speed = road.limitAt(state.ego.x);
+    state.traffic = [];
+    for (let i = 0; i < 150 && state.ego.x < road.exit + 80; i++) {
+      state = stepMission(bank, state);
+      assertOnPavement(state, streets);
+      assert.equal(state.collision, false);
+    }
+    assert.ok(state.ego.x >= road.exit + 80);
+  }
+});
+
+test('a corner over the ramp edge makes a centred car infeasible', () => {
+  const state = startMission();
+  state.ego = { x: route.exit + 10, y: 0, heading: 0.35, speed: 0 };
+  state.traffic = [];
+  const next = stepMission(bank, state);
+  assert.ok(next.plan.paths.every((path) => path.roadInfeasible));
+  assert.ok(next.collisions.some(({ type }) => type === 'road boundary'));
 });
 
 test('traffic persists near ego at the exit, merge and finish', () => {

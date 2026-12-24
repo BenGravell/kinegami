@@ -1,5 +1,6 @@
 import davisMap from './davis.json' with { type: 'json' };
 import stockholmMap from './stockholm.json' with { type: 'json' };
+import { carLength, carWidth, rearOverhang } from '../../visualization/carSprite.js';
 import {
   stepHighway,
   laneWidth,
@@ -10,6 +11,66 @@ import {
 
 const distance = ([x, y], [u, v]) => Math.hypot(x - u, y - v);
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+
+export function streetWidth(street) {
+  return street.kind === 'motorway' ? 3 * laneWidth : street.oneWay ? 4.8 : 2 * laneWidth;
+}
+
+// Index the rounded street strokes by tile so each corner only checks nearby segments.
+function pavementCheck(road) {
+  const tiles = new Map();
+  const tile = (value) => Math.floor(value / 16);
+  const key = (x, y) => x * 10000 + y;
+  for (const street of road.streets) {
+    const radius = streetWidth(street) / 2;
+    for (let i = 1; i < street.points.length; i++) {
+      const [x, y] = street.points[i - 1];
+      const [u, v] = street.points[i];
+      const dx = u - x;
+      const dy = v - y;
+      const lengthSquared = dx * dx + dy * dy;
+      if (!lengthSquared) continue;
+      const segment = { x, y, dx, dy, lengthSquared, radiusSquared: radius ** 2 };
+      for (let a = tile(Math.min(x, u) - radius); a <= tile(Math.max(x, u) + radius); a++) {
+        for (let b = tile(Math.min(y, v) - radius); b <= tile(Math.max(y, v) + radius); b++) {
+          const id = key(a, b);
+          if (!tiles.has(id)) tiles.set(id, []);
+          tiles.get(id).push(segment);
+        }
+      }
+    }
+  }
+  function paved(x, y) {
+    const segments = tiles.get(key(tile(x), tile(y)));
+    if (!segments) return false;
+    for (const segment of segments) {
+      const { dx, dy, lengthSquared, radiusSquared } = segment;
+      const a = x - segment.x;
+      const b = y - segment.y;
+      const t = Math.max(0, Math.min(1, (a * dx + b * dy) / lengthSquared));
+      if ((a - t * dx) ** 2 + (b - t * dy) ** 2 <= radiusSquared) return true;
+    }
+    return false;
+  }
+  return (station, lateral, yaw) => {
+    const { x, y, heading } = worldPose(road, station, lateral, yaw);
+    const cos = Math.cos(heading);
+    const sin = Math.sin(heading);
+    const sideX = (carWidth / 2) * sin;
+    const sideY = (carWidth / 2) * cos;
+    const frontX = x + (carLength - rearOverhang) * cos;
+    const frontY = y + (carLength - rearOverhang) * sin;
+    const rearX = x - rearOverhang * cos;
+    const rearY = y - rearOverhang * sin;
+    return (
+      paved(frontX - sideX, frontY + sideY) &&
+      paved(frontX + sideX, frontY - sideY) &&
+      paved(rearX - sideX, rearY + sideY) &&
+      paved(rearX + sideX, rearY - sideY)
+    );
+  };
+}
+
 function makeGraph({ nodes, ways }) {
   const graph = nodes.map(() => []);
   const streets = ways.map(([highway, name, oneWay, ids]) => {
@@ -154,11 +215,15 @@ function buildRoute(
     // Use the rightmost freeway lane as the route origin. Ease it into
     // the ramp centre where OSM's two centre lines share a node.
     const blend = Math.max(0, Math.min(1, Math.max(exit - s, s - merge) / 55));
+    // Allow extra clearance for the front corner on Davis's downtown turns.
+    const downtown = isDavis && (kind === 'residential' || kind === 'tertiary');
     const offset = oneWay
       ? isDavis || kind === 'motorway'
         ? laneWidth * blend * blend * (3 - 2 * blend)
         : 0
-      : laneWidth / 2;
+      : downtown
+        ? 1.5
+        : laneWidth / 2;
     return { x, y, heading, offset, limit };
   });
   // Blend right-hand lane offsets where divided and undivided roads meet.
@@ -170,7 +235,9 @@ function buildRoute(
   for (let i = length; i >= 0; i--) {
     const before = samples[Math.max(0, i - 4)],
       after = samples[Math.min(length, i + 4)];
-    samples[i].tangent = Math.atan2(after.y - before.y, after.x - before.x);
+    const near = samples[Math.max(0, i - 2)];
+    const far = samples[Math.min(length, i + 2)];
+    samples[i].tangent = Math.atan2(far.y - near.y, far.x - near.x);
     const angle = after.heading - before.heading;
     const curvature = Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) / 8;
     samples[i].limit = Math.min(
@@ -221,10 +288,11 @@ export function worldPose(road, s, lateral = 0, yaw = 0, centered = false) {
     heading =
       a.tangent + Math.max(0, Math.min(1, t)) * Math.atan2(Math.sin(delta), Math.cos(delta));
   const offset = centered ? lateral : lateral + a.offset + (b.offset - a.offset) * t;
+  const laneYaw = centered ? 0 : (a.laneYaw ?? 0) * (1 - t) + (b.laneYaw ?? 0) * t;
   return {
     x: a.x + t * (b.x - a.x) - offset * Math.sin(heading),
     y: a.y + t * (b.y - a.y) + offset * Math.cos(heading),
-    heading: heading + yaw,
+    heading: heading + laneYaw + yaw,
   };
 }
 
@@ -241,6 +309,7 @@ function projectActor(road, point, x) {
 }
 
 function attachThroughRoad(route, throughRoad) {
+  route.onPavement = pavementCheck(route);
   // The mapped ramp starts on the freeway centreline. Keep the route in the
   // rightmost lane until the ramp itself has moved out to that side.
   for (let s = 0; s < route.merge; s++) {
@@ -249,11 +318,21 @@ function attachThroughRoad(route, throughRoad) {
     const separation =
       (sample.y - mainline.y) * Math.cos(mainline.heading) -
       (sample.x - mainline.x) * Math.sin(mainline.heading);
-    if (s >= route.exit && separation >= 2 * laneWidth) break;
-    // Taper the offset only as the ramp diverges. Over two lane widths, the
-    // blend keeps the combined lateral position moving away from the freeway.
-    const blend = Math.max(0, Math.min(1, separation / (2 * laneWidth)));
-    sample.offset = laneWidth * (1 - blend * blend * (3 - 2 * blend));
+    // Cancel the ramp's lateral displacement until it reaches the right lane.
+    // Round the join to the ramp centreline over one lane width.
+    const remaining = laneWidth - Math.max(0, separation);
+    const radius = laneWidth / 2;
+    if (s >= route.exit && remaining <= -radius) break;
+    sample.offset = remaining >= radius ? remaining : (remaining + radius) ** 2 / (4 * radius);
+  }
+  // The vehicle follows the shifting lane, whose direction differs from the
+  // ramp's tangent while the two centre lines separate.
+  for (let s = 1; s < route.legs[2].s; s++) {
+    const before = worldPose(route, s - 1);
+    const after = worldPose(route, s + 1);
+    const sample = route.samples[s];
+    const turn = Math.atan2(after.y - before.y, after.x - before.x) - sample.tangent;
+    sample.laneYaw = Math.atan2(Math.sin(turn), Math.cos(turn));
   }
   route.throughPose = (station, lane) => {
     const offset = laneWidth + (lane * laneWidth) / 2;
