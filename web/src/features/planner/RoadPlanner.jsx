@@ -24,6 +24,7 @@ import {
   drawBackdrop,
   drawTrails,
   drawVehicle,
+  drawWorldGrid,
   strokePath,
 } from '../../visualization/trajectoryDrawing.js';
 import useSceneCanvas from '../../visualization/useSceneCanvas.js';
@@ -208,20 +209,17 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
   };
   const car = pose(ego);
   const scale = height / (72 + ego.speed * 2);
-  drawBackdrop(
-    ctx,
-    colors,
-    width,
-    height,
-    scale,
-    width / 2,
-    height * 0.74 + ego.x * scale,
-    visibility.grid,
-  );
-  ctx.translate(width / 2, height * 0.74);
+  const cameraY = height * 0.74;
+  drawBackdrop(ctx, colors, width, height);
+  ctx.translate(width / 2, cameraY);
   ctx.rotate(-Math.PI / 2 - car.heading);
   ctx.scale(scale, scale);
   ctx.translate(-car.x, -car.y);
+  if (visibility.grid) {
+    // Cover the farthest viewport corner at any camera heading.
+    const radius = Math.hypot(width / 2, cameraY) / scale;
+    drawWorldGrid(ctx, colors, car, radius, scale);
+  }
   if (visibility.road) {
     for (const border of [true, false]) {
       for (const street of road.streets) {

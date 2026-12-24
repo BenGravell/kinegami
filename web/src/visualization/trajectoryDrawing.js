@@ -19,8 +19,6 @@ export function pedalColor(delta, orange = 'var(--color-text-accent)') {
   return `color-mix(in srgb, ${target} ${mix}%, #b4b4b4)`;
 }
 
-// The grid uses screen coordinates. All other primitives draw in metres under
-// the scene's camera transform, with vehicle poses anchored at the rear axle.
 export function sceneColors(canvas) {
   const style = getComputedStyle(canvas);
   const color = (token) => style.getPropertyValue('--color-' + token).trim();
@@ -34,27 +32,46 @@ export function sceneColors(canvas) {
   };
 }
 
-export function drawBackdrop(ctx, colors, width, height, scale, originX, originY, grid = true) {
+export function drawBackdrop(ctx, colors, width, height, scale, originX, originY) {
   ctx.save();
   ctx.fillStyle = colors.panel;
   ctx.fillRect(0, 0, width, height);
-  if (grid && scale > 0) {
-    const spacing = sceneGridSpacing * scale;
-    const first = (origin) => ((origin % spacing) + spacing) % spacing;
-    ctx.strokeStyle = colors.secondary;
-    ctx.globalAlpha = 0.13;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let x = first(originX); x < width; x += spacing) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, height);
-    }
-    for (let y = first(originY); y < height; y += spacing) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(width, y);
-    }
-    ctx.stroke();
+  if (scale > 0) {
+    ctx.translate(originX, originY);
+    drawGrid(ctx, colors, sceneGridSpacing * scale, 1, {
+      left: -originX,
+      top: -originY,
+      right: width - originX,
+      bottom: height - originY,
+    });
   }
+  ctx.restore();
+}
+
+export function drawWorldGrid(ctx, colors, center, radius, scale) {
+  drawGrid(ctx, colors, sceneGridSpacing, 1 / scale, {
+    left: center.x - radius,
+    top: center.y - radius,
+    right: center.x + radius,
+    bottom: center.y + radius,
+  });
+}
+
+function drawGrid(ctx, colors, spacing, lineWidth, { left, top, right, bottom }) {
+  ctx.save();
+  ctx.strokeStyle = colors.secondary;
+  ctx.globalAlpha = 0.13;
+  ctx.lineWidth = lineWidth;
+  ctx.beginPath();
+  for (let x = Math.ceil(left / spacing) * spacing; x < right; x += spacing) {
+    ctx.moveTo(x, top);
+    ctx.lineTo(x, bottom);
+  }
+  for (let y = Math.ceil(top / spacing) * spacing; y < bottom; y += spacing) {
+    ctx.moveTo(left, y);
+    ctx.lineTo(right, y);
+  }
+  ctx.stroke();
   ctx.restore();
 }
 
