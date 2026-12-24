@@ -3,12 +3,13 @@ import {
   drawTrails,
   drawVehicle,
   sceneColors,
-  speedColor,
-  speedColorChannels,
 } from '../../visualization/trajectoryDrawing.js';
 import { prepareCanvas } from '../../visualization/useSceneCanvas.js';
 import { loadStoryJson } from '../../story/preloadStory.js';
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Card } from '@astryxdesign/core/Card';
+import ActionPlot from '../fit/ActionPlot.jsx';
+import plotBounds from '../../visualization/plotBounds.js';
 import continuousUrl from '../../../../data/models/continuous-speed-bank.json?url';
 import {
   continuousSpeedCoefficients,
@@ -26,6 +27,42 @@ const scale = 7.5;
 const transitionDuration = 4500;
 const tourSize = 32;
 const trajectoryDuration = 5000;
+const actionNames = ['Acceleration', 'Curvature'];
+const actionUnits = ['m/s²', 'm⁻¹'];
+const emptyProfile = { fitted: [], bounds: [0, -1, 5, 1] };
+
+function CoefficientCard({ name, values }) {
+  return (
+    <Card className="highway-chart-card story-cover-coefficients" variant="muted" padding={1}>
+      <table aria-label={`${name} polynomial coefficients`}>
+        <thead>
+          <tr>
+            {[0, 1, 2, 3].map((column) => (
+              <th scope="col" key={column}>
+                c<sub>{column}</sub>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            {[0, 1, 2, 3].map((column) => {
+              const value = values?.[column];
+              const rounded = value === undefined ? null : Math.abs(value).toFixed(2);
+              return (
+                <td key={column}>
+                  {rounded === null
+                    ? '—'
+                    : `${value < 0 && rounded !== '0.00' ? '−' : '+'}${rounded}`}
+                </td>
+              );
+            })}
+          </tr>
+        </tbody>
+      </table>
+    </Card>
+  );
+}
 // Use the decoded action, not coefficient magnitude: the decoder has an offset.
 function actionMagnitude(bank, coefficients) {
   const { offset, modes } = bank.decoder;
@@ -238,7 +275,7 @@ function drawParticles(context, bank, dictionary, weights, time, particles, spri
         context.save();
         context.translate(x, y);
         context.rotate(angle);
-        context.globalAlpha = [0.7, 0.6, 0.5][band] * visible;
+        context.globalAlpha = [0.35, 0.3, 0.25][band] * visible;
         const lengthPixels = carLength * scale * visible;
         const widthPixels = carWidth * scale * visible;
         context.drawImage(
@@ -258,9 +295,7 @@ function drawParticles(context, bank, dictionary, weights, time, particles, spri
 export default function CoverTrajectories() {
   const canvas = useRef(null);
   const elapsed = useRef(0);
-  const coefficientCells = useRef([]);
-  const coefficientTable = useRef(null);
-  const profileLines = useRef([]);
+  const [readout, setReadout] = useState(null);
 
   useLayoutEffect(() => {
     const surface = canvas.current;
@@ -290,9 +325,7 @@ export default function CoverTrajectories() {
     let focus;
     let displayedFocus;
     let tableValues;
-    let tableProfiles;
     let tableTransition;
-    let tableColor;
     let displayedInitialSpeed;
     function draw(time) {
       if (!bank || !tour) return;
@@ -356,19 +389,13 @@ export default function CoverTrajectories() {
             action[0] += value * bank.decoder.modes[i][2 * t];
             action[1] += value * bank.decoder.modes[i][2 * t + 1];
           });
-          action.forEach((value, i) => profiles[i].push(value));
+          action.forEach((value, i) => profiles[i].push([t / bank.sample_rate_hz, value]));
         }
-        const normalizedProfiles = profiles.map((values) => {
-          const extent = Math.max(...values.map(Math.abs), 1e-9);
-          return values.map((value) => 10 - (value / extent) * 9);
-        });
         tableTransition = {
           start: time,
           fromValues: tableValues || coefficients,
           toValues: coefficients,
-          fromProfiles: tableProfiles || normalizedProfiles,
-          toProfiles: normalizedProfiles,
-          fromColor: tableColor,
+          plots: profiles.map((fitted) => ({ fitted, bounds: plotBounds([fitted], true) })),
           fromSpeed: displayedInitialSpeed ?? focus.initialSpeed,
         };
       }
@@ -380,25 +407,11 @@ export default function CoverTrajectories() {
           (value, i) =>
             tableTransition.fromValues[i] + (value - tableTransition.fromValues[i]) * progress,
         );
-        tableProfiles = tableTransition.toProfiles.map((values, i) =>
-          values.map(
-            (value, t) =>
-              tableTransition.fromProfiles[i][t] +
-              (value - tableTransition.fromProfiles[i][t]) * progress,
-          ),
-        );
-        tableProfiles.forEach((values, i) => {
-          profileLines.current[i]?.setAttribute(
-            'points',
-            values.map((value, t) => `${(t / (values.length - 1)) * 100},${value}`).join(' '),
-          );
-        });
-        tableValues.forEach((value, i) => {
-          if (coefficientCells.current[i]) {
-            const rounded = Math.abs(value).toFixed(2);
-            coefficientCells.current[i].textContent =
-              `${value < 0 && rounded !== '0.00' ? '−' : '+'}${rounded}`;
-          }
+        setReadout({
+          values: tableValues,
+          plots: tableTransition.plots,
+          progress,
+          seconds: (bank.frames - 1) / bank.sample_rate_hz,
         });
       }
       displayedInitialSpeed = tableTransition
@@ -406,7 +419,7 @@ export default function CoverTrajectories() {
           (focus.initialSpeed - tableTransition.fromSpeed) * tableProgress
         : focus.initialSpeed;
       const initialSpeed = displayedInitialSpeed;
-      const { points, speeds, headings } = rolloutCoefficients(bank, tableValues, initialSpeed);
+      const { points, headings } = rolloutCoefficients(bank, tableValues, initialSpeed);
       context.clearRect(0, 0, width, height);
       marksContext.clearRect(0, 0, width, height);
       drawParticles(marksContext, bank, dictionary, spatialWeights, time, particles, actorSprite);
@@ -440,30 +453,22 @@ export default function CoverTrajectories() {
             : 0;
       const position = progress * (points.length - 1);
       const index = Math.min(points.length - 2, Math.floor(position));
-      const fraction = position - index;
       const [x, y, heading] = trajectoryPose(points, headings, position);
       const rear = [x, y];
       const focusX = origin[0] - y * scale;
       const focusY = origin[1] - x * scale;
-      const currentSpeed = speeds[index] + (speeds[index + 1] - speeds[index]) * fraction;
       context.save();
       context.translate(...origin);
       context.transform(0, -scale, -scale, 0, 0, 0);
       drawTrails(context, colors, {
         past: [...points.slice(0, index + 1), rear],
         future: [rear, ...points.slice(index + 1)],
-        paint: (i) => speedColor(i === 0 ? currentSpeed : speeds[index + i], initialSpeed),
+        paint: colors.accent,
       });
       drawVehicle(context, ...rear, heading, colors, {
         opacity: motion.matches ? 1 : highlightOpacity,
       });
       context.restore();
-      const focusColorChannels = speedColorChannels(currentSpeed, initialSpeed);
-      const fromColor = tableTransition?.fromColor || focusColorChannels;
-      tableColor = focusColorChannels.map(
-        (channel, i) => fromColor[i] + (channel - fromColor[i]) * tableProgress,
-      );
-      coefficientTable.current.style.color = `rgb(${tableColor.map(Math.round).join(', ')})`;
       if (tableProgress === 1) tableTransition = null;
       const zoom = 1 + 0.35 * emphasis;
       const centerX = width / 2 + (focusX - width / 2) * emphasis;
@@ -548,72 +553,37 @@ export default function CoverTrajectories() {
   }, []);
 
   return (
-    <figure className="story-cover-art">
-      <canvas
-        ref={canvas}
-        width={width}
-        height={height}
-        role="img"
-        aria-label="A magnifying glass follows a white car among grey cars. Its past path is grey. The future path is colored by speed relative to the starting speed, from blue for slower to orange for faster. The table shows its trajectory coefficients."
-      />
-      <figcaption className="story-cover-coefficients" ref={coefficientTable}>
-        <table aria-label="Highlighted trajectory polynomial coefficients">
-          <colgroup>
-            <col className="story-cover-label-column" />
-            <col className="story-cover-profile-column" />
-            {[0, 1, 2, 3].map((column) => (
-              <col className="story-cover-value-column" key={column} />
-            ))}
-          </colgroup>
-          <thead>
-            <tr>
-              <td />
-              <th scope="col">Profile</th>
-              <th scope="col">
-                c<sub>0</sub>
-              </th>
-              {[1, 2, 3].map((column) => (
-                <th scope="col" key={column}>
-                  c<sub>{column}</sub>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {[0, 1].map((row) => (
-              <tr key={row}>
-                <th scope="row">{row === 0 ? 'Acceleration' : 'Curvature'}</th>
-                <td className="story-cover-profile">
-                  <svg
-                    viewBox="0 0 100 20"
-                    role="img"
-                    aria-label={`${row === 0 ? 'Acceleration' : 'Curvature'} profile over time`}
-                    preserveAspectRatio="none"
-                  >
-                    <path d="M 0 10 H 100" className="story-cover-profile-zero" />
-                    <polyline
-                      ref={(line) => {
-                        profileLines.current[row] = line;
-                      }}
-                    />
-                  </svg>
-                </td>
-                {[0, 1, 2, 3].map((column) => {
-                  const index = row * 4 + column;
-                  return (
-                    <td
-                      key={index}
-                      ref={(cell) => {
-                        coefficientCells.current[index] = cell;
-                      }}
-                    />
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </figcaption>
-    </figure>
+    <>
+      <figure className="story-cover-art">
+        <canvas
+          ref={canvas}
+          width={width}
+          height={height}
+          role="img"
+          aria-label="A magnifying glass follows a white car among grey cars. Its past path is grey and its future path is orange. The plots and coefficient cards show its modeled actions."
+        />
+      </figure>
+      <section className="story-cover-actions" aria-label="Highlighted trajectory actions">
+        {actionNames.map((name, channel) => {
+          const title = `${name} (${actionUnits[channel]})`;
+          const seconds = readout?.seconds ?? trajectoryDuration / 1000;
+          return (
+            <section className="story-cover-action" key={name}>
+              <ActionPlot
+                title={title}
+                seconds={seconds}
+                {...(readout?.plots[channel] ?? emptyProfile)}
+                progress={readout?.progress}
+                label={`${title} over ${seconds} seconds for the highlighted car.`}
+              />
+              <CoefficientCard
+                name={name}
+                values={readout?.values.slice(channel * 4, channel * 4 + 4)}
+              />
+            </section>
+          );
+        })}
+      </section>
+    </>
   );
 }

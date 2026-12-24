@@ -1,5 +1,6 @@
 import histogram from '../../../../data/models/action-error-histogram.json';
 import FitPlot from './FitPlot.jsx';
+import ActionPlot from './ActionPlot.jsx';
 import { Grid, GridSpan } from '@astryxdesign/core/Grid';
 
 function PayloadBits({ payload }) {
@@ -109,21 +110,17 @@ export default function FitScene({
       <section className="fit-charts" aria-label="Action and path charts">
         <Grid columns={2} gap={2}>
           {actionPlots.map(({ title, reference, fitted, bounds }) => (
-            <figure key={title}>
-              <figcaption>{title}</figcaption>
-              <FitPlot
-                reference={reference}
-                fitted={fitted}
-                frame={frame}
-                progress={progress}
-                bounds={bounds}
-                label={`${title} over ${seconds} seconds. Dashed is recorded, solid is the ${label.toLowerCase()} fit.`}
-              />
-              <p className="fit-axis">
-                <bdi>0 s</bdi>
-                <bdi>{seconds} s</bdi>
-              </p>
-            </figure>
+            <ActionPlot
+              key={title}
+              title={title}
+              seconds={seconds}
+              reference={reference}
+              fitted={fitted}
+              frame={frame}
+              progress={progress}
+              bounds={bounds}
+              label={`${title} over ${seconds} seconds. Dashed is recorded, solid is the ${label.toLowerCase()} fit.`}
+            />
           ))}
           <GridSpan columns="full">
             <figure className="fit-position">
