@@ -1,8 +1,8 @@
 import {
   drawBackdrop,
-  drawTrails,
   drawVehicle,
   sceneColors,
+  strokePath,
 } from '../../visualization/trajectoryDrawing.js';
 import { prepareCanvas } from '../../visualization/useSceneCanvas.js';
 import { loadStoryJson } from '../../story/preloadStory.js';
@@ -13,7 +13,7 @@ import {
   rescaleSpeedCoefficients,
 } from '../../model/continuousSpeed.js';
 import { rolloutCoefficients } from '../../model/rollout.js';
-import { carLength, carWidth, rearOverhang } from '../../visualization/carSprite.js';
+import { carBodyCenter, carLength, carWidth, rearOverhang } from '../../visualization/carSprite.js';
 import { trajectoryPose } from '../../visualization/trajectoryPose.js';
 
 const width = 960;
@@ -397,22 +397,22 @@ export default function CoverTrajectories() {
             : 0;
       const position = progress * (points.length - 1);
       const [x, y, heading] = trajectoryPose(points, headings, position);
-      const rear = [x, y];
-      const focusX = origin[0] - y * scale;
-      const focusY = origin[1] - x * scale;
+      const [bodyX, bodyY] = carBodyCenter(x, y, heading);
+      const focusX = origin[0] - bodyY * scale;
+      const focusY = origin[1] - bodyX * scale;
       context.save();
       context.translate(...origin);
       context.transform(0, -scale, -scale, 0, 0, 0);
-      drawTrails(context, colors, {
-        future: points,
-        paint: colors.accent,
-      });
-      drawVehicle(context, ...rear, heading, colors, {
+      const pathWidth = carWidth * 1.4;
+      strokePath(context, points, colors.ink, pathWidth + 0.32);
+      strokePath(context, points, colors.surface, pathWidth);
+      drawVehicle(context, x, y, heading, colors, {
+        body: colors.accent,
         opacity: motion.matches ? 1 : highlightOpacity,
       });
       context.restore();
       if (tableProgress === 1) tableTransition = null;
-      const zoom = 1 + 0.35 * emphasis;
+      const zoom = 1 + 1.25 * emphasis;
       const centerX = width / 2 + (focusX - width / 2) * emphasis;
       const centerY = height / 2 + (focusY - height / 2) * emphasis;
       const w = surface.clientWidth;
@@ -448,6 +448,7 @@ export default function CoverTrajectories() {
         display.beginPath();
         display.arc(lensX, lensY, radius, 0, 2 * Math.PI);
         display.clip();
+        display.clearRect(0, 0, w, h);
         paintScene(1 + 0.2 * emphasis, 0);
         display.restore();
         display.beginPath();
@@ -501,7 +502,7 @@ export default function CoverTrajectories() {
         width={width}
         height={height}
         role="img"
-        aria-label="A magnifying glass follows a white car among grey cars. Its full path is orange."
+        aria-label="A magnifying glass follows an orange car among grey cars along a white path outlined in black."
       />
     </figure>
   );
