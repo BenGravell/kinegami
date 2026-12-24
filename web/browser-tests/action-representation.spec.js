@@ -130,31 +130,38 @@ test('move through four representations to storage and Finding Lagom', async ({ 
   }
 });
 
-test('chapter playback pauses and advances through trajectory representations', async ({
-  page,
-}) => {
+test('playback pauses and comparison pages wait for manual navigation', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.clock.install();
   await page.goto('/#car-drive');
-  await page.locator('.story-playback').click();
+  await expect(page.locator('.story-phase-meter')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await page.clock.fastForward(2500);
   await page.locator('.story-playback').click();
   await page.clock.fastForward(25000);
   await expect(page).toHaveURL(/#car-drive$/);
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   await page.locator('.story-playback').click();
   await page.clock.fastForward(22000);
   await expect(page).toHaveURL(/#car-drive$/);
-  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await page.locator('.story-next').click();
   await expect(page).toHaveURL(/#action-representation$/);
   await expect(page.locator('.fit-scene')).toBeVisible();
-  await page.clock.fastForward(5700);
+  await expect(page.locator('.story-playback')).toBeDisabled();
+  await page.clock.fastForward(25000);
+  await expect(page).toHaveURL(/#action-representation$/);
+  await page.locator('.story-next').click();
   await expect(page).toHaveURL(/\/xyPolynomial$/);
   await page.clock.fastForward(5700);
+  await expect(page).toHaveURL(/\/xyPolynomial$/);
+  await page.locator('.story-next').click();
   await expect(page).toHaveURL(/\/actionSamples$/);
   await page.clock.fastForward(900);
   await expect(page.locator('.fit-scene')).toContainText('9.59 cm');
   await page.clock.fastForward(5700);
+  await expect(page).toHaveURL(/\/actionSamples$/);
+  await page.locator('.story-next').click();
   await expect(page).toHaveURL(/\/maneuver$/);
   await expect(page.locator('.fit-scene')).toBeVisible();
   await page.clock.fastForward(5700);
@@ -163,6 +170,18 @@ test('chapter playback pauses and advances through trajectory representations', 
   await page.locator('.story-next').click();
   await expect(page).toHaveURL(/#good-representation$/);
   await expect(page.locator('.payload-plot')).toBeVisible();
+  await page.locator('.story-next').click();
+  await expect(page).toHaveURL(/#cubics$/);
+  await expect(page.locator('.fit-scene')).toBeVisible();
+  await expect(page.locator('.story-playback')).toBeDisabled();
+  await page.clock.fastForward(25000);
+  await expect(page).toHaveURL(/#cubics$/);
+  await page.locator('.story-next').click();
+  await expect(page).toHaveURL(/#cubics\/complex$/);
+  await page.clock.fastForward(5700);
+  await expect(page).toHaveURL(/#cubics\/complex$/);
+  await page.locator('.story-next').click();
+  await expect(page).toHaveURL(/#cubics\/just-right$/);
 });
 
 test('detail pages roll metrics and morph all three plots together', async ({ page }) => {

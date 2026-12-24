@@ -1,4 +1,4 @@
-// A shared clock keeps chapter animations and their progress meter in sync.
+// A shared clock keeps chapter animations in sync.
 let pausedAt = null;
 let offset = 0;
 const pending = new Map();

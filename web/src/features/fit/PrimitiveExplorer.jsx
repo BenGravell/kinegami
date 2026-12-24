@@ -6,11 +6,8 @@ import { actionError } from '../../model/trajectoryErrors.js';
 import { compareActionModels } from '../../model/actionComparison.js';
 import useFitTransition from './useFitTransition.js';
 import FitScene from './FitScene.jsx';
-import useFitAutoplay from './useFitAutoplay.js';
 
-function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgress }) {
-  useFitAutoplay(scene.id, autoplay, onAdvance, startPhaseProgress, 'Comparing action models');
-
+function Experiment({ report, scene, beat }) {
   const { drive, bank } = report;
   const { models, actionPlots, pathBounds, referencePath } = useMemo(() => {
     const rate = report.sample_rate;
@@ -62,24 +59,11 @@ function Experiment({ report, scene, beat, autoplay, onAdvance, startPhaseProgre
   );
 }
 
-export default function PrimitiveExplorer({
-  scene,
-  beat,
-  autoplay,
-  onAdvance,
-  startPhaseProgress,
-}) {
+export default function PrimitiveExplorer({ scene, beat }) {
   const { report, error } = useLagomDrive();
   if (error) return <p role="alert">{error}</p>;
   return report ? (
-    <Experiment
-      report={report}
-      scene={scene}
-      beat={beat}
-      autoplay={autoplay}
-      onAdvance={onAdvance}
-      startPhaseProgress={startPhaseProgress}
-    />
+    <Experiment report={report} scene={scene} beat={beat} />
   ) : (
     <p role="status">Loading recorded drives…</p>
   );

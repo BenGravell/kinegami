@@ -1,9 +1,4 @@
-import {
-  now as storyNow,
-  requestFrame as storyRequestFrame,
-  cancelFrame as storyCancelFrame,
-  setPaused as setStoryPaused,
-} from './story/storyClock.js';
+import { setPaused as setStoryPaused } from './story/storyClock.js';
 import { Button } from '@astryxdesign/core/Button';
 import { Icon } from '@astryxdesign/core/Icon';
 import { Popover } from '@astryxdesign/core/Popover';
@@ -16,7 +11,6 @@ import TrajectoryFigure from './features/fit/TrajectoryFigure.jsx';
 import CoverTrajectories from './features/story/CoverTrajectories.jsx';
 import HighwayAbout from './features/planner/HighwayAbout.jsx';
 import useStoryCorpus from './features/corpus/useStoryCorpus.js';
-import { datasetPhases } from './features/corpus/openingTimeline.js';
 import { preloadStory } from './story/preloadStory.js';
 import { actionBeats } from './features/story/actionBeats.js';
 import { cubicBeats } from './features/story/cubicBeats.js';
@@ -140,8 +134,6 @@ export default function App() {
   }, []);
   const heading = useRef(null);
   const prose = useRef(null);
-  const phaseProgress = useRef(null);
-  const stopActiveProgress = useRef(null);
   const [playbackComplete, setPlaybackComplete] = useState(true);
   const [playing, setPlaying] = useState(false);
   const [showHighwayAbout, setShowHighwayAbout] = useState(false);
@@ -170,66 +162,8 @@ export default function App() {
       ? `${previous.id}/${lastPreviousBeat.id}`
       : previous?.id;
   const nextRoute = nextBeat ? `${page}/${nextBeat.id}` : next?.id;
-  const advanceBeat = useCallback(() => {
-    const current = readRoute();
-    if ((!nextBeat && page !== 'car-drive') || current.page !== page || current.beat !== beat)
-      return;
-    window.history.replaceState(
-      window.history.state,
-      '',
-      `#${nextBeat ? `${page}/${nextBeat.id}` : 'action-representation'}`,
-    );
-    setRoute({ ...readRoute(), autoplay: true });
-  }, [page, beat, nextBeat]);
-  function exploreAction() {
-    phaseProgress.current.hidden = true;
-    setStoryPaused(false);
-    setPlaying(false);
-    setPlaybackComplete(true);
-    setRoute((route) => ({ ...route, autoplay: false }));
-  }
   const dataset = page === 'dataset';
   const { catalog, representatives, catalogError } = useStoryCorpus(page);
-  const startPhaseProgress = useCallback(
-    (label, duration, start = storyNow(), onProgress) => {
-      if (!autoplay) return () => {};
-      const phases =
-        page === 'dataset'
-          ? datasetPhases
-          : scenes && (label === 'Comparing action models' || label === 'Representing motion')
-            ? { [label]: [beat / scenes.length, (beat + 1) / scenes.length] }
-            : {};
-      const range = phases[label];
-      if (!range) return () => {};
-      stopActiveProgress.current?.();
-      const meter = phaseProgress.current;
-      meter.setAttribute('aria-label', 'Chapter playback progress');
-      meter.value = range[0];
-      meter.hidden = false;
-      setPlaybackComplete(false);
-      let request = storyRequestFrame(update);
-      function update(now) {
-        const fraction = Math.min(1, Math.max(0, (now - start) / duration));
-        meter.value = range[0] + (range[1] - range[0]) * fraction;
-        onProgress?.(fraction);
-        if (fraction < 1) request = storyRequestFrame(update);
-        else if (range[1] === 1) setPlaybackComplete(true);
-      }
-      function stop() {
-        if (stopActiveProgress.current !== stop) return;
-        storyCancelFrame(request);
-        if (range[1] === 1 && storyNow() - start >= duration) {
-          meter.value = 1;
-          setPlaybackComplete(true);
-        }
-        stopActiveProgress.current = null;
-      }
-      stopActiveProgress.current = stop;
-      return stop;
-    },
-    [autoplay, beat, page, scenes],
-  );
-
   useEffect(() => {
     function navigate() {
       setStoryPaused(false);
@@ -246,27 +180,13 @@ export default function App() {
       return;
     event.preventDefault();
     if (!nextRoute) return;
-    setPlaybackComplete(
-      !['dataset', 'car-drive', 'action-representation', 'cubics'].includes(
-        nextRoute.split('/')[0],
-      ) ||
-        nextRoute === 'cubics/just-right' ||
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-    );
+    const autoplay = nextRoute === 'dataset';
+    const play = autoplay && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setPlaybackComplete(!play);
     setStoryPaused(false);
-    setPlaying(
-      ['dataset', 'car-drive', 'action-representation', 'cubics'].includes(
-        nextRoute.split('/')[0],
-      ) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-    );
+    setPlaying(play);
     window.history.pushState(null, '', `#${nextRoute}`);
-    setRoute({
-      ...readRoute(),
-      autoplay:
-        !['car-drive', 'action-representation', 'good-representation'].includes(
-          nextRoute.split('/')[0],
-        ) || !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-    });
+    setRoute({ ...readRoute(), autoplay });
   }
 
   function navigatePrevious(event) {
@@ -282,18 +202,19 @@ export default function App() {
     setRoute({ ...readRoute(), autoplay: true });
   }
 
-  useEffect(() => {
-    if (playbackComplete) setPlaying(false);
-  }, [playbackComplete]);
+  const finishPlayback = useCallback(() => {
+    setPlaying(false);
+    setPlaybackComplete(true);
+  }, []);
 
   useEffect(() => {
-    if (page === 'highway') {
+    if (page === 'highway' || page === 'car-drive') {
       setPlaying(!window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     }
   }, [page]);
 
   function toggleStoryPlayback() {
-    if (page === 'highway') {
+    if (page === 'highway' || page === 'car-drive') {
       setPlaying((current) => !current);
       return;
     }
@@ -363,9 +284,7 @@ export default function App() {
             isIconOnly
             variant="primary"
             size="lg"
-            isDisabled={
-              !['dataset', 'car-drive', 'action-representation', 'cubics', 'highway'].includes(page)
-            }
+            isDisabled={!['dataset', 'car-drive', 'highway'].includes(page)}
             onClick={toggleStoryPlayback}
             icon={<Icon icon={playing ? Pause : Play} color="inherit" />}
           />
@@ -390,27 +309,6 @@ export default function App() {
             icon={<Icon icon={SkipForward} color="inherit" />}
           />
         </nav>
-        <section className="story-phase-meter">
-          <progress
-            key={page}
-            className="story-phase-progress"
-            ref={phaseProgress}
-            max={1}
-            hidden
-          />
-          <section className="story-phase-checkpoints" aria-hidden="true">
-            {(page === 'dataset'
-              ? Object.values(datasetPhases)
-                  .slice(1)
-                  .map(([start]) => start)
-              : scenes
-                ? scenes.slice(1).map((_, index) => (index + 1) / scenes.length)
-                : []
-            ).map((position) => (
-              <i key={position} style={{ insetInlineStart: `${position * 100}%` }} />
-            ))}
-          </section>
-        </section>
       </header>
       {cover ? (
         <section className="story-spread story-cover" aria-labelledby="chapter-title">
@@ -427,12 +325,7 @@ export default function App() {
           className="story-spread story-action-representation action-scene-actions"
           aria-labelledby="chapter-title"
         >
-          <ActionRepresentationFigure
-            key={playbackRun}
-            scene={scenes[beat]}
-            autoplay={autoplay}
-            startPhaseProgress={startPhaseProgress}
-          >
+          <ActionRepresentationFigure playing={playing}>
             <h1 id="chapter-title" tabIndex={-1} ref={heading}>
               {chapter.title}
             </h1>
@@ -473,14 +366,7 @@ export default function App() {
             className="story-evidence"
             aria-label="Trajectory representation interactive figure"
           >
-            <ActionFigure
-              key={playbackRun}
-              scene={scenes[beat]}
-              autoplay={autoplay}
-              onAdvance={advanceBeat}
-              onExplore={exploreAction}
-              startPhaseProgress={startPhaseProgress}
-            />
+            <ActionFigure scene={scenes[beat]} />
           </section>
         </section>
       ) : (
@@ -547,19 +433,10 @@ export default function App() {
                     catalogError={catalogError}
                     representatives={representatives}
                     autoplay={autoplay}
-                    startPhaseProgress={startPhaseProgress}
+                    onFinish={finishPlayback}
                   />
                 )}
-                {cubicScene && (
-                  <PrimitiveExplorer
-                    key={playbackRun}
-                    scene={cubicScene}
-                    beat={beat}
-                    autoplay={autoplay}
-                    onAdvance={autoplay && nextBeat ? advanceBeat : undefined}
-                    startPhaseProgress={startPhaseProgress}
-                  />
-                )}
+                {cubicScene && <PrimitiveExplorer scene={cubicScene} beat={beat} />}
                 {page === 'planning' && <RolloutDictionary key={playbackRun} />}
                 {page === 'highway' && <HighwayPlanner key={playbackRun} running={playing} />}
               </Suspense>

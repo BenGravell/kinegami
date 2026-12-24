@@ -291,20 +291,13 @@ function Kinematics({ drive }) {
   );
 }
 
-export default function ActionRepresentationFigure({
-  children,
-  autoplay,
-  scene,
-  startPhaseProgress,
-}) {
+export default function ActionRepresentationFigure({ children, playing }) {
   const driveRef = useRef(initialDrive());
   const [drive, setDrive] = useState(driveRef.current);
 
   useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches && !autoplay) return;
-    const start = now();
-    const stop = autoplay ? startPhaseProgress('Representing motion', scene.duration, start) : null;
-    let previous = start;
+    if (!playing) return;
+    let previous = now();
     let frame = requestFrame(tick);
     function tick(stamp) {
       // Bound the integration step after a background tab resumes.
@@ -317,9 +310,8 @@ export default function ActionRepresentationFigure({
     }
     return () => {
       cancelFrame(frame);
-      stop?.();
     };
-  }, [autoplay, scene.duration, startPhaseProgress]);
+  }, [playing]);
 
   const { acceleration, curvature } = controls(drive.time);
   const forecast = rollout(

@@ -2,7 +2,6 @@ export const actionBeats = [
   {
     id: 'actions',
     title: 'What Makes a Car Drive?',
-    duration: 15000,
   },
   {
     id: 'representations',
@@ -37,6 +36,5 @@ export const actionBeats = [
     title: 'What Makes a Good Representation?',
     introduction:
       'Position polynomials give the lowest position error at every payload size we tested. Action polynomials give the lowest jerk. Polynomial representations were uniformly better on both metrics than their sample counterparts, both in position and action space. Action polynomials seem the best all-around choice. But we still need to choose the payload size!',
-    duration: 12000,
   },
 ];

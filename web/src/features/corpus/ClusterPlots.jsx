@@ -11,13 +11,7 @@ import { prepareCanvas } from '../../visualization/useSceneCanvas.js';
 import { storyPathLegend } from './storyPathGeometry.js';
 import { peakZoomProgress, prepareStoryCamera } from './storyPathViewport.js';
 
-export default function ClusterPlots({
-  catalog,
-  representatives,
-  playing,
-  startPhaseProgress,
-  opening,
-}) {
+export default function ClusterPlots({ catalog, representatives, playing, onFinish, opening }) {
   const bounds = useMemo(() => cartesianFrame(catalog.bounds, catalog.positionScale), [catalog]);
   const tracks = useMemo(() => {
     const legend = storyPathLegend(representatives.map(({ path }) => path.at(-1)));
@@ -104,24 +98,20 @@ export default function ClusterPlots({
     observer.observe(surface);
 
     const start = now();
-    const stopProgress =
-      playing && duration > 0
-        ? startPhaseProgress('Playing paths', duration + fadeDuration, start)
-        : null;
     function advance(_, timestamp) {
       const elapsed = Math.max(0, timestamp - start);
       carOpacity = ease(0, fadeDuration, elapsed);
       frame = Math.min(last, (Math.max(0, elapsed - fadeDuration) * catalog.sampleRate) / 1000);
       draw();
       if (frame < last) request = requestFrame(advance);
+      else onFinish();
     }
     if (playing && duration > 0) request = requestFrame(advance);
     return () => {
       observer.disconnect();
       cancelFrame(request);
-      stopProgress?.();
     };
-  }, [bounds, camera, catalog, hasOpening, playing, startPhaseProgress, tracks]);
+  }, [bounds, camera, catalog, hasOpening, playing, onFinish, tracks]);
 
   return (
     <section className="cluster-scene-stage" aria-label="Recorded path playback">

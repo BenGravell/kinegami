@@ -10,7 +10,6 @@ import {
 } from '../../model/actionComparison.js';
 import { defaultErrors, distributions, jerkDistributions } from '../../model/trajectoryErrors.js';
 import useLagomDrive from './useLagomDrive.js';
-import useFitAutoplay from './useFitAutoplay.js';
 
 function trajectory({ drive, bank, sample_rate: rate }, id) {
   const {
@@ -89,7 +88,7 @@ function trajectory({ drive, bank, sample_rate: rate }, id) {
   };
 }
 
-function Detail({ report, scene, autoplay, onAdvance, startPhaseProgress }) {
+function Detail({ report, scene }) {
   const comparison = useMemo(() => trajectory(report, scene.id), [report, scene.id]);
   const end = report.frames - 1;
   const transition = useFitTransition(scene.id, {
@@ -99,7 +98,6 @@ function Detail({ report, scene, autoplay, onAdvance, startPhaseProgress }) {
     counts: distributions[comparison.key],
     jerkCounts: jerkDistributions[comparison.key],
   });
-  useFitAutoplay(scene.id, autoplay, onAdvance, startPhaseProgress, 'Representing motion');
 
   const { referencePath, path, times, unit, key, actionPlots, pathBounds } = comparison;
   const rate = report.sample_rate;

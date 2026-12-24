@@ -22,7 +22,7 @@ import storyRaster from '../../assets/story-raster.json';
 
 const captionChanges = Object.values(opening).slice(1, -1);
 
-export default function CorpusOpening({ catalog, representatives, onFinish, startPhaseProgress }) {
+export default function CorpusOpening({ catalog, representatives, onFinish }) {
   const figure = useRef(null),
     backdrop = useRef(null),
     example = useRef(null),
@@ -40,12 +40,10 @@ export default function CorpusOpening({ catalog, representatives, onFinish, star
   useLayoutEffect(() => {
     let started,
       request,
-      stopProgress,
       generation = 0;
     function setup() {
       const current = ++generation;
       storyCancelFrame(request);
-      stopProgress?.();
       const { clientWidth: width, clientHeight: height } = figure.current;
       if (!width || !height) return;
       const ratio = Math.min(window.devicePixelRatio || 1, 2);
@@ -78,18 +76,8 @@ export default function CorpusOpening({ catalog, representatives, onFinish, star
         const drawExample =
           preparing && prepareDrive(example.current, catalog, theme, width, height, viewport);
         let lastView, lastHullAlpha;
-        let selecting = false;
-        if (preparing) stopProgress = startPhaseProgress('Preparing windows', intro, started);
         function animate(now) {
           const time = (now - started - intro) / 1000 + opening.cloud;
-          if (!selecting && time >= opening.cloud) {
-            selecting = true;
-            stopProgress = startPhaseProgress(
-              'Selecting paths',
-              (opening.end - opening.cloud) * 1000,
-              started + intro,
-            );
-          }
           const reveal = preparing ? ease(opening.cloud, opening.cloud + 0.5, time) : 1;
           const view = drawExample && reveal < 1 ? drawExample(time) : viewport;
           example.current.style.opacity = String(1 - reveal);
@@ -158,9 +146,8 @@ export default function CorpusOpening({ catalog, representatives, onFinish, star
       generation++;
       observer.disconnect();
       storyCancelFrame(request);
-      stopProgress?.();
     };
-  }, [catalog, representatives, matchesRaster, preparing, onFinish, startPhaseProgress]);
+  }, [catalog, representatives, matchesRaster, preparing, onFinish]);
   return (
     <figure className="corpus-opening" ref={figure}>
       <canvas className="data-cloud" ref={backdrop} aria-hidden="true" />

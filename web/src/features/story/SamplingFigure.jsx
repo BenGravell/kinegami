@@ -198,16 +198,12 @@ function PayloadPlot({ rows, selected, select }) {
   );
 }
 
-export default function SamplingFigure({ onExplore }) {
+export default function SamplingFigure() {
   const [selected, setSelected] = useState(null);
   const index = selected ?? rows.findIndex((row) => row.bytes === 32);
-  function select(index) {
-    onExplore();
-    setSelected(index);
-  }
   return (
     <figure className="action-turn turn-panel sampling-figure">
-      <PayloadPlot rows={rows} selected={index} select={select} />
+      <PayloadPlot rows={rows} selected={index} select={setSelected} />
       <section className="payload-scrubber">
         <section className="playback-slider">
           <Slider
@@ -217,7 +213,7 @@ export default function SamplingFigure({ onExplore }) {
             step={1}
             marks={rows.map((_, index) => ({ value: index }))}
             value={index}
-            onChange={select}
+            onChange={setSelected}
             valueDisplay="none"
             formatValue={(index) => `${rows[index].bytes} bytes`}
           />

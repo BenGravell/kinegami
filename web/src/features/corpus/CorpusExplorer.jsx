@@ -14,7 +14,7 @@ function useReducedMotion() {
   return reduced;
 }
 
-function CorpusWorkspace({ catalog, catalogError, representatives, autoplay, startPhaseProgress }) {
+function CorpusWorkspace({ catalog, catalogError, representatives, autoplay, onFinish }) {
   const [Opening, setOpeningComponent] = useState(null);
   const [openingError, setOpeningError] = useState(false);
   const reducedMotion = useReducedMotion();
@@ -82,7 +82,7 @@ function CorpusWorkspace({ catalog, catalogError, representatives, autoplay, sta
             catalog={catalog}
             representatives={representatives}
             playing={playing}
-            startPhaseProgress={startPhaseProgress}
+            onFinish={onFinish}
             opening={
               opening &&
               Opening && (
@@ -90,7 +90,6 @@ function CorpusWorkspace({ catalog, catalogError, representatives, autoplay, sta
                   catalog={catalog}
                   representatives={representatives}
                   onFinish={finishOpening}
-                  startPhaseProgress={startPhaseProgress}
                 />
               )
             }
