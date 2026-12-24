@@ -388,7 +388,7 @@ footer a {
 }
 
 .story {
-  --story-action-size: min(2.85rem, calc((100vw - 5 * var(--spacing-1)) / 6));
+  --story-action-size: min(2.85rem, calc((100vw - 4 * var(--spacing-1)) / 5));
   --story-action-height: calc(var(--story-action-size) + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
@@ -1079,7 +1079,8 @@ footer a {
   inset: auto 0 0;
   z-index: 6;
   display: grid;
-  grid-template-columns: repeat(6, var(--story-action-size));
+  grid-auto-flow: column;
+  grid-auto-columns: var(--story-action-size);
   justify-content: center;
   gap: var(--spacing-1);
   padding-block-end: env(safe-area-inset-bottom);

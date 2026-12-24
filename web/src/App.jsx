@@ -8,16 +8,7 @@ import { Button } from '@astryxdesign/core/Button';
 import { Icon } from '@astryxdesign/core/Icon';
 import { Popover } from '@astryxdesign/core/Popover';
 import { TopNav, TopNavItem } from '@astryxdesign/core/TopNav';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Info,
-  Pause,
-  Play,
-  RotateCcw,
-  SkipBack,
-  SkipForward,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, Info, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import ActionRepresentationFigure from './features/story/ActionRepresentationFigure.jsx';
 import SamplingFigure, { SamplingExplanation } from './features/story/SamplingFigure.jsx';
@@ -301,26 +292,6 @@ export default function App() {
     }
   }, [page]);
 
-  function restartChapter() {
-    setStoryPaused(false);
-    setPlaybackRun((run) => run + 1);
-    const animated = [
-      'dataset',
-      'car-drive',
-      'action-representation',
-      'cubics',
-      'highway',
-    ].includes(page);
-    setPlaybackComplete(!animated);
-    setPlaying(animated);
-    if (scenes) {
-      window.history.replaceState(window.history.state, '', `#${page}`);
-      setRoute({ ...readRoute(), autoplay: true });
-    } else {
-      setRoute((route) => ({ ...route, autoplay: true }));
-    }
-  }
-
   function toggleStoryPlayback() {
     if (page === 'highway') {
       setPlaying((current) => !current);
@@ -417,14 +388,6 @@ export default function App() {
             href={nextRoute ? `#${chapters.at(-1).id}` : undefined}
             isDisabled={!nextRoute}
             icon={<Icon icon={SkipForward} color="inherit" />}
-          />
-          <Button
-            label="Restart chapter"
-            isIconOnly
-            variant="primary"
-            size="lg"
-            onClick={restartChapter}
-            icon={<Icon icon={RotateCcw} color="inherit" />}
           />
         </nav>
         <section className="story-phase-meter">
