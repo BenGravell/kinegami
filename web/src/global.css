@@ -2068,6 +2068,33 @@ footer a {
   border: 0;
   overflow: clip;
 }
+@media (max-width: 57rem), (hover: none) and (max-height: 28rem) {
+  .story-spread.story-road,
+  .story-road .highway-panel {
+    padding-block-end: 0;
+  }
+
+  .highway-visibility-drawer {
+    width: 6.5rem;
+    padding: var(--spacing-1);
+  }
+  @container (min-width: 28rem) and (max-height: 25rem) {
+    .highway-visibility-drawer {
+      width: 12.5rem;
+    }
+  }
+  .highway-visibility .highway-visibility-toggle {
+    height: auto;
+    min-height: var(--spacing-10);
+    padding: var(--spacing-1);
+    gap: var(--spacing-1);
+    text-align: start;
+    border-radius: var(--radius-element);
+  }
+  .highway-visibility-toggle span {
+    white-space: normal;
+  }
+}
 @media (min-width: 57.001rem) and (min-height: 38rem) {
   .story-spread.story-road {
     grid-template-columns: minmax(17rem, 3fr) minmax(0, 5fr);
