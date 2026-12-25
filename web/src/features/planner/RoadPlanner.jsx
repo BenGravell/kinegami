@@ -362,10 +362,8 @@ function Simulation({ bank, running }) {
   const legRemaining = Math.max(0, Math.ceil((next?.s ?? road.length) - ego.x));
   const here = worldPose(road, ego.x, ego.y, ego.heading);
   const mission = missions[road.mission];
-  const wide =
-    road.mission === 'stockholm'
-      ? leg <= 1 || leg >= road.legs.length - 2
-      : leg === 0 || leg === road.legs.length - 1;
+  const [firstDetailLeg, lastDetailLeg] = mission.detailLegs ?? [1, road.legs.length - 2];
+  const wide = leg < firstDetailLeg || leg > lastDetailLeg;
   const visiblePaths =
     plan?.paths.filter((path) => path.safetyFeasible || visibility.infeasible) ?? [];
   const costColors = plan?.colors;

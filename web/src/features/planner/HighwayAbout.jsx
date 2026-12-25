@@ -8,11 +8,12 @@ export default function HighwayAbout() {
     <section id="highway-about" className="highway-about" aria-label="About the planner">
       <Collapsible trigger="About the simulator" defaultIsOpen={false} className="highway-details">
         <Text as="p" type="body">
-          The north-up map shows the selected mission in Davis, California or Stockholm, Sweden. A
-          shortest-path search connects the freeway, ramps and neighborhood waypoints using
-          OpenStreetMap road directions. The simulator rounds corners and sets its own speeds for
-          bends and road types. It simplifies lanes and traffic rules. Use the leg selector to start
-          a fresh traffic scene anywhere on the route, or choose another mission below it.
+          The north-up map shows the selected mission in Davis, Stockholm, Richardson, Boston,
+          Austin or Södertälje. A shortest-path search connects the freeway, ramps and neighborhood
+          waypoints using OpenStreetMap road directions. The simulator rounds corners and sets its
+          own speeds for bends and road types. It simplifies lanes and traffic rules. Use the leg
+          selector to start a fresh traffic scene anywhere on the route, or choose another mission
+          below it.
         </Text>
         <Text as="p" type="body">
           Turn on Planned trajectory in Scene visibility to see the orange path selected for the ego
@@ -30,6 +31,31 @@ export default function HighwayAbout() {
           Stockholm route starts on Route 75 east towards Globen, exits at Sofielund into
           Slakthusområdet, then rejoins Nynäsvägen north and crosses Johanneshovsbron into
           Södermalm, finishing above Hammarbyslussen.
+        </Text>
+        <Text as="p" type="body">
+          In Richardson, take US 75 north from Arapaho Road and exit for Campbell Road. Follow
+          Campbell Road west and turn right onto University Parkway. Take the roundabout to Loop
+          Road SW westbound, turn right on Drive H, then left on Franklyn Jenifer Drive. Turn right
+          on Waterview Parkway and right again onto the eastbound frontage road to reach the
+          President George Bush Turnpike on-ramp.
+        </Text>
+        <Text as="p" type="body">
+          In Boston, head northwest from 275 Medford Street. Follow Main Street and Mishawum Street
+          to Rutherford Avenue. Turn right onto the entrance loop and follow signs for MA-28 South
+          and MA-3 North. Take the Leverett Connector to Storrow Drive, then exit at Kenmore Square.
+          Follow Beacon Street and Commonwealth Avenue to Brookline Avenue. The drive ends at Jersey
+          Street beside Fenway Park.
+        </Text>
+        <Text as="p" type="body">
+          In Austin, leave 7802 Jenner Cove via Quadros Pass, Taranto Drive and Tamayo Drive. Follow
+          Dallas Drive and Blackfoot Trail to McNeil Drive. Turn onto Oak Knoll Drive, then left
+          onto the southbound Research Boulevard frontage road. Turn right into the station driveway
+          at 11570 Research Boulevard.
+        </Text>
+        <Text as="p" type="body">
+          In Södertälje, start southbound on E4/E20 just past Trafikplats Moraberg. Follow E20 at
+          Saltskog Östra and take the exit signed for Scania. Follow Verkstadsvägen, Hertig Carls
+          väg and Uthamnsvägen to Industrivägen. The drive ends at the entrance to Industrivägen 21.
         </Text>
         <Text as="p" type="body">
           Map data{' '}

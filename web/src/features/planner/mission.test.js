@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   route,
+  austinRoute,
+  bostonRoute,
+  richardsonRoute,
+  sodertaljeRoute,
   stockholmRoute,
   worldPose,
   startMission,
@@ -20,7 +24,14 @@ const bank = JSON.parse(
 );
 
 test('street culling preserves border overlap, crossing segments and map order', () => {
-  for (const road of [route, stockholmRoute]) {
+  for (const road of [
+    route,
+    stockholmRoute,
+    richardsonRoute,
+    bostonRoute,
+    austinRoute,
+    sodertaljeRoute,
+  ]) {
     for (const { s } of road.legs) {
       const car = worldPose(road, s);
       const visible = visibleStreets(road, car, 100);
@@ -40,6 +51,146 @@ test('street culling preserves border overlap, crossing segments and map order',
     assert.ok(
       visibleStreets(road, { x: x + streetWidth(street) / 2 + 0.25, y }, 0).includes(street),
     );
+  }
+});
+
+test('Södertälje follows E20 from Moraberg to the entrance at Industrivägen 21', () => {
+  const road = sodertaljeRoute;
+  assert.deepEqual(
+    road.legs.map(({ name }) => name),
+    [
+      'E4/E20 south · Moraberg',
+      'E20 · Saltskog Östra',
+      'Exit to Scania',
+      'Verkstadsvägen',
+      'Hertig Carls väg',
+      'Uthamnsvägen',
+      'Industrivägen',
+      'Industrivägen 21',
+    ],
+  );
+  const start = worldPose(road, 0);
+  const finish = worldPose(road, road.length);
+  assert.ok(Math.hypot(start.x - 1112.4, start.y + 560.1) < 3);
+  assert.ok(Math.sin(start.heading) > 0.9);
+  assert.ok(Math.hypot(finish.x - 987.9, finish.y - 1650.6) < 3);
+  assert.ok(road.freewayAt(0) && !road.freewayAt(road.length));
+  const initial = startMission(0, 'sodertalje');
+  assert.deepEqual([...new Set(initial.traffic.map(({ lane }) => lane))], [0, -2]);
+  const through = road.throughPose(road.exit + 150, -2).world;
+  assert.ok(
+    distanceToStreet(
+      through,
+      road.streets.filter(({ name }) => name === 'E 4'),
+    ) < laneWidth,
+  );
+  for (let s = 0; s <= road.length; s++) {
+    assert.ok(road.onPavement(s, 0, 0), `Off pavement at ${s} m`);
+  }
+  const last = startMission(road.legs.length - 1, 'sodertalje');
+  assert.ok(last.traffic.every((car) => !car.freeway));
+  assert.ok(startMission(road.legs.length, 'sodertalje').complete);
+});
+
+test('Austin connects Jenner Cove to the Research Boulevard driveway on surface streets', () => {
+  const road = austinRoute;
+  assert.deepEqual(
+    road.legs.map(({ name }) => name),
+    [
+      '7802 Jenner Cove',
+      'Quadros Pass',
+      'Taranto Drive',
+      'Tamayo Drive',
+      'Dallas Drive',
+      'Blackfoot Trail',
+      'McNeil Drive',
+      'Oak Knoll Drive',
+      'Research Boulevard south',
+      '11570 Research Boulevard',
+    ],
+  );
+  const start = worldPose(road, 0);
+  const finish = worldPose(road, road.length);
+  assert.ok(Math.hypot(start.x + 766.4, start.y + 1904.5) < 3);
+  assert.ok(Math.hypot(finish.x - 313.1, finish.y - 2309.8) < 3);
+  assert.equal(road.edges.at(-1).street.kind, 'service');
+  for (let s = 0; s <= road.length; s++) {
+    assert.ok(!road.freewayAt(s));
+    assert.ok(road.onPavement(s, 0, 0), `Off pavement at ${s} m`);
+  }
+  const driveway = startMission(road.legs.length - 1, 'austin');
+  assert.ok(driveway.traffic.every(({ x }) => x < road.samples.length));
+  assert.ok(startMission(road.legs.length, 'austin').complete);
+});
+
+test('Boston runs from Medford Street to Fenway Park via the entrance loop and Storrow Drive', () => {
+  const road = bostonRoute;
+  assert.deepEqual(
+    road.legs.map(({ name }) => name),
+    [
+      '275 Medford Street',
+      'Main Street',
+      'Mishawum Street',
+      'Rutherford Avenue',
+      'Entrance loop',
+      'US 1',
+      'MA-28 S / MA-3 N',
+      'Leverett Connector',
+      'Storrow Drive',
+      'Exit to Kenmore Square',
+      'Beacon Street',
+      'Commonwealth Avenue',
+      'Fenway Park · Brookline Avenue',
+    ],
+  );
+  const start = worldPose(road, 0);
+  const finish = worldPose(road, road.length);
+  assert.ok(Math.hypot(start.x - 1506, start.y + 1758.6) < 3);
+  assert.ok(Math.cos(start.heading) < 0 && Math.sin(start.heading) < 0);
+  assert.ok(Math.hypot(finish.x + 1561.8, finish.y - 2021.6) < 3);
+  assert.ok(road.freewayAt(road.exit - 200));
+  assert.ok(!road.freewayAt(0) && !road.freewayAt(road.length));
+  const through = road.throughPose(road.exit + 200, -2).world;
+  const storrow = road.streets.filter(({ name }) => name === 'Storrow Drive');
+  assert.ok(distanceToStreet(through, storrow) < laneWidth);
+  assert.ok(through.x < worldPose(road, road.exit + 200).x);
+  for (let s = 0; s <= road.length; s++) {
+    assert.ok(road.onPavement(s, 0, 0), `Off pavement at ${s} m`);
+  }
+  for (const [leg, { s }] of road.legs.entries()) {
+    assert.equal(startMission(leg, 'boston').ego.x, s);
+  }
+});
+
+test('Richardson connects US 75 to the eastbound turnpike through UT Dallas', () => {
+  const road = richardsonRoute;
+  assert.deepEqual(
+    road.legs.map(({ name }) => name),
+    [
+      'US 75 north · Arapaho Road',
+      'Exit to Campbell Road',
+      'US 75 frontage road',
+      'Campbell Road west',
+      'University Parkway',
+      'Roundabout',
+      'Loop Road SW',
+      'Drive H',
+      'Franklyn Jenifer Drive',
+      'Waterview Parkway',
+      'President George Bush Highway',
+      'Turnpike on-ramp',
+      'President George Bush Turnpike east',
+    ],
+  );
+  const start = worldPose(road, 0);
+  const finish = worldPose(road, road.length);
+  assert.ok(Math.sin(start.heading) < 0 && Math.cos(finish.heading) > 0.99);
+  assert.ok(road.legs[6].s - road.legs[5].s > 100);
+  for (let s = 0; s <= road.length; s++) {
+    assert.ok(road.onPavement(s, 0, 0), `Off pavement at ${s} m`);
+  }
+  for (const [leg, { s }] of road.legs.entries()) {
+    assert.equal(startMission(leg, 'richardson').ego.x, s);
   }
 });
 

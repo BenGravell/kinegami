@@ -50,12 +50,12 @@ export function trafficCollisionCost(longitudinal, lateral) {
   const distance = Math.max(Math.abs(longitudinal) / 8, Math.abs(lateral) / 2.3);
   return 50000 * Math.max(0, 1 - distance) ** 2;
 }
-// The route origin shifts toward the ramp while through lanes stay on I-80.
+// The route origin shifts toward the ramp while through lanes stay on the main road.
 function freewayY(x, lane, road) {
   const i = Math.min(Math.floor(x), road.samples.length - 2);
   const a = road.samples[i].offset;
   const offset = a + (road.samples[i + 1].offset - a) * (x - i);
-  return laneWidth + (lane * laneWidth) / 2 - offset;
+  return road.freewayOffset + (lane * laneWidth) / 2 - offset;
 }
 
 export function trafficPose(car, road) {
@@ -274,7 +274,9 @@ function limitCombinedCurvature(bank, coefficients) {
 
 export function planHighway(bank, ego, traffic, road, workspace) {
   const rows = continuousSpeedCoefficients(bank, ego.speed, 64);
-  const lanes = road?.samples ? (road.freewayAt(ego.x) ? [0, -2, -4] : [0]) : [-1, 1];
+  const lanes = road?.samples
+    ? [0, -2, -4].slice(0, road.freewayAt(ego.x) ? road.freewayLanes : 1)
+    : [-1, 1];
   const baselines = lanes.map((lane) => ({
     lane,
     coefficients: roadFollowingCoefficients(bank, ego, lane, road),
@@ -350,7 +352,9 @@ export function planHighway(bank, ego, traffic, road, workspace) {
       const center = roadCenter(x, road);
       const offset = y - center;
       const freeway = road?.freewayAt?.(x);
-      const boundaryOffset = freeway ? Math.max(offset, -2 * laneWidth - offset) : Math.abs(offset);
+      const boundaryOffset = freeway
+        ? Math.max(offset, -2 * road.freewayOffset - offset)
+        : Math.abs(offset);
       roadInfeasible ||= boundaryOffset > (road?.samples ? 0.9 : roadHalfWidth - 1);
       if (!roadInfeasible && road?.onPavement && !road.onPavement(rearX, rearY, heading)) {
         roadInfeasible = true;
@@ -511,7 +515,7 @@ export function stepHighway(bank, state, workspace) {
   }
   const offset = bodyY - roadCenter(bodyX, road);
   const outside = road?.freewayAt?.(bodyX)
-    ? Math.max(offset, -2 * laneWidth - offset)
+    ? Math.max(offset, -2 * road.freewayOffset - offset)
     : Math.abs(offset);
   if (
     outside > (road?.samples ? 0.9 : roadHalfWidth - 1) ||

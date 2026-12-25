@@ -198,6 +198,14 @@ test('mission selector switches the route, map and leg navigation', async ({ pag
   const canvas = page.locator('.highway-figure canvas');
   await expect(chooser).toBeVisible();
   const davisMap = await canvas.evaluate((surface) => surface.toDataURL());
+  await expect(chooser.locator('option')).toHaveText([
+    'Austin',
+    'Richardson',
+    'Boston',
+    'Södertälje',
+    'Stockholm',
+    'Davis',
+  ]);
   await chooser.selectOption('stockholm');
   await expect(page.getByRole('navigation', { name: 'Stockholm mission' })).toBeVisible();
   await expect(jump.locator('option:checked')).toHaveText('1. Route 75 east · Globen');
@@ -238,6 +246,36 @@ test('mission selector switches the route, map and leg navigation', async ({ pag
       path: testInfo.outputPath(`stockholm-${colorScheme}.png`),
     });
   }
+  await chooser.selectOption('richardson');
+  await expect(page.getByRole('navigation', { name: 'Richardson mission' })).toBeVisible();
+  await expect(jump.locator('option:checked')).toHaveText('1. US 75 north · Arapaho Road');
+  await jump.selectOption({ label: '6. Roundabout' });
+  await page.getByRole('button', { name: 'Next leg' }).click();
+  await expect(jump.locator('option:checked')).toHaveText('7. Loop Road SW');
+  await jump.selectOption({ label: '13. President George Bush Turnpike east' });
+  await expect(jump).toHaveValue('12');
+  await chooser.selectOption('boston');
+  await expect(page.getByRole('navigation', { name: 'Boston mission' })).toBeVisible();
+  await expect(jump.locator('option:checked')).toHaveText('1. 275 Medford Street');
+  await jump.selectOption({ label: '5. Entrance loop' });
+  await page.getByRole('button', { name: 'Next leg' }).click();
+  await expect(jump.locator('option:checked')).toHaveText('6. US 1');
+  await jump.selectOption({ label: '13. Fenway Park · Brookline Avenue' });
+  await expect(jump).toHaveValue('12');
+  await chooser.selectOption('austin');
+  await expect(page.getByRole('navigation', { name: 'Austin mission' })).toBeVisible();
+  await expect(jump.locator('option:checked')).toHaveText('1. 7802 Jenner Cove');
+  await jump.selectOption({ label: '9. Research Boulevard south' });
+  await page.getByRole('button', { name: 'Next leg' }).click();
+  await expect(jump.locator('option:checked')).toHaveText('10. 11570 Research Boulevard');
+  await chooser.selectOption('sodertalje');
+  await expect(page.getByRole('navigation', { name: 'Södertälje mission' })).toBeVisible();
+  await expect(jump.locator('option:checked')).toHaveText('1. E4/E20 south · Moraberg');
+  await jump.selectOption({ label: '2. E20 · Saltskog Östra' });
+  await page.getByRole('button', { name: 'Next leg' }).click();
+  await expect(jump.locator('option:checked')).toHaveText('3. Exit to Scania');
+  await jump.selectOption({ label: '8. Industrivägen 21' });
+  await expect(jump).toHaveValue('7');
   await chooser.selectOption('davis');
   await expect(page.getByRole('navigation', { name: 'Davis mission' })).toBeVisible();
   await expect(jump.locator('option:checked')).toHaveText('1. Highway pass');

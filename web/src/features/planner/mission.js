@@ -1,5 +1,9 @@
 import davisMap from './davis.json' with { type: 'json' };
 import stockholmMap from './stockholm.json' with { type: 'json' };
+import richardsonMap from './richardson.json' with { type: 'json' };
+import bostonMap from './boston.json' with { type: 'json' };
+import austinMap from './austin.json' with { type: 'json' };
+import sodertaljeMap from './sodertalje.json' with { type: 'json' };
 import { carLength, carWidth, rearOverhang } from '../../visualization/carSprite.js';
 import {
   stepHighway,
@@ -13,6 +17,7 @@ const distance = ([x, y], [u, v]) => Math.hypot(x - u, y - v);
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 export function streetWidth(street) {
+  if (street.lanes) return street.lanes * laneWidth;
   return street.kind === 'motorway' ? 3 * laneWidth : street.oneWay ? 4.8 : 2 * laneWidth;
 }
 
@@ -85,12 +90,12 @@ function pavementCheck(road) {
 
 function makeGraph({ nodes, ways }) {
   const graph = nodes.map(() => []);
-  const streets = ways.map(([highway, name, oneWay, ids]) => {
+  const streets = ways.map(([highway, name, oneWay, ids, lanes]) => {
     // Stockholm's divided trunk roads use the same lane model as motorways.
     const kind =
       highway === 'trunk' ? 'motorway' : highway === 'trunk_link' ? 'motorway_link' : highway;
     const points = ids.map((id) => nodes[id]);
-    const street = { kind, name, oneWay, points };
+    const street = { kind, name, oneWay, points, lanes };
     const margin = (streetWidth(street) + 0.55) / 2;
     const xs = points.map(([x]) => x);
     const ys = points.map(([, y]) => y);
@@ -107,14 +112,15 @@ function makeGraph({ nodes, ways }) {
       graph[a].push({ from: a, to: b, length, street });
       if (!oneWay) graph[b].push({ from: b, to: a, length, street });
     }
-    // The simplified freeway has three lanes per carriageway.
+    // Older maps use three lanes per carriageway.
     if (kind === 'motorway') {
-      street.stripes = [-1, 1].map((sign) =>
+      const count = lanes ?? 3;
+      street.stripes = Array.from({ length: count - 1 }, (_, lane) =>
         points.map(([x, y], i) => {
           const a = points[Math.max(0, i - 1)],
             b = points[Math.min(points.length - 1, i + 1)];
           const angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
-          const offset = (sign * laneWidth) / 2;
+          const offset = (lane + 1 - count / 2) * laneWidth;
           return [x - offset * Math.sin(angle), y + offset * Math.cos(angle)];
         }),
       );
@@ -168,7 +174,14 @@ function describe({ kind, name }, returning) {
 function buildRoute(
   stops,
   finish,
-  { graph = davis, describeStreet = describe, isDavis = true } = {},
+  {
+    graph = davis,
+    describeStreet = describe,
+    isDavis = true,
+    smoothTurns = false,
+    localEndpoints = false,
+    freewayLanes = 3,
+  } = {},
 ) {
   const { nodes, streets, routeBetween } = graph;
   const edges = stops.slice(1).flatMap((end, i) => routeBetween(stops[i], end));
@@ -182,7 +195,7 @@ function buildRoute(
     const prev = center.at(-1);
     const s = prev ? prev.s + distance(point, prev.point) : 0;
     if (prev && s === prev.s) return;
-    const name = describeStreet(street, returning);
+    const name = describeStreet(street, returning) ?? legs.at(-1)?.name;
     if (name !== legs.at(-1)?.name) legs.push({ name, s });
     center.push({ point, s, street });
   }
@@ -220,8 +233,18 @@ function buildRoute(
       if (j === 6 && edge.to === finish) finishDistance = Math.floor(center.at(-1).s);
     }
   }
-  const exit = legs[1]?.s ?? 0;
-  const merge = legs.at(-1).s;
+  // Routes with local endpoints can have a freeway in the middle or
+  // stay on surface streets throughout.
+  const exit = localEndpoints
+    ? (center.findLast(({ street }) => street.kind === 'motorway')?.s ?? 0)
+    : (legs[1]?.s ?? 0);
+  const merge = localEndpoints
+    ? (center.findLast(({ street }) => street.kind === 'motorway' && street.lanes !== 3)?.s ??
+      Infinity)
+    : edges.at(-1).street.kind === 'motorway'
+      ? legs.at(-1).s
+      : Infinity;
+  const freewayOffset = ((freewayLanes - 1) * laneWidth) / 2;
   const length = Math.floor(center.at(-1).s);
   let k = 1;
   const samples = Array.from({ length: length + 1 }, (_, s) => {
@@ -232,21 +255,42 @@ function buildRoute(
     const heading = Math.atan2(b.point[1] - a.point[1], b.point[0] - a.point[0]);
     const { kind, oneWay } = b.street;
     const limit =
-      kind === 'motorway' ? 20 : kind === 'motorway_link' ? 14 : kind === 'residential' ? 8 : 11;
+      kind === 'motorway'
+        ? 20
+        : kind === 'motorway_link'
+          ? 14
+          : kind === 'service'
+            ? 4
+            : kind === 'residential'
+              ? 8
+              : 11;
     // Use the rightmost freeway lane as the route origin. Ease it into
     // the ramp centre where OSM's two centre lines share a node.
-    const blend = Math.max(0, Math.min(1, Math.max(exit - s, s - merge) / 55));
-    // Allow extra clearance for the front corner on Davis's downtown turns.
-    const downtown = isDavis && (kind === 'residential' || kind === 'tertiary');
+    const clearance = localEndpoints
+      ? Math.min(s - merge, exit - s)
+      : Math.max(exit - s, s - merge);
+    const blend = Math.max(0, Math.min(1, clearance / 55));
+    // Allow extra clearance for the front corner on narrow streets.
+    const narrowStreet = kind === 'residential' || (isDavis && kind === 'tertiary');
     const offset = oneWay
       ? isDavis || kind === 'motorway'
-        ? laneWidth * blend * blend * (3 - 2 * blend)
+        ? freewayOffset * blend * blend * (3 - 2 * blend)
         : 0
-      : downtown
+      : narrowStreet
         ? 1.5
         : laneWidth / 2;
     return { x, y, heading, offset, limit };
   });
+  // Closely spaced nodes at junctions can leave a sharp bend even
+  // after rounding each vertex. Average the path over two metres on either side.
+  if (smoothTurns) {
+    const points = samples.map(({ x, y }) => [x, y]);
+    for (let i = 2; i < length - 1; i++) {
+      const window = points.slice(i - 2, i + 3);
+      samples[i].x = window.reduce((sum, p) => sum + p[0], 0) / window.length;
+      samples[i].y = window.reduce((sum, p) => sum + p[1], 0) / window.length;
+    }
+  }
   // Blend right-hand lane offsets where divided and undivided roads meet.
   const offsets = samples.map((p) => p.offset);
   for (let i = 0; i < samples.length; i++) {
@@ -272,7 +316,11 @@ function buildRoute(
     streets,
     exit,
     merge,
-    freewayAt: (s) => s < exit - 50 || s > merge + 50,
+    localEndpoints,
+    freewayLanes,
+    freewayOffset,
+    freewayAt: (s) =>
+      localEndpoints ? s > merge + 50 && s < exit - 50 : s < exit - 50 || s > merge + 50,
     legs,
     samples,
     length: finishDistance ?? length,
@@ -331,9 +379,12 @@ function projectActor(road, point, x) {
 
 function attachThroughRoad(route, throughRoad) {
   route.onPavement = pavementCheck(route);
-  // The mapped ramp starts on the freeway centreline. Keep the route in the
-  // rightmost lane until the ramp itself has moved out to that side.
-  for (let s = 0; s < route.merge; s++) {
+  // The mapped ramp starts on the freeway centreline. Follow the outer lane
+  // until the ramp itself has moved out to that side.
+  const side = route.localEndpoints ? -1 : 1;
+  const start = route.localEndpoints ? Math.ceil(route.exit - 55) : 0;
+  const end = route.localEndpoints ? route.exit + 150 : route.legs[2].s;
+  for (let s = start; s < end; s++) {
     const sample = route.samples[s];
     const mainline = worldPose(throughRoad, s, 0, 0, true);
     const separation =
@@ -341,14 +392,17 @@ function attachThroughRoad(route, throughRoad) {
       (sample.x - mainline.x) * Math.sin(mainline.heading);
     // Cancel the ramp's lateral displacement until it reaches the right lane.
     // Round the join to the ramp centreline over one lane width.
-    const remaining = laneWidth - Math.max(0, separation);
+    const remaining =
+      (route.localEndpoints ? laneWidth / 2 : route.freewayOffset) - Math.max(0, side * separation);
     const radius = laneWidth / 2;
     if (s >= route.exit && remaining <= -radius) break;
-    sample.offset = remaining >= radius ? remaining : (remaining + radius) ** 2 / (4 * radius);
+    const offset = remaining >= radius ? remaining : (remaining + radius) ** 2 / (4 * radius);
+    const transition = route.localEndpoints ? Math.min(1, (s - start) / 55) : 1;
+    sample.offset += transition * (side * offset - sample.offset);
   }
   // The vehicle follows the shifting lane, whose direction differs from the
   // ramp's tangent while the two centre lines separate.
-  for (let s = 1; s < route.legs[2].s; s++) {
+  for (let s = Math.max(1, start); s < end; s++) {
     const before = worldPose(route, s - 1);
     const after = worldPose(route, s + 1);
     const sample = route.samples[s];
@@ -356,7 +410,9 @@ function attachThroughRoad(route, throughRoad) {
     sample.laneYaw = Math.atan2(Math.sin(turn), Math.cos(turn));
   }
   route.throughPose = (station, lane) => {
-    const offset = laneWidth + (lane * laneWidth) / 2;
+    // At Kenmore Square the two through lanes continue on a narrower road.
+    const shift = route.localEndpoints ? Math.max(0, Math.min(1, (station - route.exit) / 30)) : 0;
+    const offset = route.freewayOffset + ((lane - shift) * laneWidth) / 2;
     const point = worldPose(throughRoad, station, offset, 0, true);
     if (station < route.exit - 20) {
       const base = worldPose(route, station);
@@ -389,7 +445,139 @@ attachThroughRoad(
   buildRoute(stockholmMap.throughStops, undefined, stockholmOptions),
 );
 
+function describeRichardson({ kind, name }, returning) {
+  if (kind === 'motorway')
+    return returning ? 'President George Bush Turnpike east' : 'US 75 north · Arapaho Road';
+  if (kind === 'motorway_link') return returning ? 'Turnpike on-ramp' : 'Exit to Campbell Road';
+  if (name === 'North Central Expressway') return 'US 75 frontage road';
+  if (name.endsWith('Campbell Road')) return 'Campbell Road west';
+  if (kind === 'secondary_link') return 'President George Bush Highway';
+  return name;
+}
+
+const richardsonOptions = {
+  graph: makeGraph(richardsonMap),
+  describeStreet: describeRichardson,
+  isDavis: false,
+  smoothTurns: true,
+};
+export const richardsonRoute = buildRoute(
+  richardsonMap.missionStops,
+  richardsonMap.finish,
+  richardsonOptions,
+);
+attachThroughRoad(
+  richardsonRoute,
+  buildRoute(richardsonMap.throughStops, undefined, richardsonOptions),
+);
+
+function describeBoston({ kind, name }) {
+  if (name === 'Medford Street') return '275 Medford Street';
+  if (kind === 'primary_link' || name === 'New Rutherford Avenue') return 'Rutherford Avenue';
+  if (kind === 'motorway_link') {
+    if (name === 'Storrow Drive') return 'Entrance loop';
+    if (name.startsWith('Kenmore')) return 'Exit to Kenmore Square';
+    return name ? 'MA-28 S / MA-3 N' : null;
+  }
+  if (name === 'Leverett Circle Connector') return 'Leverett Connector';
+  if (name === 'MA 3') return 'Storrow Drive';
+  if (name === 'Brookline Avenue') return 'Fenway Park · Brookline Avenue';
+  return name;
+}
+
+const bostonOptions = {
+  graph: makeGraph(bostonMap),
+  describeStreet: describeBoston,
+  isDavis: false,
+  smoothTurns: true,
+  localEndpoints: true,
+};
+export const bostonRoute = buildRoute(bostonMap.missionStops, bostonMap.finish, bostonOptions);
+attachThroughRoad(bostonRoute, buildRoute(bostonMap.throughStops, undefined, bostonOptions));
+
+export const austinRoute = buildRoute(austinMap.missionStops, austinMap.finish, {
+  graph: makeGraph(austinMap),
+  describeStreet({ name, kind }) {
+    if (name === 'Jenner Cove') return '7802 Jenner Cove';
+    if (name === 'Research Boulevard') return 'Research Boulevard south';
+    if (kind === 'service') return '11570 Research Boulevard';
+    return name;
+  },
+  isDavis: false,
+  smoothTurns: true,
+  localEndpoints: true,
+});
+austinRoute.onPavement = pavementCheck(austinRoute);
+
+const sodertaljeOptions = {
+  graph: makeGraph(sodertaljeMap),
+  describeStreet({ name, kind }) {
+    if (kind === 'motorway') return 'E4/E20 south · Moraberg';
+    if (name === 'E 20') return 'E20 · Saltskog Östra';
+    if (name === 'Scania') return 'Exit to Scania';
+    if (kind === 'service') return 'Industrivägen 21';
+    return name;
+  },
+  isDavis: false,
+  smoothTurns: true,
+  freewayLanes: 2,
+};
+export const sodertaljeRoute = buildRoute(
+  sodertaljeMap.missionStops,
+  sodertaljeMap.finish,
+  sodertaljeOptions,
+);
+attachThroughRoad(
+  sodertaljeRoute,
+  buildRoute(sodertaljeMap.throughStops, undefined, sodertaljeOptions),
+);
+
 export const missions = {
+  austin: {
+    name: 'Austin',
+    route: austinRoute,
+    wideView: '-1600 -2250 2600 4900',
+    detailView: '-1250 -2170 1300 2050',
+    detailLegs: [0, 6],
+    marker: [115, 48],
+    routeWidth: 48,
+  },
+  richardson: {
+    name: 'Richardson',
+    route: richardsonRoute,
+    wideView: '-1900 -3000 4600 5500',
+    detailView: '-1850 -1550 1500 2000',
+    detailLegs: [4, 8],
+    marker: [135, 38],
+    routeWidth: 55,
+  },
+  boston: {
+    name: 'Boston',
+    route: bostonRoute,
+    wideView: '-1900 -2400 3800 4800',
+    detailView: '350 -1150 1450 1250',
+    detailLegs: [4, 7],
+    marker: [115, 36],
+    routeWidth: 48,
+  },
+  sodertalje: {
+    name: 'Södertälje',
+    route: sodertaljeRoute,
+    wideView: '-450 -950 1950 2900',
+    detailView: '-250 650 1500 1250',
+    detailLegs: [2, 7],
+    marker: [72, 36],
+    routeWidth: 32,
+  },
+  stockholm: {
+    name: 'Stockholm',
+    route: stockholmRoute,
+    wideView: '1450 -550 2200 2100',
+    detailView: '2250 550 1250 950',
+    detailLegs: [2, 9],
+    marker: [65, 30],
+    routeWidth: 28,
+  },
   davis: {
     name: 'Davis',
     route,
@@ -398,17 +586,13 @@ export const missions = {
     marker: [55, 38],
     routeWidth: 21,
   },
-  stockholm: {
-    name: 'Stockholm',
-    route: stockholmRoute,
-    wideView: '1450 -550 2200 2100',
-    detailView: '2250 550 1250 950',
-    marker: [65, 30],
-    routeWidth: 28,
-  },
 };
 route.mission = 'davis';
 stockholmRoute.mission = 'stockholm';
+richardsonRoute.mission = 'richardson';
+bostonRoute.mission = 'boston';
+austinRoute.mission = 'austin';
+sodertaljeRoute.mission = 'sodertalje';
 
 function stationNearNode(road, node) {
   const point = stockholmMap.nodes[node];
@@ -467,12 +651,14 @@ function freewayTraffic(x, returning, shortApproach = false) {
 
 function localTraffic(road, x) {
   const gaps = road.mission === 'stockholm' ? [45, 120] : [38, 92, 162];
-  return gaps.map((gap, i) => ({
-    x: x + gap,
-    lane: 0,
-    speed: Math.min(road.limitAt(x) * 0.85, road.limitAt(x + gap)),
-    cruise: 15 + i * 2,
-  }));
+  return gaps
+    .filter((gap) => x + gap < road.samples.length)
+    .map((gap, i) => ({
+      x: x + gap,
+      lane: 0,
+      speed: Math.min(road.limitAt(x) * 0.85, road.limitAt(x + gap)),
+      cruise: 15 + i * 2,
+    }));
 }
 
 // Set up platoons at neighborhood junctions before they enter view. The lead
@@ -513,8 +699,10 @@ export function startMission(leg = 0, mission = 'davis') {
     x = complete ? road.length : road.legs[leg].s;
   const speed = road.limitAt(x) * 0.85;
   const traffic =
-    leg === 0 || leg >= road.legs.length - 1
-      ? freewayTraffic(leg === 0 ? x : x + 55, leg !== 0, leg === 0 && road.exit < 200)
+    !road.localEndpoints && (leg === 0 || x >= road.merge)
+      ? freewayTraffic(leg === 0 ? x : x + 55, leg !== 0, leg === 0 && road.exit < 200).filter(
+          ({ lane }) => lane >= -2 * (road.freewayLanes - 1),
+        )
       : localTraffic(road, x);
   let nextQueue = 0;
   if (mission === 'stockholm') {
@@ -537,7 +725,7 @@ export function startMission(leg = 0, mission = 'davis') {
     nextQueue,
     passes: 0,
     finalTraffic: x >= road.merge,
-    townTraffic: x >= road.exit,
+    townTraffic: road.localEndpoints || x >= road.exit,
   };
 }
 
@@ -578,6 +766,15 @@ export function stepMission(bank, state, workspace) {
   const finalTraffic = state.finalTraffic || x >= road.merge - 90;
   if (finalTraffic && !state.finalTraffic) {
     const entering = freewayTraffic(road.merge + 55, true);
+    if (road.localEndpoints) {
+      for (const car of entering) {
+        car.through = car.lane !== -4;
+        if (!car.through) {
+          car.freeway = false;
+          car.lane = 0;
+        }
+      }
+    }
     actors.push(
       ...entering.filter(
         (car) =>
@@ -661,7 +858,7 @@ export function stepMission(bank, state, workspace) {
     car.time > car.arrival && outside(car.world) ? null : car.at(car.time + dt),
   );
   next.road.crossCars = activeCrossCars.filter(Boolean);
-  // Through traffic continues along I-80 instead of following the exit.
+  // Through traffic stays on the main road past the exit.
   const visible = (car) => {
     if (car.through) return car.x < road.exit + 150 || !outside(trafficPose(car, road).world);
     if (car.neighborhood && car.x > car.neighborhoodUntil && outside(worldPose(road, car.x)))
