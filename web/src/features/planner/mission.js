@@ -1,9 +1,4 @@
-import davisMap from './davis.json' with { type: 'json' };
 import stockholmMap from './stockholm.json' with { type: 'json' };
-import richardsonMap from './richardson.json' with { type: 'json' };
-import bostonMap from './boston.json' with { type: 'json' };
-import austinMap from './austin.json' with { type: 'json' };
-import sodertaljeMap from './sodertalje.json' with { type: 'json' };
 import { carLength, carWidth, rearOverhang } from '../../visualization/carSprite.js';
 import {
   stepHighway,
@@ -159,15 +154,7 @@ function makeGraph({ nodes, ways }) {
   }
   return { nodes, streets, routeBetween };
 }
-const davis = makeGraph(davisMap);
 const stockholm = makeGraph(stockholmMap);
-export const { streets, routeBetween } = davis;
-
-function describe({ kind, name }, returning) {
-  if (kind === 'motorway') return returning ? 'I-80 west · Finish' : 'I-80 west';
-  if (kind === 'motorway_link') return returning ? 'On-ramp to I-80' : 'Exit to Richards Blvd';
-  return name;
-}
 
 // Round junctions with quadratic curves, then sample the driving lane by
 // distance. The local planner's x is arc length and y is lateral deviation.
@@ -175,9 +162,9 @@ function buildRoute(
   stops,
   finish,
   {
-    graph = davis,
-    describeStreet = describe,
-    isDavis = true,
+    graph = stockholm,
+    describeStreet = describeStockholm,
+    isDavis = false,
     smoothTurns = false,
     localEndpoints = false,
     freewayLanes = 3,
@@ -334,20 +321,6 @@ function buildRoute(
     limitAt: (x) => samples[Math.max(0, Math.min(length, Math.round(x)))].limit,
   };
 }
-// Richards Blvd to two blocks bounded by E, 3rd, D and 1st Streets.
-// Keep mapped pavement beyond the finish for vehicles ahead of the ego.
-export const route = buildRoute(
-  [959, 441, 401, 141, 154, 535, 798, 587, 141, 401, 415, 477, 480],
-  477,
-);
-const throughRoad = buildRoute([959, 441, 415]);
-const oliveRoutes = [buildRoute([902, 547, 645]), buildRoute([645, 547, 902])];
-const secondRoute = buildRoute([793, 146, 977]);
-export const crossingStreets = [...oliveRoutes[0].edges, ...secondRoute.edges].map(
-  (edge) => edge.street,
-);
-export const throughStreets = throughRoad.edges.map((edge) => edge.street);
-
 export function worldPose(road, s, lateral = 0, yaw = 0, centered = false) {
   const i = Math.min(road.samples.length - 2, Math.max(0, Math.floor(s)));
   const a = road.samples[i],
@@ -423,7 +396,6 @@ function attachThroughRoad(route, throughRoad) {
     return { station, ...projectActor(route, point, station) };
   };
 }
-attachThroughRoad(route, throughRoad);
 
 function describeStockholm({ kind, name }, returning) {
   if (kind === 'motorway')
@@ -445,130 +417,7 @@ attachThroughRoad(
   buildRoute(stockholmMap.throughStops, undefined, stockholmOptions),
 );
 
-function describeRichardson({ kind, name }, returning) {
-  if (kind === 'motorway')
-    return returning ? 'President George Bush Turnpike east' : 'US 75 north · Arapaho Road';
-  if (kind === 'motorway_link') return returning ? 'Turnpike on-ramp' : 'Exit to Campbell Road';
-  if (name === 'North Central Expressway') return 'US 75 frontage road';
-  if (name.endsWith('Campbell Road')) return 'Campbell Road west';
-  if (kind === 'secondary_link') return 'President George Bush Highway';
-  return name;
-}
-
-const richardsonOptions = {
-  graph: makeGraph(richardsonMap),
-  describeStreet: describeRichardson,
-  isDavis: false,
-  smoothTurns: true,
-};
-export const richardsonRoute = buildRoute(
-  richardsonMap.missionStops,
-  richardsonMap.finish,
-  richardsonOptions,
-);
-attachThroughRoad(
-  richardsonRoute,
-  buildRoute(richardsonMap.throughStops, undefined, richardsonOptions),
-);
-
-function describeBoston({ kind, name }) {
-  if (name === 'Medford Street') return '275 Medford Street';
-  if (kind === 'primary_link' || name === 'New Rutherford Avenue') return 'Rutherford Avenue';
-  if (kind === 'motorway_link') {
-    if (name === 'Storrow Drive') return 'Entrance loop';
-    if (name.startsWith('Kenmore')) return 'Exit to Kenmore Square';
-    return name ? 'MA-28 S / MA-3 N' : null;
-  }
-  if (name === 'Leverett Circle Connector') return 'Leverett Connector';
-  if (name === 'MA 3') return 'Storrow Drive';
-  if (name === 'Brookline Avenue') return 'Fenway Park · Brookline Avenue';
-  return name;
-}
-
-const bostonOptions = {
-  graph: makeGraph(bostonMap),
-  describeStreet: describeBoston,
-  isDavis: false,
-  smoothTurns: true,
-  localEndpoints: true,
-};
-export const bostonRoute = buildRoute(bostonMap.missionStops, bostonMap.finish, bostonOptions);
-attachThroughRoad(bostonRoute, buildRoute(bostonMap.throughStops, undefined, bostonOptions));
-
-export const austinRoute = buildRoute(austinMap.missionStops, austinMap.finish, {
-  graph: makeGraph(austinMap),
-  describeStreet({ name, kind }) {
-    if (name === 'Jenner Cove') return '7802 Jenner Cove';
-    if (name === 'Research Boulevard') return 'Research Boulevard south';
-    if (kind === 'service') return '11570 Research Boulevard';
-    return name;
-  },
-  isDavis: false,
-  smoothTurns: true,
-  localEndpoints: true,
-});
-austinRoute.onPavement = pavementCheck(austinRoute);
-
-const sodertaljeOptions = {
-  graph: makeGraph(sodertaljeMap),
-  describeStreet({ name, kind }) {
-    if (kind === 'motorway') return 'E4/E20 south · Moraberg';
-    if (name === 'E 20') return 'E20 · Saltskog Östra';
-    if (name === 'Scania') return 'Exit to Scania';
-    if (kind === 'service') return 'Industrivägen 21';
-    return name;
-  },
-  isDavis: false,
-  smoothTurns: true,
-  freewayLanes: 2,
-};
-export const sodertaljeRoute = buildRoute(
-  sodertaljeMap.missionStops,
-  sodertaljeMap.finish,
-  sodertaljeOptions,
-);
-attachThroughRoad(
-  sodertaljeRoute,
-  buildRoute(sodertaljeMap.throughStops, undefined, sodertaljeOptions),
-);
-
 export const missions = {
-  austin: {
-    name: 'Austin',
-    route: austinRoute,
-    wideView: '-1600 -2250 2600 4900',
-    detailView: '-1250 -2170 1300 2050',
-    detailLegs: [0, 6],
-    marker: [115, 48],
-    routeWidth: 48,
-  },
-  richardson: {
-    name: 'Richardson',
-    route: richardsonRoute,
-    wideView: '-1900 -3000 4600 5500',
-    detailView: '-1850 -1550 1500 2000',
-    detailLegs: [4, 8],
-    marker: [135, 38],
-    routeWidth: 55,
-  },
-  boston: {
-    name: 'Boston',
-    route: bostonRoute,
-    wideView: '-1900 -2400 3800 4800',
-    detailView: '350 -1150 1450 1250',
-    detailLegs: [4, 7],
-    marker: [115, 36],
-    routeWidth: 48,
-  },
-  sodertalje: {
-    name: 'Södertälje',
-    route: sodertaljeRoute,
-    wideView: '-450 -950 1950 2900',
-    detailView: '-250 650 1500 1250',
-    detailLegs: [2, 7],
-    marker: [72, 36],
-    routeWidth: 32,
-  },
   stockholm: {
     name: 'Stockholm',
     route: stockholmRoute,
@@ -578,21 +427,8 @@ export const missions = {
     marker: [65, 30],
     routeWidth: 28,
   },
-  davis: {
-    name: 'Davis',
-    route,
-    wideView: '-700 -850 2100 1900',
-    detailView: '-530 -785 1330 1250',
-    marker: [55, 38],
-    routeWidth: 21,
-  },
 };
-route.mission = 'davis';
 stockholmRoute.mission = 'stockholm';
-richardsonRoute.mission = 'richardson';
-bostonRoute.mission = 'boston';
-austinRoute.mission = 'austin';
-sodertaljeRoute.mission = 'sodertalje';
 
 function stationNearNode(road, node) {
   const point = stockholmMap.nodes[node];
@@ -615,7 +451,6 @@ const stockholmQueues = [
   { stop: stockholmRoute.legs[8].s - 9, count: 2, wait: 2 }, // Arenavägen / Enskedevägen
 ];
 
-const crossingApproach = 16;
 function crossingActor(road, crossing, street, station, arrival, speed) {
   const at = (time) => {
     const s = station + (time - arrival) * speed;
@@ -693,7 +528,7 @@ function addStockholmQueues(road, x, traffic, nextQueue, outside) {
   return nextQueue;
 }
 
-export function startMission(leg = 0, mission = 'davis') {
+export function startMission(leg = 0, mission = 'stockholm') {
   const road = missions[mission].route,
     complete = leg === road.legs.length,
     x = complete ? road.length : road.legs[leg].s;
@@ -812,34 +647,7 @@ export function stepMission(bank, state, workspace) {
     if (releaseAt === undefined || time < releaseAt) targetSpeed = 0;
     return { ...car, targetSpeed, releaseAt };
   });
-  // Cross traffic at straight-through junctions enters only when the IDM platoon leaves a gap.
-  // Its forecast also participates in the ego planner's collision cost.
-  let crossCar = road.crossCar;
-  const crossing = road.crossings.find((s) => s > x && s < x + 180);
-  if (
-    !crossCar &&
-    crossing !== undefined &&
-    time >= (state.nextCross ?? 0) &&
-    traffic.every((car) => Math.abs(car.x + car.speed * crossingApproach - crossing) > 24)
-  ) {
-    const olive = oliveRoutes[road.crossings.indexOf(crossing)];
-    const candidate = crossingActor(road, crossing, olive, olive.crossings[0], crossingApproach, 8);
-    if (outside(candidate.world)) crossCar = candidate;
-  }
-  // Start offscreen on 2nd and occupy the lane just as an unbraked ego would arrive.
-  // Only the crossing car is scripted. The planner chooses how much to brake.
-  const remaining = road.secondStreet - x;
-  if (!crossCar && remaining > 0 && remaining <= trafficRecycleDistance - 5) {
-    const arrival = remaining / road.limitAt(road.secondStreet) + 0.5;
-    crossCar = crossingActor(
-      road,
-      road.secondStreet,
-      secondRoute,
-      secondRoute.secondStreet,
-      arrival,
-      6,
-    );
-  }
+  const crossCar = road.crossCar;
   const next = stepHighway(
     bank,
     { ...state, road: { ...road, crossCar, crossCars }, traffic },

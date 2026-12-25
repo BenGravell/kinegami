@@ -72,7 +72,8 @@ const chapters = [
     title: 'It All Begins with Data',
     introduction: (
       <>
-        How do real vehicles move?{' '}
+        How do real vehicles move?
+        <br />
         <a href="https://www.argoverse.org/av2.html">Argoverse 2 Motion Forecasting</a> data tells
         us.
       </>
@@ -112,7 +113,7 @@ const chapters = [
     label: 'Neighborhood planner',
     title: 'A Journey of a Thousand Miles',
     introduction:
-      'Watch the planner pass slower traffic on three-lane I-80, brake for cross traffic in Davis and return to the freeway. Jump to any leg to see how the planner handles it.',
+      'Watch the planner navigate Stockholm traffic from Route 75 through Slakthusområdet to Hammarbyslussen. Jump to any leg to see how the planner handles it.',
   },
 ];
 

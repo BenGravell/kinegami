@@ -389,7 +389,7 @@ footer a {
 
 .story {
   --story-action-size: min(2.85rem, calc((100vw - 4 * var(--spacing-1)) / 5));
-  --story-action-padding: 0rem;
+  --story-action-padding: var(--spacing-2);
   --story-action-height: calc(
     var(--story-action-size) + 2 * var(--story-action-padding) + env(safe-area-inset-bottom)
   );
@@ -1187,10 +1187,6 @@ footer a {
 }
 
 @media (max-width: 57rem), (hover: none) and (max-height: 28rem) {
-  .story {
-    --story-action-padding: var(--spacing-2);
-  }
-
   .dictionary-explanation-full {
     display: none;
   }

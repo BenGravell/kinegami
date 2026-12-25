@@ -112,7 +112,6 @@ try {
     await route.fulfill({ path: file });
   });
   await page.goto('http://localhost/#highway');
-  await page.getByLabel('Mission route').selectOption('stockholm');
   await page.getByRole('navigation', { name: 'Stockholm mission' }).waitFor();
   const cdp = await page.context().newCDPSession(page);
   const events = [];

@@ -429,12 +429,7 @@ function Simulation({ bank, running }) {
               >
                 {road.legs.map((item, i) => (
                   <option key={i} value={i}>
-                    {i + 1}.{' '}
-                    {road.mission === 'davis' && i === 0
-                      ? 'Highway pass'
-                      : road.mission === 'davis' && i === road.legs.length - 1
-                        ? 'Freeway return'
-                        : item.name}
+                    {i + 1}. {item.name}
                   </option>
                 ))}
               </select>
@@ -454,17 +449,6 @@ function Simulation({ bank, running }) {
                   onClick={() => jumpToLeg(leg + 1)}
                 />
               </section>
-              <select
-                aria-label="Mission route"
-                value={road.mission}
-                onChange={(event) => jumpToLeg(0, event.target.value)}
-              >
-                {Object.entries(missions).map(([id, { name }]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
             </nav>
           )}
           <IconButton

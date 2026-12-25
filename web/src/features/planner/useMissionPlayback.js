@@ -5,7 +5,7 @@ import { candidateCostColors } from './candidateCostColors.js';
 import { startMission } from './mission.js';
 import { interpolateFrame, missionFrame } from './missionFrame.js';
 
-function initialFrame(leg = 0, mission = 'davis') {
+function initialFrame(leg = 0, mission = 'stockholm') {
   const state = startMission(leg, mission);
   state.traffic.forEach((car, id) => {
     car.id = id;

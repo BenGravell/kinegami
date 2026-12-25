@@ -15,66 +15,73 @@ import { now, requestFrame, cancelFrame } from '../../story/storyClock.js';
 const minAcceleration = -1.6;
 const maxAcceleration = 1.4;
 const maxCurvature = 0.085;
-const orbitRadius = 14;
-const positionRange = 25;
+const positionRange = 50;
 
-function randomTargets() {
-  return { speed: 5 + 4 * Math.random(), steering: 2 * Math.random() - 1 };
+function randomSpeed() {
+  return 5 + 4 * Math.random();
 }
 
-function controls({ x, y, heading, speed, direction, from, to, time }) {
-  const fraction = time % 1;
-  const targetSpeed = from.speed + fraction * (to.speed - from.speed);
-  const steering = from.steering + fraction * (to.steering - from.steering);
+// The higher harmonics add an S-bend at the crossing of the figure eight.
+// Phase is an angle along the path, so its derivatives give the tangent and curvature.
+function pathState(phase, direction) {
+  const x = 41 * Math.sin(phase) - 9 * Math.sin(3 * phase);
+  const y = direction * (17 * Math.sin(2 * phase) - 7 * Math.sin(4 * phase));
+  const dx = 41 * Math.cos(phase) - 27 * Math.cos(3 * phase);
+  const dy = direction * (34 * Math.cos(2 * phase) - 28 * Math.cos(4 * phase));
+  const ddx = -41 * Math.sin(phase) + 81 * Math.sin(3 * phase);
+  const ddy = direction * (-68 * Math.sin(2 * phase) + 112 * Math.sin(4 * phase));
+  const metersPerRadian = Math.hypot(dx, dy);
+  return {
+    x,
+    y,
+    heading: Math.atan2(dy, dx),
+    metersPerRadian,
+    curvature: (dx * ddy - dy * ddx) / metersPerRadian ** 3,
+  };
+}
 
-  // Measure the origin in the car's frame. Tighten the turn when driving
-  // away from it and ease off when coming back toward it.
-  const forward = x * Math.cos(heading) + y * Math.sin(heading);
-  const sideways = direction * (x * Math.sin(heading) - y * Math.cos(heading));
-  const error = Math.hypot(forward, sideways - orbitRadius);
-  // Fade out random steering as the car approaches the outermost orbit.
-  const freedom = Math.max(0, 1 - error / orbitRadius);
-  const curvature = 1 / orbitRadius + 0.005 * forward + 0.035 * steering * freedom;
+function controls({ speed, curvature, from, to, time }) {
+  const targetSpeed = from + (time % 1) * (to - from);
   return {
     acceleration: Math.max(minAcceleration, Math.min(maxAcceleration, targetSpeed - speed)),
-    curvature: direction * Math.max(-maxCurvature, Math.min(maxCurvature, curvature)),
+    curvature,
   };
 }
 
 function initialDrive() {
+  const direction = Math.random() < 0.5 ? -1 : 1;
   return {
     time: 0,
-    x: 0,
-    y: 0,
-    heading: 0,
+    phase: 0,
+    direction,
+    ...pathState(0, direction),
     speed: 7,
-    direction: Math.random() < 0.5 ? -1 : 1,
-    from: randomTargets(),
-    to: randomTargets(),
+    from: randomSpeed(),
+    to: randomSpeed(),
     trail: [[0, 0]],
   };
 }
 
 function advance(drive, dt) {
-  const { acceleration, curvature } = controls(drive);
+  const { acceleration } = controls(drive);
   const speed = drive.speed + acceleration * dt;
   const distance = ((drive.speed + speed) / 2) * dt;
-  const turn = curvature * distance;
-  const x = drive.x + distance * Math.cos(drive.heading + turn / 2);
-  const y = drive.y + distance * Math.sin(drive.heading + turn / 2);
+  // Use the midpoint tangent to advance by distance even as the path stretches.
+  const midpoint = drive.phase + distance / (2 * drive.metersPerRadian);
+  const { metersPerRadian } = pathState(midpoint, drive.direction);
+  const phase = drive.phase + distance / metersPerRadian;
+  const position = pathState(phase, drive.direction);
   const time = drive.time + dt;
-  const heading = drive.heading + turn;
   const nextSecond = Math.floor(time) !== Math.floor(drive.time);
   return {
     ...drive,
     from: nextSecond ? drive.to : drive.from,
-    to: nextSecond ? randomTargets() : drive.to,
+    to: nextSecond ? randomSpeed() : drive.to,
     time,
-    x,
-    y,
-    heading,
+    phase,
+    ...position,
     speed,
-    trail: [...drive.trail.slice(-179), [x, y]],
+    trail: [...drive.trail.slice(-179), [position.x, position.y]],
   };
 }
 
