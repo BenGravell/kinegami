@@ -5,7 +5,6 @@ import {
   initialHighway,
   randomHighway,
   advanceTraffic,
-  eliteWeightSets,
   planHighway,
   predictTraffic,
   roadCenter,
@@ -235,42 +234,15 @@ test('scores all dictionary actions and advances one step', () => {
   );
   const feasible = plan.paths.filter((path) => path.safetyFeasible);
   assert.ok(feasible.length > 0 && feasible.length < plan.paths.length);
-  assert.ok(plan.best.score >= Math.max(...feasible.map((path) => path.score)));
-  assert.equal(plan.elites.length, Math.min(64, feasible.length));
-  assert.ok(plan.elites.every((path) => path.safetyFeasible));
-  assert.equal(plan.hybrids.length, 6);
-  assert.deepEqual(
-    plan.finalists,
-    [plan.elites[0], ...plan.hybrids, plan.average].filter((path) => path.safetyFeasible),
+  const highestScore = Math.max(...feasible.map((path) => path.score));
+  assert.equal(
+    plan.best,
+    feasible.find((path) => path.score === highestScore),
   );
-  assert.equal(plan.best.score, Math.max(...plan.finalists.map((path) => path.score)));
-  assert.ok(plan.elites.every((path, i) => i === 0 || path.score <= plan.elites[i - 1].score));
-  for (let i = 0; i < 8; i++) {
-    const mean =
-      plan.elites.reduce((sum, path) => sum + path.coefficients[i], 0) / plan.elites.length;
-    assert.ok(Math.abs(plan.average.coefficients[i] - mean) < 1e-10);
-  }
   const next = stepHighway(bank, state);
   assert.ok(next.ego.x > state.ego.x);
   assert.ok(next.traffic[0].x > state.traffic[0].x);
   assert.equal(state.ego.x, 0);
-});
-
-test('elite temperatures span intermediate weight concentrations, including score ties', () => {
-  const elites = Array.from({ length: 64 }, (_, i) => ({ score: i < 2 ? 0 : -(i ** 2) }));
-  const sets = eliteWeightSets(elites);
-  let previousEffective = 2;
-  for (const { temperature, weights } of sets) {
-    assert.ok(Number.isFinite(temperature) && temperature > 0);
-    assert.ok(Math.abs(weights.reduce((a, b) => a + b, 0) - 1) < 1e-12);
-    const effective = Math.exp(
-      -weights.reduce((sum, weight) => sum + (weight ? weight * Math.log(weight) : 0), 0),
-    );
-    assert.ok(effective > previousEffective && effective < 64);
-    previousEffective = effective;
-  }
-  const tied = eliteWeightSets(elites.map(() => ({ score: 0 })));
-  assert.ok(tied.every(({ weights }) => weights.every((weight) => weight === 1 / 64)));
 });
 
 test('predicts the current lane at the five-second constant-speed target', () => {
@@ -354,26 +326,25 @@ test('retains off-road candidates for plotting and uses a fallback when all are 
   assert.equal(plan.paths.length, 262);
   assert.ok(plan.paths.every((path) => Number.isFinite(path.score)));
   assert.ok(plan.paths.every((path) => path.roadInfeasible && !path.safetyFeasible));
-  assert.deepEqual(plan.elites, []);
-  assert.deepEqual(plan.hybrids, []);
-  assert.equal(plan.average, null);
-  assert.deepEqual(plan.finalists, [plan.best]);
+  assert.ok(plan.paths.includes(plan.best));
   assert.equal(
     plan.best.costTerms.roadPenalty,
     Math.min(...plan.paths.map((path) => path.costTerms.roadPenalty)),
   );
 });
 
-test('retains colliding candidates for plotting and excludes them from elite combinations', () => {
+test('breaks ties in emergency safety cost by score when all candidates collide', () => {
   const state = initialHighway();
   const clear = planHighway(bank, state.ego, []);
   const blocked = planHighway(bank, state.ego, [{ x: 0, lane: 1, speed: 0 }]);
   assert.equal(blocked.paths.length, 262);
   assert.ok(blocked.paths.every((path, i) => path.score < clear.paths[i].score));
   assert.ok(blocked.paths.every((path) => path.trafficInfeasible && !path.safetyFeasible));
-  assert.deepEqual(blocked.elites, []);
-  assert.deepEqual(blocked.hybrids, []);
-  assert.deepEqual(blocked.finalists, [blocked.best]);
+  const safetyCost = (path) => path.costTerms.roadPenalty + path.costTerms.trafficPenalty;
+  const minimum = Math.min(...blocked.paths.map(safetyCost));
+  const safest = blocked.paths.filter((path) => safetyCost(path) === minimum);
+  assert.ok(safest.includes(blocked.best));
+  assert.equal(blocked.best.score, Math.max(...safest.map((path) => path.score)));
 });
 
 test('distant traffic ahead and behind does not change candidate scores', () => {
@@ -393,7 +364,7 @@ test('speed limit is a soft cost for candidate and selected trajectories', () =>
   state.ego.speed = speedLimit + 2;
   const plan = planHighway(bank, state.ego, []);
   assert.ok(plan.paths.some((path) => path.rollout.speeds[1] > speedLimit));
-  for (const path of [...plan.paths, ...plan.finalists]) {
+  for (const path of plan.paths) {
     const { progress, roadPenalty, trafficPenalty, speedLimitPenalty } = path.costTerms;
     assert.ok(speedLimitPenalty > 0);
     assert.equal(path.score, progress - roadPenalty - trafficPenalty - speedLimitPenalty);

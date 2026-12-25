@@ -385,13 +385,9 @@ function Simulation({ bank, running }) {
       ? leg <= 1 || leg >= road.legs.length - 2
       : leg === 0 || leg === road.legs.length - 1;
   const jumpToLeg = (index) => setState(startMission(index, road.mission));
-  const allPaths = plan
-    ? [...plan.paths, ...plan.hybrids, ...(plan.average ? [plan.average] : [])].sort(
-        (a, b) => a.score - b.score,
-      )
-    : [];
+  const allPaths = plan ? [...plan.paths].sort((a, b) => a.score - b.score) : [];
   const visiblePaths = allPaths.filter((path) => path.safetyFeasible || visibility.infeasible);
-  const costColors = candidateCostColors(allPaths, plan?.elites.at(-1)?.score);
+  const costColors = candidateCostColors(allPaths);
   const canvas = useSceneCanvas((ctx, colors, width, height) =>
     drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths, costColors),
   );

@@ -17,8 +17,8 @@ export default function HighwayAbout() {
         <Text as="p" type="body">
           Turn on Planned trajectory in Scene visibility to see the orange path selected for the ego
           car. Feasible candidate paths use the Guppy color scale, from orange for lower cost
-          through red and purple to blue for higher cost. The purple midpoint marks the worst
-          elite's cost when it lies between the best and worst feasible costs. Infeasible paths are
+          through red and purple to blue for higher cost. The purple midpoint marks the 64th lowest
+          feasible cost when it lies between the best and worst feasible costs. Infeasible paths are
           blue and can be shown using the Infeasible trajectories visibility toggle. Light grey
           bands show predicted traffic footprints.
         </Text>
@@ -50,11 +50,10 @@ export default function HighwayAbout() {
       >
         <Text as="p" type="body">
           The planner rolls out actions from a speed-dependent action dictionary around a baseline
-          for each available lane, including mirrored steering and braking options. It scores the
-          resulting paths and retains up to 64 safety-feasible elites. It scores six weighted
-          combinations of the elites and their average, checks their safety, and selects the best
-          feasible path. If every candidate is infeasible, it executes the candidate with the lowest
-          combined road and traffic penalty and replans.
+          for each available lane, including mirrored steering and braking options. It selects the
+          highest-scoring path that passes both road and traffic checks. If every candidate is
+          infeasible, the planner chooses the path with the lowest combined road and traffic penalty
+          and breaks ties by score.
         </Text>
         <Text as="p" type="body">
           On the freeway, the planner compares three lanes. It favors staying right when clear and

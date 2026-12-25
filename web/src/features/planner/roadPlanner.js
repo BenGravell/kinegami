@@ -267,35 +267,6 @@ function limitCombinedCurvature(bank, coefficients) {
   return coefficients.map((value, i) => (i < 4 ? value : value * scale));
 }
 
-// Spread temperatures by effective number of weighted elites, not raw cost units.
-export function eliteWeightSets(elites) {
-  const best = elites[0].score;
-  const gaps = elites.map((path) => best - path.score);
-  const bestCount = gaps.filter((gap) => gap === 0).length;
-  const spread = Math.max(...gaps);
-  const weightsAt = (inverseTemperature) => {
-    const weights = gaps.map((gap) => Math.exp(-gap * inverseTemperature));
-    const total = weights.reduce((sum, weight) => sum + weight, 0);
-    return weights.map((weight) => weight / total);
-  };
-  const effectiveCount = (weights) =>
-    Math.exp(-weights.reduce((sum, weight) => sum + (weight ? weight * Math.log(weight) : 0), 0));
-  return Array.from({ length: 6 }, (_, index) => {
-    if (!spread) return { temperature: Infinity, weights: weightsAt(0) };
-    const target = bestCount + ((elites.length - bestCount) * (index + 1)) / 7;
-    let low = 0;
-    let high = 1 / spread;
-    while (effectiveCount(weightsAt(high)) > target) high *= 2;
-    for (let i = 0; i < 50; i++) {
-      const mid = (low + high) / 2;
-      if (effectiveCount(weightsAt(mid)) > target) low = mid;
-      else high = mid;
-    }
-    const inverseTemperature = (low + high) / 2;
-    return { temperature: 1 / inverseTemperature, weights: weightsAt(inverseTemperature) };
-  });
-}
-
 export function planHighway(bank, ego, traffic, road) {
   const rows = continuousSpeedCoefficients(bank, ego.speed, 64);
   const lanes = road?.samples ? (road.freewayAt(ego.x) ? [0, -2, -4] : [0]) : [-1, 1];
@@ -429,51 +400,20 @@ export function planHighway(bank, ego, traffic, road) {
     path.safetyFeasible = !roadInfeasible && !trafficInfeasible;
     return progress - roadPenalty - trafficPenalty - speedLimitPenalty;
   };
+  let best;
   for (const path of paths) {
     path.score = scorePath(path);
+    if (path.safetyFeasible && (!best || path.score > best.score)) best = path;
   }
-  const elites = paths
-    .filter((path) => path.safetyFeasible)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 64);
-  if (!elites.length) {
-    // Keep replanning even when the current scene admits no collision-free candidate.
-    const best = paths.reduce((current, path) => {
-      const safetyCost = (candidate) =>
-        candidate.costTerms.roadPenalty + candidate.costTerms.trafficPenalty;
-      return safetyCost(path) < safetyCost(current) ||
-        (safetyCost(path) === safetyCost(current) && path.score > current.score)
-        ? path
-        : current;
+  if (!best) {
+    // When every path is infeasible, minimize safety penalties and break ties by score.
+    const safetyCost = (path) => path.costTerms.roadPenalty + path.costTerms.trafficPenalty;
+    best = paths.reduce((current, path) => {
+      const difference = safetyCost(path) - safetyCost(current);
+      return difference < 0 || (difference === 0 && path.score > current.score) ? path : current;
     });
-    return {
-      paths,
-      elites,
-      hybrids: [],
-      average: null,
-      finalists: [best],
-      best,
-      predictions,
-      baselines,
-    };
   }
-  const weightedPath = (weights) => {
-    const coefficients = elites[0].coefficients.map((_, i) =>
-      elites.reduce((sum, path, j) => sum + weights[j] * path.coefficients[i], 0),
-    );
-    const path = makePath(coefficients);
-    path.score = scorePath(path);
-    return path;
-  };
-  const hybrids = eliteWeightSets(elites).map(({ weights, temperature }) => ({
-    ...weightedPath(weights),
-    temperature,
-    weights,
-  }));
-  const average = weightedPath(elites.map(() => 1 / elites.length));
-  const finalists = [elites[0], ...hybrids, average].filter((path) => path.safetyFeasible);
-  const best = finalists.reduce((current, path) => (path.score > current.score ? path : current));
-  return { paths, elites, hybrids, average, finalists, best, predictions, baselines };
+  return { paths, best, predictions, baselines };
 }
 
 export function initialHighway() {
