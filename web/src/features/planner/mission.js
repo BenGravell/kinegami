@@ -541,7 +541,7 @@ export function startMission(leg = 0, mission = 'davis') {
   };
 }
 
-export function stepMission(bank, state) {
+export function stepMission(bank, state, workspace) {
   const { road, time } = state;
   const x = state.ego.x;
   const ego = worldPose(road, x, state.ego.y);
@@ -643,7 +643,11 @@ export function stepMission(bank, state) {
       6,
     );
   }
-  const next = stepHighway(bank, { ...state, road: { ...road, crossCar, crossCars }, traffic });
+  const next = stepHighway(
+    bank,
+    { ...state, road: { ...road, crossCar, crossCars }, traffic },
+    workspace,
+  );
   const turn = worldPose(road, next.ego.x).heading - worldPose(road, state.ego.x).heading;
   next.ego.lateralAcceleration +=
     (next.ego.speed * Math.atan2(Math.sin(turn), Math.cos(turn))) / dt;

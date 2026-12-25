@@ -1,6 +1,11 @@
 import { continuousSpeedCoefficients } from '../../model/continuousSpeed.js';
 import { rolloutCoefficients } from '../../model/rollout.js';
-import { carBodyCenter, carLength, carWidth } from '../../visualization/carSprite.js';
+import {
+  carBodyCenter,
+  carCenterOffset,
+  carLength,
+  carWidth,
+} from '../../visualization/carSprite.js';
 import { trajectoryHeadings } from '../../visualization/trajectoryPose.js';
 
 export const laneWidth = 3.4;
@@ -267,7 +272,7 @@ function limitCombinedCurvature(bank, coefficients) {
   return coefficients.map((value, i) => (i < 4 ? value : value * scale));
 }
 
-export function planHighway(bank, ego, traffic, road) {
+export function planHighway(bank, ego, traffic, road, workspace) {
   const rows = continuousSpeedCoefficients(bank, ego.speed, 64);
   const lanes = road?.samples ? (road.freewayAt(ego.x) ? [0, -2, -4] : [0]) : [-1, 1];
   const baselines = lanes.map((lane) => ({
@@ -294,12 +299,18 @@ export function planHighway(bank, ego, traffic, road) {
   );
   const cos = Math.cos(ego.heading);
   const sin = Math.sin(ego.heading);
+  let slot = 0;
   const makePath = (coefficients) => {
-    const rollout = rolloutCoefficients(bank, coefficients, ego.speed);
-    const points = rollout.points.map(([x, y]) => [
-      ego.x + x * cos - y * sin,
-      ego.y + x * sin + y * cos,
-    ]);
+    const previous = workspace?.[slot]?.points.length === bank.frames ? workspace[slot] : null;
+    const rollout = rolloutCoefficients(bank, coefficients, ego.speed, Infinity, previous?.rollout);
+    const points = previous?.points ?? [];
+    for (let i = 0; i < rollout.points.length; i++) {
+      const [x, y] = rollout.points[i];
+      const point = (points[i] ??= [0, 0]);
+      point[0] = ego.x + x * cos - y * sin;
+      point[1] = ego.y + x * sin + y * cos;
+    }
+    if (workspace) workspace[slot++] = { rollout, points };
     return { points, rollout, coefficients };
   };
   const candidates = baselines.flatMap(({ lane, coefficients: baseline }) =>
@@ -331,9 +342,11 @@ export function planHighway(bank, ego, traffic, road) {
     let trafficPenalty = 0;
     let roadInfeasible = false;
     let trafficInfeasible = false;
-    for (const [i, [rearX, rearY]] of points.entries()) {
+    for (let i = 0; i < points.length; i++) {
+      const [rearX, rearY] = points[i];
       const heading = ego.heading + path.rollout.headings[i];
-      const [x, y] = carBodyCenter(rearX, rearY, heading);
+      const x = rearX + carCenterOffset * Math.cos(heading);
+      const y = rearY + carCenterOffset * Math.sin(heading);
       const center = roadCenter(x, road);
       const offset = y - center;
       const freeway = road?.freewayAt?.(x);
@@ -453,9 +466,9 @@ export function randomHighway(random = Math.random) {
   };
 }
 
-export function stepHighway(bank, state) {
+export function stepHighway(bank, state, workspace) {
   const { road } = state;
-  const plan = planHighway(bank, state.ego, state.traffic, road);
+  const plan = planHighway(bank, state.ego, state.traffic, road, workspace);
   const { points, rollout } = plan.best;
   const [x, y] = points[1];
   const heading = state.ego.heading + rollout.headings[1];

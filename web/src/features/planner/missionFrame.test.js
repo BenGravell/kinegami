@@ -48,3 +48,19 @@ test('worker payload transfers world paths and preserves selection without the r
     assert.equal(plan.coordinates[plan.best.offset + 2 * i + 1], y);
   }
 });
+
+test('reusing candidate storage leaves the published snapshot and subsequent scores intact', () => {
+  const bank = JSON.parse(
+    readFileSync(new URL('../../../../data/models/continuous-speed-bank.json', import.meta.url)),
+  );
+  const workspace = [];
+  const first = stepMission(bank, startMission(0, 'stockholm'), workspace);
+  const snapshot = missionFrame(first);
+  const original = structuredClone(snapshot);
+  const expected = stepMission(bank, first);
+  const actual = stepMission(bank, first, workspace);
+  assert.equal(first.plan.paths[0].points, actual.plan.paths[0].points);
+  assert.equal(first.plan.paths[0].rollout.speeds, actual.plan.paths[0].rollout.speeds);
+  assert.deepEqual(snapshot, original);
+  assert.deepEqual(actual.plan, expected.plan);
+});

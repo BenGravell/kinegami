@@ -2,6 +2,9 @@ import { startMission, stepMission } from './mission.js';
 import { missionFrame } from './missionFrame.js';
 
 let bank, state, nextId;
+// No rollout references escape missionFrame. Reuse this worker's fixed-bank
+// buffers only after the previous frame has been posted.
+const workspace = [];
 self.onmessage = ({ data }) => {
   if (data?.bank) {
     bank = data.bank;
@@ -10,7 +13,7 @@ self.onmessage = ({ data }) => {
   }
   for (const car of state.traffic) car.id ??= nextId++;
   const start = performance.now();
-  state = stepMission(bank, state);
+  state = stepMission(bank, state, workspace);
   const stepMs = performance.now() - start;
   for (const car of state.traffic) car.id ??= nextId++;
   const frame = missionFrame(state);
