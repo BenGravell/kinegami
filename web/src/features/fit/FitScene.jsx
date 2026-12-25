@@ -29,6 +29,26 @@ function PayloadBits({ payload }) {
   );
 }
 
+function Coefficients({ values }) {
+  const terms = values.length / 2;
+  return (
+    <section className="fit-coefficients" aria-label="Coefficient values">
+      {['Acceleration', 'Curvature'].map((channel, index) => (
+        <figure key={channel}>
+          <figcaption>{channel}</figcaption>
+          <ul aria-label={channel}>
+            {values.slice(index * terms, (index + 1) * terms).map((value, i) => (
+              <li key={i} title={String(value)}>
+                {value.toFixed(2).replace('-', '−')}
+              </li>
+            ))}
+          </ul>
+        </figure>
+      ))}
+    </section>
+  );
+}
+
 function Distribution({ counts, targetCounts, max, edges, label }) {
   const ranges = targetCounts.map(
     (count, i) =>
@@ -163,15 +183,7 @@ export default function FitScene({
           payload ? 'Payload and distributions across windows' : 'Distribution across windows'
         }
       >
-        {coefficients && (
-          <ul className="fit-coefficients" aria-label="Coefficient values">
-            {coefficients.map((value, i) => (
-              <li key={i} title={String(value)}>
-                {value.toFixed(4).replace('-', '−')}
-              </li>
-            ))}
-          </ul>
-        )}
+        {coefficients && <Coefficients values={coefficients} />}
         {payload && <PayloadBits payload={payload} />}
         <Distribution
           max={histogramMax}
