@@ -2,7 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { startMission, stepMission, worldPose } from './mission.js';
-import { missionFrame, interpolateFrame, interpolatePose } from './missionFrame.js';
+import {
+  missionFrame,
+  interpolateFrame,
+  interpolatePose,
+  selectedTrajectory,
+} from './missionFrame.js';
 
 test('interpolation takes the short turn and matches actors by identity', () => {
   const a = { x: 1, y: 3, heading: Math.PI - 0.1 },
@@ -13,22 +18,71 @@ test('interpolation takes the short turn and matches actors by identity', () => 
     ego: { x: 1, speed: 5 },
     actors: [
       { ...a, id: 1 },
-      { ...a, id: 2 },
+      {
+        ...a,
+        id: 2,
+        prediction: [
+          [1, 3],
+          [3, 5],
+          [5, 7],
+        ],
+      },
     ],
   };
   const to = {
     car: b,
     ego: { x: 3, speed: 7 },
     actors: [
-      { ...b, id: 2 },
-      { ...b, id: 3 },
+      {
+        ...b,
+        id: 2,
+        prediction: [
+          [3, 7],
+          [5, 9],
+        ],
+      },
+      { ...b, id: 3, prediction: [[100, 100]] },
     ],
   };
   const frame = interpolateFrame(from, to, 0.5);
   assert.equal(frame.actors[0], from.actors[0]);
   assert.equal(frame.actors[1].x, 2);
+  assert.deepEqual(frame.actors[1].prediction, [
+    [2, 5],
+    [4, 7],
+    [5, 8],
+  ]);
+  assert.deepEqual(interpolateFrame(from, to, 1).actors[1].prediction, to.actors[0].prediction);
   assert.equal(frame.ego.speed, 6);
   assert.equal(interpolateFrame(from, null, 0.5), from);
+});
+
+test('the selected trajectory interpolates while ego candidates stay fixed', () => {
+  const car = { x: 0, y: 0, heading: 0, speed: 1 };
+  const frame = (x) => ({
+    car,
+    ego: car,
+    actors: [],
+    plan: {
+      future: [
+        [x, 0],
+        [x + 2, x],
+      ],
+      paths: [{ score: x }],
+    },
+  });
+  const from = frame(2);
+  const to = frame(6);
+  const mid = interpolateFrame(from, to, 0.5);
+  assert.deepEqual(selectedTrajectory(mid), [
+    [4, 0],
+    [6, 4],
+  ]);
+  assert.equal(mid.plan, from.plan);
+  assert.deepEqual(mid.plan.paths, [{ score: 2 }]);
+  assert.equal(selectedTrajectory(from), from.plan.future);
+  assert.deepEqual(selectedTrajectory(interpolateFrame(from, to, 1)), to.plan.future);
+  assert.deepEqual(selectedTrajectory({}), []);
 });
 
 test('worker payload transfers world paths and preserves selection without the road or rollouts', () => {
@@ -37,6 +91,11 @@ test('worker payload transfers world paths and preserves selection without the r
   );
   const state = stepMission(bank, startMission(0, 'stockholm'));
   const frame = missionFrame(state);
+  for (const [index, actor] of frame.actors.entries()) {
+    const [s, d] = state.plan.predictions[index][0];
+    const { x, y } = worldPose(state.road, s, d);
+    assert.deepEqual(actor.prediction[0], [x, y]);
+  }
   const { plan } = structuredClone(frame, { transfer: [frame.plan.coordinates.buffer] });
   assert.equal(frame.plan.coordinates.byteLength, 0);
   assert.equal(plan.best, plan.paths[state.plan.paths.indexOf(state.plan.best)]);

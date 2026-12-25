@@ -28,6 +28,7 @@ import {
   strokePath,
 } from '../../visualization/trajectoryDrawing.js';
 import useMissionPlayback, { accelerationTrailSamples } from './useMissionPlayback.js';
+import { selectedTrajectory } from './missionFrame.js';
 import CostSwarm from './CostSwarm.jsx';
 import { speedLimit } from './roadPlanner.js';
 import { missions, streetWidth, visibleStreets, worldPose } from './mission.js';
@@ -253,20 +254,20 @@ function drawPlanner(ctx, colors, width, height, state, visibility) {
     ctx.restore();
   }
   if (visibility.predictions) {
-    plan?.predictions.forEach((points, index) => {
+    for (const actor of actors) {
+      if (!actor.prediction?.length) continue;
       strokePath(
         ctx,
-        predictionRibbon(points.map(project), actors[index]?.heading ?? Math.PI / 2),
+        predictionRibbon(actor.prediction, actor.heading),
         colors.secondary,
         carWidth,
         0.16,
       );
-    });
+    }
   }
   drawTrails(ctx, colors, {
     past: [],
-    // The first step has already been executed by stepHighway.
-    future: visibility.selected && plan ? plan.future : [],
+    future: visibility.selected ? selectedTrajectory(state) : [],
     paint: colors.accent,
     opacity: 0.65,
   });

@@ -10,6 +10,14 @@ export function missionFrame({ road, traffic, ego, plan, time, distance, complet
   ];
   const frame = { ego, car: pose(ego), actors, time, distance, complete };
   if (!plan) return frame;
+  // Project once per tick and keep the forecast with its actor, even when
+  // another vehicle leaves the scene and the array indices shift.
+  actors.forEach((actor, index) => {
+    actor.prediction = plan.predictions[index].map(([s, d]) => {
+      const { x, y } = worldPose(road, s, d);
+      return [x, y];
+    });
+  });
   const stride = plan.best.points.length * 2;
   const coordinates = new Float64Array(stride * plan.paths.length);
   const paths = plan.paths.map(({ points, score, safetyFeasible, costTerms }, i) => {
@@ -26,7 +34,6 @@ export function missionFrame({ road, traffic, ego, plan, time, distance, complet
     best: paths[plan.paths.indexOf(plan.best)],
     coordinates,
     stride,
-    predictions: plan.predictions,
   };
   return frame;
 }
@@ -40,10 +47,28 @@ export function interpolatePose(a, b, t) {
   };
 }
 
+function interpolatePath(from, to, t) {
+  if (!from?.length || !to?.length || !t) return from;
+  if (t === 1) return to;
+  // A forecast may end early at the map boundary. Hold its final point
+  // rather than stretching earlier samples across the remaining horizon.
+  return Array.from({ length: Math.max(from.length, to.length) }, (_, i) => {
+    const [x, y] = from[Math.min(i, from.length - 1)];
+    const [u, v] = to[Math.min(i, to.length - 1)];
+    return [x + (u - x) * t, y + (v - y) * t];
+  });
+}
+
+export function selectedTrajectory({ plan, nextFuture, fraction }) {
+  return plan ? interpolatePath(plan.future, nextFuture, fraction) : [];
+}
+
 export function interpolateFrame(from, to, t) {
   if (!to) return from;
   return {
     ...from,
+    nextFuture: to.plan?.future,
+    fraction: t,
     car: interpolatePose(from.car, to.car, t),
     ego: {
       ...from.ego,
@@ -52,7 +77,12 @@ export function interpolateFrame(from, to, t) {
     },
     actors: from.actors.map((actor) => {
       const next = to.actors.find((a) => a.id === actor.id);
-      return next ? interpolatePose(actor, next, t) : actor;
+      if (!next) return actor;
+      return {
+        ...interpolatePose(actor, next, t),
+        id: actor.id,
+        prediction: interpolatePath(actor.prediction, next.prediction, t),
+      };
     }),
   };
 }
