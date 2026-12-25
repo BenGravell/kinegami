@@ -7,13 +7,18 @@ import { compareActionModels } from '../../model/actionComparison.js';
 import useFitTransition from './useFitTransition.js';
 import FitScene from './FitScene.jsx';
 
+// Convert inverse metres to inverse hundreds of metres.
+const curvatureScale = 100;
+const curvatureTitle = 'Curvature [(100 m)⁻¹]';
+
 function Experiment({ report, scene, beat }) {
   const { drive, bank } = report;
   const { models, actionPlots, pathBounds, referencePath } = useMemo(() => {
     const rate = report.sample_rate;
     const { models, referencePath } = compareActionModels(drive, bank, rate);
-    const actionPlots = ['Acceleration (m/s²)', 'Curvature (m⁻¹)'].map((title, channel) => {
-      const points = (values) => values.map((pair, t) => [t / rate, pair[channel]]);
+    const actionPlots = ['Acceleration (m/s²)', curvatureTitle].map((title, channel) => {
+      const scale = channel === 1 ? curvatureScale : 1;
+      const points = (values) => values.map((pair, t) => [t / rate, pair[channel] * scale]);
       const reference = points(drive.actions);
       const curves = models.map(({ fitted }) => points(fitted));
       return {
@@ -48,7 +53,9 @@ function Experiment({ report, scene, beat }) {
       progress={transition.progress}
       metricLabel="Coefficients"
       metric={Math.round(transition.terms)}
-      coefficients={model.coefficients}
+      coefficients={model.coefficients.map((value, i) =>
+        i < model.terms / 2 ? value : value * curvatureScale,
+      )}
       error={transition.error}
       jerk={transition.jerk}
       counts={transition.counts}
