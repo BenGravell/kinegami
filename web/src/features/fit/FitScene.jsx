@@ -29,13 +29,13 @@ function PayloadBits({ payload }) {
   );
 }
 
-function Coefficients({ values, curvatureTitle }) {
+function Coefficients({ values }) {
   const terms = values.length / 2;
   return (
     <section className="fit-coefficients" aria-label="Coefficient values">
       {['Acceleration', 'Curvature'].map((channel, index) => (
         <figure key={channel}>
-          <figcaption>{index === 1 ? curvatureTitle : channel}</figcaption>
+          <figcaption>{channel}</figcaption>
           <ul aria-label={channel}>
             {values.slice(index * terms, (index + 1) * terms).map((value, i) => (
               <li key={i} title={String(value)}>
@@ -184,9 +184,7 @@ export default function FitScene({
           payload ? 'Payload and distributions across windows' : 'Distribution across windows'
         }
       >
-        {coefficients && (
-          <Coefficients values={coefficients} curvatureTitle={actionPlots[1].title} />
-        )}
+        {coefficients && <Coefficients values={coefficients} />}
         {payload && <PayloadBits payload={payload} />}
         <Distribution
           max={histogramMax}
