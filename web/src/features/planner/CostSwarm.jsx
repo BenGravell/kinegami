@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { Card } from '@astryxdesign/core/Card';
 import { plannerCostTerms } from './costTerms.js';
 
@@ -23,7 +24,18 @@ const format = new Intl.NumberFormat(undefined, {
   signDisplay: 'exceptZero',
 });
 
-function swarmDots(paths, term, position) {
+const columns = plannerCostTerms.map(({ term, limit, Icon }, index) => {
+  const position = (value) => {
+    const magnitude = Math.max(0, Math.min(limit, term === 'progress' ? value : -value));
+    const fraction =
+      term === 'progress' ? 1 - magnitude / limit : Math.log1p(magnitude) / Math.log1p(limit);
+    return plotTop + 5 + fraction * (plotHeight - 10);
+  };
+
+  return { term, Icon, position, center: (index + 0.5) * slotWidth };
+});
+
+function drawColumn(ctx, paths, costColors, ink, { term, position, center }) {
   const bins = new Map();
   for (const path of paths) {
     const value = contribution(path, term);
@@ -33,23 +45,51 @@ function swarmDots(paths, term, position) {
     bins.get(bin).push({ path, y });
   }
 
-  const dots = [];
-  for (const [bin, points] of bins) {
+  for (const points of bins.values()) {
     const count = Math.min(points.length, swarmLanes.length);
     for (let i = 0; i < count; i++) {
       const start = Math.floor((i * points.length) / count);
       const end = Math.floor(((i + 1) * points.length) / count);
       const middle = points[Math.floor((start + end) / 2)];
-      dots.push({
-        key: bin * swarmLanes.length + i,
-        path: middle.path,
-        x: swarmLanes[i],
-        y: middle.y,
-        count: end - start,
-      });
+      ctx.fillStyle = `color-mix(in srgb, ${costColors.get(middle.path)} 84%, ${ink})`;
+      ctx.beginPath();
+      ctx.arc(center + swarmLanes[i], middle.y, dotRadius, 0, 2 * Math.PI);
+      ctx.fill();
     }
   }
-  return dots;
+}
+
+// Share the SVG coordinate system so resizing and letterboxing keep the marks aligned.
+function CandidateDots({ paths, costColors }) {
+  const ref = useRef(null);
+  const ink = useRef(null);
+  const height = plotHeight + 2 * plotTop;
+  const scale = Math.max(2, Math.ceil(window.devicePixelRatio));
+  useLayoutEffect(() => {
+    const canvas = ref.current;
+    ink.current ??= getComputedStyle(canvas).color;
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.clearRect(0, 0, chartWidth, height);
+    for (const column of columns) drawColumn(ctx, paths, costColors, ink.current, column);
+  }, [paths, costColors, height, scale]);
+  return (
+    <foreignObject width={chartWidth} height={height} pointerEvents="none" aria-hidden="true">
+      <canvas
+        ref={ref}
+        className="highway-cost-dots"
+        data-count={paths.length}
+        width={chartWidth * scale}
+        height={height * scale}
+        style={{
+          display: 'block',
+          width: '100%',
+          height: '100%',
+          color: 'var(--color-text-primary)',
+        }}
+      />
+    </foreignObject>
+  );
 }
 
 export default function CostSwarm({ selected, candidates, costColors }) {
@@ -68,19 +108,9 @@ export default function CostSwarm({ selected, candidates, costColors }) {
             : 'Trajectory score contributions. Play the simulation to see candidates.'
         }
       >
-        {plannerCostTerms.map(({ term, limit, Icon }, index) => {
-          const center = (index + 0.5) * slotWidth;
-          const position = (value) => {
-            const magnitude = Math.max(0, Math.min(limit, term === 'progress' ? value : -value));
-            const fraction =
-              term === 'progress'
-                ? 1 - magnitude / limit
-                : Math.log1p(magnitude) / Math.log1p(limit);
-            return plotTop + 5 + fraction * (plotHeight - 10);
-          };
+        {columns.map(({ term, Icon, center, position }) => {
           const value = selected ? contribution(selected, term) : null;
           const primaryY = value === null ? null : position(value);
-          const dots = swarmDots(paths, term, position);
           return (
             <g key={term} data-cost-term={term} transform={`translate(${center} 0)`}>
               <rect
@@ -90,17 +120,6 @@ export default function CostSwarm({ selected, candidates, costColors }) {
                 width={trackWidth}
                 height={plotHeight}
               />
-              {dots.map((dot) => (
-                <circle
-                  key={dot.key}
-                  className="highway-cost-dot"
-                  cx={dot.x}
-                  cy={dot.y}
-                  r={dotRadius}
-                  data-count={dot.count}
-                  fill={`color-mix(in srgb, ${costColors.get(dot.path)} 84%, var(--color-text-primary))`}
-                />
-              ))}
               {primaryY !== null && (
                 <g className="highway-cost-primary" transform={`translate(0 ${primaryY})`}>
                   {caretPoints.map((points) => (
@@ -117,6 +136,7 @@ export default function CostSwarm({ selected, candidates, costColors }) {
             </g>
           );
         })}
+        <CandidateDots paths={paths} costColors={costColors} />
       </svg>
     </Card>
   );

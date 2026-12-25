@@ -36,6 +36,13 @@ import { themes, defaultThemeSlug } from './src/themes/instrument-theme';
 import './src/themes/astryx-themes';
 import CostSwarm from './src/features/planner/CostSwarm.jsx';
 const root = createRoot(document.getElementById('root'));
+// Count grouped dots without reading pixels or forcing canvas rasterization.
+let dots = 0;
+const arc = CanvasRenderingContext2D.prototype.arc;
+CanvasRenderingContext2D.prototype.arc = function (...args) {
+  dots++;
+  return arc.apply(this, args);
+};
 window.bench = async (frames) => {
   const rows = frames.map(({ paths }) => ({
     selected: paths.find((p) => p.best),
@@ -58,6 +65,7 @@ window.bench = async (frames) => {
   const results = [];
   for (let i = 0; i < rows.length; i++) {
     await new Promise(requestAnimationFrame);
+    dots = 0;
     const t = performance.now();
     render(rows[i]);
     const a = performance.now();
@@ -69,7 +77,7 @@ window.bench = async (frames) => {
       a - t,
       b - a,
       b - t,
-      chart.querySelectorAll('.highway-cost-dot').length,
+      dots,
     ]);
   }
   return results;

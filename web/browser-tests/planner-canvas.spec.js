@@ -74,19 +74,17 @@ test('planner layers repaint independently while paused and after resizing', asy
     expect((await image()) === original, name).toBe(true);
   }
   const infeasible = drawer.getByRole('button', { name: 'Infeasible trajectories', exact: true });
-  const dots = page.locator('.highway-cost-chart [data-cost-term="progress"] .highway-cost-dot');
-  const candidateCount = () =>
-    dots.evaluateAll((marks) =>
-      marks.reduce((count, mark) => count + Number(mark.dataset.count), 0),
-    );
+  const dots = page.locator('.highway-cost-dots');
+  const candidateCount = () => dots.evaluate((surface) => Number(surface.dataset.count));
+  const dotColors = () => dots.evaluate((surface) => surface.toDataURL());
+  const feasibleImage = await dotColors();
   const feasibleCount = await candidateCount();
   expect(feasibleCount).toBeGreaterThan(0);
   await expect(infeasible).toHaveAttribute('aria-pressed', 'false');
   await infeasible.click();
   expect(await image()).not.toBe(original);
   expect(await candidateCount()).toBeGreaterThan(feasibleCount);
-  const dotColors = () =>
-    dots.evaluateAll((marks) => marks.map((mark) => getComputedStyle(mark).fill));
+  expect(await dotColors()).not.toBe(feasibleImage);
   const toggleColors = () =>
     infeasible.evaluate((button) => {
       const { color, backgroundColor, borderColor } = getComputedStyle(button);
@@ -101,6 +99,7 @@ test('planner layers repaint independently while paused and after resizing', asy
   await infeasible.click();
   expect(await image()).toBe(original);
   expect(await candidateCount()).toBe(feasibleCount);
+  expect(await dotColors()).toBe(feasibleImage);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect
     .poll(() =>
@@ -557,7 +556,21 @@ test('planner costs show four vertical swarms with icons and selected markers', 
 
   const swarms = chart.locator('[data-cost-term]');
   await expect(swarms).toHaveCount(4);
-  await swarms.first().locator('.highway-cost-dot').last().hover();
+  await chart.hover();
+  const dots = chart.locator('canvas.highway-cost-dots');
+  await expect(dots).toBeVisible();
+  await expect(chart.locator('.highway-cost-dot')).toHaveCount(0);
+  const filled = await dots.evaluate((canvas) => {
+    const ctx = canvas.getContext('2d');
+    const { width, height } = canvas;
+    const pixels = ctx.getImageData(0, 0, width, height).data;
+    const columns = [0, 0, 0, 0];
+    for (let i = 0; i < width * height; i++) {
+      if (pixels[4 * i + 3] > 128) columns[Math.floor(((i % width) * 4) / width)]++;
+    }
+    return columns;
+  });
+  for (const count of filled) expect(count).toBeGreaterThan(0);
   await expect(chart.locator('title, [title]')).toHaveCount(0);
   await expect(chart).toHaveAccessibleName(
     /Selected trajectory: Progress .+Road Safety .+Traffic Safety .+Speed Limit .+/,
@@ -565,12 +578,10 @@ test('planner costs show four vertical swarms with icons and selected markers', 
   for (const swarm of await swarms.all()) {
     const markStyles = await swarm.evaluate((column) => {
       const track = column.querySelector('.highway-cost-track');
-      const dots = [...column.querySelectorAll('circle.highway-cost-dot')];
       const carets = [...column.querySelectorAll('polygon.highway-cost-caret')];
       const left = track.x.baseVal.value;
       const right = left + track.width.baseVal.value;
       return {
-        radii: [...new Set(dots.map((dot) => dot.r.baseVal.value))],
         carets: carets.map((caret, index) => {
           const [innerTop, outerTop, outerBottom, innerBottom] = Array.from(caret.points);
           const rise = innerTop.y - outerTop.y;
@@ -587,14 +598,13 @@ test('planner costs show four vertical swarms with icons and selected markers', 
         }),
       };
     });
-    expect(markStyles.radii).toEqual([expect.closeTo(2.2)]);
     expect(markStyles.carets).toHaveLength(2);
     for (const caret of markStyles.carets) {
       expect(caret).toEqual({
         outside: true,
         parallelEdges: true,
         symmetric: true,
-        narrowHeight: expect.closeTo(2 * markStyles.radii[0]),
+        narrowHeight: expect.closeTo(4.4),
         outerAngle: expect.closeTo(60),
       });
     }
@@ -627,7 +637,7 @@ test('planner costs show four vertical swarms with icons and selected markers', 
   const costColors = () =>
     chart
       .locator(
-        '.lucide, .highway-cost-track, .highway-cost-primary, .highway-cost-caret, .highway-cost-dot',
+        '.lucide, .highway-cost-track, .highway-cost-primary, .highway-cost-caret',
       )
       .evaluateAll((marks) =>
         marks.map((mark) => {

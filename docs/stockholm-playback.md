@@ -78,8 +78,15 @@ callbacks observing fresh draws was 132.0 ms.
    The isolated benchmark renders 80 freeway and 80 local plans three times
    after warm-up. The median of the three median render-plus-layout times
    fell from 8.0 to 5.7 ms on the freeway and 4.1 to 3.1 ms locally. The
-   final benchmark shared the machine with a separate browser drive. These
+   tooltip-free SVG benchmark shared the machine with a separate browser drive. These
    timings exclude paint and should be treated as indicative.
+5. The chart now draws candidate groups on a single canvas in the SVG
+   coordinate system. Tracks, icons, selected markers and the accessible
+   summary stay in SVG. A fresh comparison against the tooltip-free SVG
+   version gave median render-plus-layout times of 4.2 → 2.0 ms on the
+   freeway and 2.5 → 1.3 ms locally. All 20,090 dot centers and radii
+   matched across the 160 benchmark frames. Rasterization can change
+   antialiasing at dot edges.
 
 ## Reproduction and limits
 
