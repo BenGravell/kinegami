@@ -30,30 +30,26 @@ function swarmDots(paths, term, position) {
     const y = position(value);
     const bin = Math.round(y / 5);
     if (!bins.has(bin)) bins.set(bin, []);
-    bins.get(bin).push({ path, value, y });
+    bins.get(bin).push({ path, y });
   }
 
-  return Array.from(bins, ([bin, points]) => {
+  const dots = [];
+  for (const [bin, points] of bins) {
     const count = Math.min(points.length, swarmLanes.length);
-    return Array.from({ length: count }, (_, index) => {
-      const start = Math.floor((index * points.length) / count);
-      const end = Math.floor(((index + 1) * points.length) / count);
-      const group = points.slice(start, end);
-      const middle = group[Math.floor(group.length / 2)];
-      const range = group.reduce(
-        ([min, max], point) => [Math.min(min, point.value), Math.max(max, point.value)],
-        [middle.value, middle.value],
-      );
-      return {
-        key: `${bin}-${index}`,
+    for (let i = 0; i < count; i++) {
+      const start = Math.floor((i * points.length) / count);
+      const end = Math.floor(((i + 1) * points.length) / count);
+      const middle = points[Math.floor((start + end) / 2)];
+      dots.push({
+        key: bin * swarmLanes.length + i,
         path: middle.path,
-        x: swarmLanes[index],
+        x: swarmLanes[i],
         y: middle.y,
-        count: group.length,
-        range,
-      };
-    });
-  }).flat();
+        count: end - start,
+      });
+    }
+  }
+  return dots;
 }
 
 export default function CostSwarm({ selected, candidates, costColors }) {
@@ -72,7 +68,7 @@ export default function CostSwarm({ selected, candidates, costColors }) {
             : 'Trajectory score contributions. Play the simulation to see candidates.'
         }
       >
-        {plannerCostTerms.map(({ label, term, limit, Icon }, index) => {
+        {plannerCostTerms.map(({ term, limit, Icon }, index) => {
           const center = (index + 0.5) * slotWidth;
           const position = (value) => {
             const magnitude = Math.max(0, Math.min(limit, term === 'progress' ? value : -value));
@@ -87,7 +83,6 @@ export default function CostSwarm({ selected, candidates, costColors }) {
           const dots = swarmDots(paths, term, position);
           return (
             <g key={term} data-cost-term={term} transform={`translate(${center} 0)`}>
-              <title>{label}</title>
               <rect
                 className="highway-cost-track"
                 x={trackLeft}
@@ -95,28 +90,19 @@ export default function CostSwarm({ selected, candidates, costColors }) {
                 width={trackWidth}
                 height={plotHeight}
               />
-              {dots.map(({ key, path, x, y, count, range }) => (
+              {dots.map((dot) => (
                 <circle
-                  key={key}
+                  key={dot.key}
                   className="highway-cost-dot"
-                  cx={x}
-                  cy={y}
+                  cx={dot.x}
+                  cy={dot.y}
                   r={dotRadius}
-                  data-count={count}
-                  fill={`color-mix(in srgb, ${costColors.get(path)} 84%, var(--color-text-primary))`}
-                >
-                  <title>
-                    {count === 1 ? '1 candidate' : `${count} candidates`} · {label}{' '}
-                    {format.format(range[0])}
-                    {range[0] !== range[1] && ` to ${format.format(range[1])}`}
-                  </title>
-                </circle>
+                  data-count={dot.count}
+                  fill={`color-mix(in srgb, ${costColors.get(dot.path)} 84%, var(--color-text-primary))`}
+                />
               ))}
               {primaryY !== null && (
                 <g className="highway-cost-primary" transform={`translate(0 ${primaryY})`}>
-                  <title>
-                    Selected · {label} {format.format(value)}
-                  </title>
                   {caretPoints.map((points) => (
                     <polygon key={points} className="highway-cost-caret" points={points} />
                   ))}

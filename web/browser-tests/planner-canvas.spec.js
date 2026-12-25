@@ -557,8 +557,12 @@ test('planner costs show four vertical swarms with icons and selected markers', 
 
   const swarms = chart.locator('[data-cost-term]');
   await expect(swarms).toHaveCount(4);
+  await swarms.first().locator('.highway-cost-dot').last().hover();
+  await expect(chart.locator('title, [title]')).toHaveCount(0);
+  await expect(chart).toHaveAccessibleName(
+    /Selected trajectory: Progress .+Road Safety .+Traffic Safety .+Speed Limit .+/,
+  );
   for (const swarm of await swarms.all()) {
-    await expect(swarm.locator('.highway-cost-primary title')).toContainText('Selected');
     const markStyles = await swarm.evaluate((column) => {
       const track = column.querySelector('.highway-cost-track');
       const dots = [...column.querySelectorAll('circle.highway-cost-dot')];
