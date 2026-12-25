@@ -12,30 +12,32 @@ import { rollout } from '../../model/rollout.js';
 import { useEffect, useRef, useState } from 'react';
 import { now, requestFrame, cancelFrame } from '../../story/storyClock.js';
 
-// Illustrative controls: acceleration is the net longitudinal action, while
-// curvature is the change in heading per metre travelled.
-function sampleControls(t) {
-  if (t <= 6) {
-    return {
-      acceleration: -1.6 + 0.5 * t,
-      curvature: 0.32 * (t / 6) * (1 - t / 6),
-    };
-  }
-  return {
-    acceleration: 1.4 * Math.cos((t - 6) * 0.32),
-    curvature: -0.08 * Math.sin((t - 6) / 1.5),
-  };
+const minAcceleration = -1.6;
+const maxAcceleration = 1.4;
+const maxCurvature = 0.085;
+const orbitRadius = 14;
+const positionRange = 25;
+
+function randomTargets() {
+  return { speed: 5 + 4 * Math.random(), steering: 2 * Math.random() - 1 };
 }
 
-// The dashboard replays one sampled pair per second, interpolated in time.
-function controls(t) {
-  const second = Math.floor(t);
-  const fraction = t - second;
-  const from = sampleControls(second);
-  const to = sampleControls(second + 1);
+function controls({ x, y, heading, speed, direction, from, to, time }) {
+  const fraction = time % 1;
+  const targetSpeed = from.speed + fraction * (to.speed - from.speed);
+  const steering = from.steering + fraction * (to.steering - from.steering);
+
+  // Measure the origin in the car's frame. Tighten the turn when driving
+  // away from it and ease off when coming back toward it.
+  const forward = x * Math.cos(heading) + y * Math.sin(heading);
+  const sideways = direction * (x * Math.sin(heading) - y * Math.cos(heading));
+  const error = Math.hypot(forward, sideways - orbitRadius);
+  // Fade out random steering as the car approaches the outermost orbit.
+  const freedom = Math.max(0, 1 - error / orbitRadius);
+  const curvature = 1 / orbitRadius + 0.005 * forward + 0.035 * steering * freedom;
   return {
-    acceleration: from.acceleration + fraction * (to.acceleration - from.acceleration),
-    curvature: from.curvature + fraction * (to.curvature - from.curvature),
+    acceleration: Math.max(minAcceleration, Math.min(maxAcceleration, targetSpeed - speed)),
+    curvature: direction * Math.max(-maxCurvature, Math.min(maxCurvature, curvature)),
   };
 }
 
@@ -46,12 +48,15 @@ function initialDrive() {
     y: 0,
     heading: 0,
     speed: 7,
+    direction: Math.random() < 0.5 ? -1 : 1,
+    from: randomTargets(),
+    to: randomTargets(),
     trail: [[0, 0]],
   };
 }
 
 function advance(drive, dt) {
-  const { acceleration, curvature } = controls(drive.time + dt / 2);
+  const { acceleration, curvature } = controls(drive);
   const speed = drive.speed + acceleration * dt;
   const distance = ((drive.speed + speed) / 2) * dt;
   const turn = curvature * distance;
@@ -59,7 +64,11 @@ function advance(drive, dt) {
   const y = drive.y + distance * Math.sin(drive.heading + turn / 2);
   const time = drive.time + dt;
   const heading = drive.heading + turn;
+  const nextSecond = Math.floor(time) !== Math.floor(drive.time);
   return {
+    ...drive,
+    from: nextSecond ? drive.to : drive.from,
+    to: nextSecond ? randomTargets() : drive.to,
     time,
     x,
     y,
@@ -71,16 +80,14 @@ function advance(drive, dt) {
 
 const horizon = 3;
 const rate = 24;
-// The sampled controls range from -1.6 to +1.4 m/s².
-const minAcceleration = -1.6;
-const maxAcceleration = 1.4;
+const fullColorSpeedDelta = 2;
 
-function forecastSpeedColor(speed, initialSpeed, seconds, acceleration, orange) {
-  const change = seconds > 0 ? (speed - initialSpeed) / seconds : acceleration;
-  const fraction = Math.min(1, Math.abs(change / (change < 0 ? minAcceleration : maxAcceleration)));
-  const target = change < 0 ? orange : '#397af1';
+function forecastSpeedColor(speedDelta, orange) {
+  const fraction = Math.min(1, Math.abs(speedDelta) / fullColorSpeedDelta);
+  const target = speedDelta < 0 ? orange : '#397af1';
   return `color-mix(in srgb, ${target} ${fraction * 100}%, #b4b4b4)`;
 }
+
 function drawDrive(ctx, colors, width, height, drive, forecast) {
   // Leave the two-line legend clear of the forecast on short screens.
   const legendHeight = width < 550 && height < 200 ? Math.min(36, height / 3) : 0;
@@ -95,14 +102,7 @@ function drawDrive(ctx, colors, width, height, drive, forecast) {
   ctx.rotate(drive.heading);
   drawTrails(ctx, colors, {
     future: forecast.points,
-    paint: (i) =>
-      forecastSpeedColor(
-        forecast.speeds[i],
-        drive.speed,
-        i / rate,
-        controls(drive.time).acceleration,
-        colors.accent,
-      ),
+    paint: (i) => forecastSpeedColor(forecast.speeds[i] - drive.speed, colors.accent),
   });
   drawVehicle(ctx, 0, 0, 0, colors);
 }
@@ -126,13 +126,13 @@ function Instrument({ symbol, label, value, unit, children }) {
   );
 }
 
-function PositionGauge({ value, range, vertical }) {
+function PositionGauge({ value, vertical }) {
   return (
     <svg viewBox="0 0 48 48">
       <path d="M4 24H44 M24 4V44" stroke="var(--color-border)" strokeWidth="2" />
       <g transform={vertical ? 'rotate(-90 24 24)' : undefined}>
         <path d="M4 24H44 M39 19L44 24 39 29" fill="none" stroke="currentColor" strokeWidth="2" />
-        <circle cx={24 + (18 * value) / range} cy="24" r="5" fill="currentColor" />
+        <circle cx={24 + (18 * value) / positionRange} cy="24" r="5" fill="currentColor" />
       </g>
     </svg>
   );
@@ -140,21 +140,19 @@ function PositionGauge({ value, range, vertical }) {
 
 function Instruments({ drive, acceleration, curvature }) {
   const degrees = (drive.heading * 180) / Math.PI;
-  // Expand both axes smoothly as the car moves away from the origin.
-  const range = Math.hypot(35, drive.x, drive.y);
-  const steering = curvature / 0.08;
+  const steering = curvature / maxCurvature;
   return (
     <div className="drive-instruments">
-      <Kinematics drive={drive} />
+      <Kinematics drive={drive} acceleration={acceleration} curvature={curvature} />
       <section className="drive-state">
         <Text as="h3" type="label" weight="bold">
           State
         </Text>
         <Instrument symbol="x" label="Position" value={drive.x.toFixed(1)} unit="m">
-          <PositionGauge value={drive.x} range={range} />
+          <PositionGauge value={drive.x} />
         </Instrument>
         <Instrument symbol="y" label="Position" value={drive.y.toFixed(1)} unit="m">
-          <PositionGauge value={drive.y} range={range} vertical />
+          <PositionGauge value={drive.y} vertical />
         </Instrument>
         <Instrument symbol="θ" label="Heading" value={Math.round(degrees)} unit="°">
           <svg viewBox="0 0 48 48" aria-hidden="true">
@@ -213,15 +211,42 @@ function Instruments({ drive, acceleration, curvature }) {
   );
 }
 
-function ratesAt(time, speed, heading) {
-  const { acceleration, curvature } = controls(time);
-  return {
-    time,
+function Kinematics({ drive: { speed, heading }, acceleration, curvature }) {
+  const nowRates = {
     x: speed * Math.cos(heading),
     y: speed * Math.sin(heading),
     θ: speed * curvature,
     v: acceleration,
   };
+  return (
+    <section className="car-equations">
+      <Text as="h3" type="label" weight="bold">
+        Kinematics
+      </Text>
+
+      {equations.map(([symbol, expression, unit]) => {
+        const value = nowRates[symbol];
+        return (
+          <Card className="drive-instrument car-rate" variant="muted" padding={2} key={symbol}>
+            <section className="drive-reading">
+              <math>
+                <mover>
+                  <mi>{symbol}</mi>
+                  <mo>˙</mo>
+                </mover>
+                <mo>=</mo>
+                {expression}
+              </math>
+              <strong>
+                {value > 0 ? '+' : ''}
+                {value.toFixed(2)} <small>{unit}</small>
+              </strong>
+            </section>
+          </Card>
+        );
+      })}
+    </section>
+  );
 }
 
 const equations = [
@@ -258,42 +283,9 @@ const equations = [
   ['v', <mi>a</mi>, 'm/s²'],
 ];
 
-function Kinematics({ drive }) {
-  const nowRates = ratesAt(drive.time, drive.speed, drive.heading);
-  return (
-    <section className="car-equations">
-      <Text as="h3" type="label" weight="bold">
-        Kinematics
-      </Text>
-
-      {equations.map(([symbol, expression, unit]) => {
-        const value = nowRates[symbol];
-        return (
-          <Card className="drive-instrument car-rate" variant="muted" padding={2} key={symbol}>
-            <section className="drive-reading">
-              <math>
-                <mover>
-                  <mi>{symbol}</mi>
-                  <mo>˙</mo>
-                </mover>
-                <mo>=</mo>
-                {expression}
-              </math>
-              <strong>
-                {value > 0 ? '+' : ''}
-                {value.toFixed(2)} <small>{unit}</small>
-              </strong>
-            </section>
-          </Card>
-        );
-      })}
-    </section>
-  );
-}
-
 export default function ActionRepresentationFigure({ children, playing }) {
-  const driveRef = useRef(initialDrive());
-  const [drive, setDrive] = useState(driveRef.current);
+  const [drive, setDrive] = useState(initialDrive);
+  const driveRef = useRef(drive);
 
   useEffect(() => {
     if (!playing) return;
@@ -313,7 +305,7 @@ export default function ActionRepresentationFigure({ children, playing }) {
     };
   }, [playing]);
 
-  const { acceleration, curvature } = controls(drive.time);
+  const { acceleration, curvature } = controls(drive);
   const forecast = rollout(
     horizon * rate + 1,
     () => [acceleration, curvature],
@@ -344,7 +336,7 @@ export default function ActionRepresentationFigure({ children, playing }) {
               ref={canvas}
               className="drive-road"
               role="img"
-              aria-label="Grey shows the past path. The next three seconds assume constant steering and pedal inputs. Blue shows a speed gain and orange a speed loss relative to now, with full color at the sampled acceleration limits."
+              aria-label={`Grey shows the past path. The next three seconds assume constant steering and pedal inputs. Blue shows higher speed and orange lower speed than now. Full color marks a difference of ${fullColorSpeedDelta} m/s or more.`}
             />
             <section className="drive-legend" aria-label="Trajectory legend">
               <p>
@@ -357,11 +349,11 @@ export default function ActionRepresentationFigure({ children, playing }) {
               </p>
               <p>
                 <span className="drive-legend-swatch drive-legend-blue" aria-hidden="true" />
-                Faster (blue at maximum acceleration)
+                Faster than now
               </p>
               <p>
                 <span className="drive-legend-swatch drive-legend-orange" aria-hidden="true" />
-                Slower (orange at minimum acceleration)
+                Slower than now
               </p>
             </section>
           </section>
