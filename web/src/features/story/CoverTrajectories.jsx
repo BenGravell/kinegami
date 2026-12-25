@@ -400,17 +400,19 @@ export default function CoverTrajectories() {
       const [bodyX, bodyY] = carBodyCenter(x, y, heading);
       const focusX = origin[0] - bodyY * scale;
       const focusY = origin[1] - bodyX * scale;
-      context.save();
-      context.translate(...origin);
-      context.transform(0, -scale, -scale, 0, 0, 0);
-      const pathWidth = carWidth * 1.4;
-      strokePath(context, points, colors.ink, pathWidth + 0.32);
-      strokePath(context, points, colors.surface, pathWidth);
-      drawVehicle(context, x, y, heading, colors, {
-        body: colors.accent,
-        opacity: motion.matches ? 1 : highlightOpacity,
-      });
-      context.restore();
+      function drawFocus(ctx, originX, originY, pixelsPerMeter) {
+        ctx.save();
+        ctx.translate(originX, originY);
+        ctx.transform(0, -pixelsPerMeter, -pixelsPerMeter, 0, 0, 0);
+        const pathWidth = carWidth * 1.4;
+        strokePath(ctx, points, colors.ink, pathWidth + 0.32);
+        strokePath(ctx, points, colors.surface, pathWidth);
+        drawVehicle(ctx, x, y, heading, colors, {
+          body: colors.accent,
+          opacity: motion.matches ? 1 : highlightOpacity,
+        });
+        ctx.restore();
+      }
       if (tableProgress === 1) tableTransition = null;
       const zoom = 1 + 1.25 * emphasis;
       const centerX = width / 2 + (focusX - width / 2) * emphasis;
@@ -428,19 +430,18 @@ export default function CoverTrajectories() {
         const size = factor * magnification;
         const x = lensX - focusX * size;
         const y = lensY - focusY * size;
-        drawBackdrop(
-          display,
-          colors,
-          w,
-          h,
-          scale * size,
-          x + origin[0] * size,
-          y + origin[1] * size,
-        );
+        const originX = x + origin[0] * size;
+        const originY = y + origin[1] * size;
+        drawBackdrop(display, colors, w, h, scale * size, originX, originY);
         display.save();
-        if (blur) display.filter = `blur(${blur}px)`;
+        if (blur) {
+          // Blur the car and path together with the background outside the lens.
+          drawFocus(context, ...origin, scale);
+          display.filter = `blur(${blur}px)`;
+        }
         display.drawImage(scene, x, y, width * size, height * size);
         display.restore();
+        if (!blur) drawFocus(display, originX, originY, scale * size);
       }
       paintScene(1, 6 * emphasis * fit * window.devicePixelRatio);
       if (emphasis > 0) {
