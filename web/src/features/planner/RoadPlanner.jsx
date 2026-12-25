@@ -27,18 +27,10 @@ import {
   drawWorldGrid,
   strokePath,
 } from '../../visualization/trajectoryDrawing.js';
-import useSceneCanvas from '../../visualization/useSceneCanvas.js';
-import { candidateCostColors } from './candidateCostColors.js';
+import useMissionPlayback, { accelerationTrailSamples } from './useMissionPlayback.js';
 import CostSwarm from './CostSwarm.jsx';
-import { crossingTraffic, speedLimit, trafficPose } from './roadPlanner.js';
-import {
-  missions,
-  startMission,
-  stepMission,
-  streetWidth,
-  visibleStreets,
-  worldPose,
-} from './mission.js';
+import { speedLimit } from './roadPlanner.js';
+import { missions, streetWidth, visibleStreets, worldPose } from './mission.js';
 
 function predictionRibbon(points, heading) {
   if (!points.length) return [];
@@ -57,8 +49,6 @@ function predictionRibbon(points, heading) {
   ];
 }
 
-const simulationIntervalMs = 100;
-const accelerationTrailSamples = 2500 / simulationIntervalMs;
 const accelerationRings = [0.2, 0.4, 0.6];
 const accelerationLimit = accelerationRings.at(-1);
 const metricChartWidth = 210;
@@ -206,15 +196,12 @@ const sceneLayers = {
 
 const hiddenByDefault = new Set(['selected', 'infeasible', 'guide']);
 
-function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths, costColors) {
-  const { ego, road, traffic, plan } = state;
-
-  const pose = ({ x, y, heading, world }) => world ?? worldPose(road, x, y, heading);
+function drawPlanner(ctx, colors, width, height, state, visibility) {
+  const { ego, road, actors, car, plan } = state;
   const project = ([s, d]) => {
     const { x, y } = worldPose(road, s, d);
     return [x, y];
   };
-  const car = pose(ego);
   const scale = height / (72 + ego.speed * 2);
   const cameraY = height * 0.74;
   drawBackdrop(ctx, colors, width, height);
@@ -265,10 +252,6 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
     }
     ctx.restore();
   }
-  const actors = [
-    ...traffic.map((actor) => pose(trafficPose(actor, road))),
-    ...crossingTraffic(road).map(pose),
-  ];
   if (visibility.predictions) {
     plan?.predictions.forEach((points, index) => {
       strokePath(
@@ -283,15 +266,21 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
   drawTrails(ctx, colors, {
     past: [],
     // The first step has already been executed by stepHighway.
-    future: visibility.selected && plan ? plan.best.points.slice(1).map(project) : [],
+    future: visibility.selected && plan ? plan.future : [],
     paint: colors.accent,
     opacity: 0.65,
   });
   if (visibility.candidates || visibility.infeasible) {
-    for (const path of visiblePaths) {
-      if (path.safetyFeasible && !visibility.candidates) continue;
-      strokePath(ctx, path.points.map(project), costColors.get(path), 0.1, 0.45);
+    ctx.save();
+    ctx.lineWidth = 0.1;
+    ctx.lineJoin = ctx.lineCap = 'round';
+    ctx.globalAlpha *= 0.45;
+    for (const path of plan?.paths ?? []) {
+      if (!(path.safetyFeasible ? visibility.candidates : visibility.infeasible)) continue;
+      ctx.strokeStyle = plan.colors.get(path);
+      ctx.stroke(path.shape);
     }
+    ctx.restore();
   }
   if (visibility.actors) {
     for (const actor of actors) {
@@ -349,34 +338,21 @@ function MissionCompletion({ onReset }) {
 }
 
 function Simulation({ bank, running }) {
-  const [state, setState] = useState(startMission);
   const [visibilityOpen, setVisibilityOpen] = useState(false);
   const [metricsOpen, setMetricsOpen] = useState(false);
   const [minimapOpen, setMinimapOpen] = useState(true);
   const [visibility, setVisibility] = useState(() =>
     Object.fromEntries(Object.keys(sceneLayers).map((key) => [key, !hiddenByDefault.has(key)])),
   );
-  useEffect(() => {
-    if (!running || state.complete) return undefined;
-    const timer = window.setInterval(
-      () =>
-        setState((current) => {
-          if (current.complete) return current;
-          return {
-            ...stepMission(bank, current),
-            accelerationTrail: [
-              ...(current.accelerationTrail ?? []),
-              {
-                longitudinal: (current.ego.longitudinalAcceleration ?? 0) / 9.81,
-                lateral: (current.ego.lateralAcceleration ?? 0) / 9.81,
-              },
-            ].slice(-(accelerationTrailSamples - 1)),
-          };
-        }),
-      simulationIntervalMs,
-    );
-    return () => window.clearInterval(timer);
-  }, [bank, running, state.complete]);
+  const {
+    state,
+    canvas,
+    jump: jumpToLeg,
+    failed,
+  } = useMissionPlayback(bank, running, (ctx, colors, width, height, frame) =>
+    drawPlanner(ctx, colors, width, height, frame, visibility),
+  );
+  if (failed) return <p role="alert">Couldn’t run the planner. Please reload the page.</p>;
   const visibilityDrawerOpen = visibilityOpen && !state.complete;
   const { ego, plan, road } = state;
   const currentLimit = road.limitAt(ego.x);
@@ -389,13 +365,9 @@ function Simulation({ bank, running }) {
     road.mission === 'stockholm'
       ? leg <= 1 || leg >= road.legs.length - 2
       : leg === 0 || leg === road.legs.length - 1;
-  const jumpToLeg = (index) => setState(startMission(index, road.mission));
-  const allPaths = plan ? [...plan.paths].sort((a, b) => a.score - b.score) : [];
-  const visiblePaths = allPaths.filter((path) => path.safetyFeasible || visibility.infeasible);
-  const costColors = candidateCostColors(allPaths);
-  const canvas = useSceneCanvas((ctx, colors, width, height) =>
-    drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths, costColors),
-  );
+  const visiblePaths =
+    plan?.paths.filter((path) => path.safetyFeasible || visibility.infeasible) ?? [];
+  const costColors = plan?.colors;
   return (
     <section
       className={`highway-panel${metricsOpen ? ' metrics-open' : ''}`}
@@ -486,7 +458,7 @@ function Simulation({ bank, running }) {
               <select
                 aria-label="Mission route"
                 value={road.mission}
-                onChange={(event) => setState(startMission(0, event.target.value))}
+                onChange={(event) => jumpToLeg(0, event.target.value)}
               >
                 {Object.entries(missions).map(([id, { name }]) => (
                   <option key={id} value={id}>
