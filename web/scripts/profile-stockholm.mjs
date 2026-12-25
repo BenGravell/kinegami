@@ -47,6 +47,20 @@ function summary(p) {
     end = p.steps.at(-1)[4];
   const draws = p.draws.filter(([t]) => t >= start && t <= end);
   const gaps = (times) => times.slice(1).map((t, i) => t - times[i]);
+  // Extra paints of an unchanged scene do not prove that interpolation worked.
+  // Count a tick only if the camera moved before the next plan was displayed.
+  const interpolated = new Set();
+  for (let i = 1; i < draws.length; i++) {
+    const [, , time, x, y, heading] = draws[i];
+    const previous = draws[i - 1];
+    if (
+      time === previous[2] &&
+      (x !== previous[3] || y !== previous[4] || heading !== previous[5])
+    ) {
+      interpolated.add(time);
+    }
+  }
+  const drawGaps = gaps(draws.map(([t, d]) => t + d));
   function stats(values) {
     values.sort((a, b) => a - b);
     const at = (q) => values[Math.ceil(q * values.length) - 1]?.toFixed(2);
@@ -57,11 +71,14 @@ function summary(p) {
     complete: p.complete,
     seconds: (end - start) / 1000,
     metres: p.steps.at(-1)[1],
+    intervals: p.steps.length - 1,
+    intervalsWithCameraMotion: interpolated.size,
+    drawGapsOver100ms: drawGaps.filter((gap) => gap > 100).length,
   });
   console.table({
     workerStep: stats(p.steps.map((s) => s[2])),
     canvas: stats(draws.map((d) => d[1])),
-    drawGap: stats(gaps(draws.map(([t, d]) => t + d))),
+    drawGap: stats(drawGaps),
     simulationUpdateGap: stats(gaps(p.steps.map((s) => s[4]))),
     animationCallbackGap: stats(gaps(p.frames.filter((t) => t >= start && t <= end))),
     longTask: stats(p.long.filter(([t]) => t >= start && t <= end).map((l) => l[1])),

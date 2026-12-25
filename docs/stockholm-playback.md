@@ -4,6 +4,31 @@ At revision `a80d075`, the full 12-leg browser drive reached Mission complete at
 5,500.47 m. All 4,832 simulation ticks produced canvas draws. A Node replay
 matched every route distance within 0.00001 m and reported no collisions.
 
+## Full browser verification
+
+The final canvas build at `fdc1921` completed all 12 Stockholm legs in
+484.15 seconds of wall time for 483.2 seconds of simulation. All 4,832
+timestamps, distances and candidate counts matched the original browser
+recording exactly. Between the first and last updates, Chromium made 28,099
+scene draws. The camera changed position or heading within 4,830 of the
+4,831 intervals between planner updates.
+
+| Browser measurement | Original | Final |
+| --- | ---: | ---: |
+| Median time between completed draws | 99.5 ms | 16.7 ms |
+| 95th percentile between completed draws | 118.6 ms | 22.3 ms |
+| 99th percentile between completed draws | 143.7 ms | 33.2 ms |
+| Median time issuing scene canvas commands | 8.7 ms | 0.6 ms |
+| Main-thread long tasks during playback | 277 | 0 |
+
+The simulation continued to advance in 100 ms increments. The slowest
+worker planning step took 79.7 ms, excluding projection and message transfer.
+Three draw gaps exceeded 100 ms (105, 721 and 517 ms). An independent
+requestAnimationFrame observer saw gaps of the same duration, within 1 ms.
+Chromium reported no overlapping long task. The trace cannot identify what
+delayed those callbacks. The one interval without an intermediate pose
+followed the 517 ms gap at simulation time 362.7 s.
+
 ## Baseline before the changes
 
 The original simulation advanced 100 ms per timer tick. The scene stayed
