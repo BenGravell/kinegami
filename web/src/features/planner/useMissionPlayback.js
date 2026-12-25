@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { prepareCanvas } from '../../visualization/useSceneCanvas.js';
 import { sceneColors } from '../../visualization/trajectoryDrawing.js';
 import { candidateCostColors } from './candidateCostColors.js';
+import { createAtlas } from './stockholmAtlas.js';
 import { startMission } from './mission.js';
 import { interpolateFrame, missionFrame } from './missionFrame.js';
 
@@ -43,6 +44,7 @@ export default function useMissionPlayback(bank, running, draw) {
 
   useLayoutEffect(() => {
     const surface = canvas.current;
+    const atlas = createAtlas(() => paint.current?.());
     const resize = () => {
       const width = surface.clientWidth,
         height = surface.clientHeight;
@@ -56,17 +58,30 @@ export default function useMissionPlayback(bank, running, draw) {
           width,
           height,
           interpolateFrame(current, next, fraction),
+          atlas,
+          playback.current.intro,
         );
       };
-      paint.current();
+      paint.current?.();
     };
     const observer = new ResizeObserver(resize);
     observer.observe(surface);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      atlas.dispose();
+    };
   }, []);
 
   useLayoutEffect(() => {
-    const clock = { current: initial, next: null, queued: null, fraction: 0 };
+    const overview =
+      initial.leg === 0 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const clock = {
+      intro: overview ? 0 : 1,
+      current: initial,
+      next: null,
+      queued: null,
+      fraction: 0,
+    };
     playback.current = clock;
     if (initial.complete) return;
     const worker = new Worker(new URL('./mission.worker.js', import.meta.url), { type: 'module' });
@@ -95,9 +110,15 @@ export default function useMissionPlayback(bank, running, draw) {
     const clock = playback.current;
     let request, last;
     function tick(now) {
-      const elapsed = last === undefined ? 0 : Math.min(1000 / bank.sample_rate_hz, now - last);
+      const elapsed =
+        last === undefined
+          ? 0
+          : Math.min(clock.intro < 1 ? 100 : 1000 / bank.sample_rate_hz, now - last);
       last = now;
-      if (clock.next) {
+      if (clock.intro < 1) {
+        clock.intro = Math.min(1, clock.intro + elapsed / 2200);
+        paint.current?.();
+      } else if (clock.next) {
         clock.fraction += (elapsed * bank.sample_rate_hz) / 1000;
         if (clock.fraction >= 1 - 1e-8) {
           const { ego, accelerationTrail } = clock.current;
@@ -115,7 +136,7 @@ export default function useMissionPlayback(bank, running, draw) {
           if (clock.next && !clock.next.complete) clock.worker.postMessage(null);
           setState(clock.current);
         }
-        paint.current();
+        paint.current?.();
       }
       if (!clock.current.complete) request = requestAnimationFrame(tick);
     }

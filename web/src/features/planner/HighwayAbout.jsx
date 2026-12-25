@@ -8,18 +8,19 @@ export default function HighwayAbout() {
     <section id="highway-about" className="highway-about" aria-label="About the planner">
       <Collapsible trigger="About the simulator" defaultIsOpen={false} className="highway-details">
         <Text as="p" type="body">
-          The north-up map shows the Stockholm mission. A shortest-path search connects the freeway,
-          ramps and neighborhood waypoints using OpenStreetMap road directions. The simulator rounds
-          corners and sets its own speeds for bends and road types. It simplifies lanes and traffic
-          rules. Use the leg selector to start a fresh traffic scene anywhere on the route.
+          The main view follows the car. The minimap keeps north at the top. A shortest-path search
+          connects the freeway, ramps and neighborhood waypoints using OpenStreetMap road
+          directions. The simulator rounds corners and sets its own speeds for bends and road types.
+          It simplifies lanes and traffic rules. Use the leg selector to start a fresh traffic scene
+          anywhere on the route.
         </Text>
         <Text as="p" type="body">
-          Turn on Planned trajectory in Scene visibility to see the orange path selected for the ego
-          car. Feasible candidate paths use the Guppy color scale, from orange for lower cost
-          through red and purple to blue for higher cost. The purple midpoint marks the 64th lowest
-          feasible cost when it lies between the best and worst feasible costs. Infeasible paths are
-          blue and can be shown using the Infeasible trajectories visibility toggle. Light grey
-          bands show predicted traffic footprints.
+          The orange line shows the selected trajectory. Use Scene visibility to hide it or the
+          Stockholm map. Feasible candidate paths use the Guppy color scale, from orange for lower
+          cost through red and purple to blue for higher cost. The purple midpoint marks the 64th
+          lowest feasible cost when it lies between the best and worst feasible costs. Infeasible
+          paths are blue and can be shown using the Infeasible trajectories visibility toggle. Light
+          grey bands show predicted traffic footprints.
         </Text>
       </Collapsible>
       <Collapsible trigger="About the map" defaultIsOpen={false} className="highway-details">
@@ -27,6 +28,17 @@ export default function HighwayAbout() {
           The Stockholm route starts on Route 75 east towards Globen, exits at Sofielund into
           Slakthusområdet, then rejoins Nynäsvägen north and crosses Johanneshovsbron into
           Södermalm, finishing above Hammarbyslussen.
+        </Text>
+        <Text as="p" type="body">
+          The map shows tunnels as cutaways. Building outlines, trees and paths come from
+          OpenStreetMap. Roof details, shadows and parking stripes are illustrated. The ground
+          texture uses a color-adjusted crop of the{' '}
+          <a href="https://esa-worldcover.org/en/data-access">
+            ESA WorldCover 2021 Sentinel-2 composite
+          </a>{' '}
+          (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). © ESA WorldCover
+          project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA
+          WorldCover consortium.
         </Text>
         <Text as="p" type="body">
           Map data{' '}

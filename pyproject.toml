@@ -12,7 +12,16 @@ dependencies = ["numpy>=2"]
 [project.optional-dependencies]
 cluster = ["faiss-cpu>=1.13"]
 corpus = ["pyarrow>=19"]
-dev = ["black>=24", "ruff>=0.11", "pre-commit>=4", "vulture>=2", "pyrefly>=1"]
+dev = [
+    "black>=24",
+    "ruff>=0.11",
+    "pre-commit>=4",
+    "vulture>=2",
+    "pyrefly>=1",
+    "pillow>=13.0.0",
+    "rasterio>=1.4.4",
+    "shapely>=2.2.0",
+]
 
 [tool.setuptools.packages.find]
 include = ["src*"]

@@ -22,12 +22,18 @@ import { carBodyCenter, carLength, carWidth } from '../../visualization/carSprit
 import { trajectoryHeadings } from '../../visualization/trajectoryPose.js';
 import {
   drawBackdrop,
-  drawTrails,
   drawVehicle,
   drawWorldGrid,
   strokePath,
 } from '../../visualization/trajectoryDrawing.js';
 import useMissionPlayback, { accelerationTrailSamples } from './useMissionPlayback.js';
+import {
+  drawCrossings,
+  drawLabels,
+  drawOverview,
+  softenEdges,
+  mapCamera,
+} from './stockholmAtlas.js';
 import { selectedTrajectory } from './missionFrame.js';
 import CostSwarm from './CostSwarm.jsx';
 import { speedLimit } from './roadPlanner.js';
@@ -192,35 +198,80 @@ const sceneLayers = {
   predictions: 'Actor predictions',
   road: 'Road',
   markings: 'Lane markings',
+  city: 'Stockholm map',
   grid: 'Grid',
 };
 
-const hiddenByDefault = new Set(['selected', 'infeasible', 'guide']);
+const hiddenByDefault = new Set(['grid', 'infeasible', 'guide']);
 
-function drawPlanner(ctx, colors, width, height, state, visibility) {
+// The route extract starts at a tunnel merge. Include the western OSM approach
+// in the drawing only, leaving the planner's graph and collision checks intact.
+function withTunnelApproach(street) {
+  function extend(points) {
+    const offset = points[0][1] - street.points[0][1];
+    return [[1672.4, 427.4 + offset], [1693.8, 427.3 + offset], ...points];
+  }
+  return { ...street, points: extend(street.points), stripes: street.stripes.map(extend) };
+}
+
+function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro) {
   const { ego, road, actors, car, plan } = state;
   const project = ([s, d]) => {
     const { x, y } = worldPose(road, s, d);
     return [x, y];
   };
-  const scale = height / (72 + ego.speed * 2);
-  const cameraY = height * 0.74;
+  const camera = mapCamera(state, width, height, intro);
+  const { scale, radius, x, y, anchor, angle } = camera;
   drawBackdrop(ctx, colors, width, height);
-  ctx.translate(width / 2, cameraY);
-  ctx.rotate(-Math.PI / 2 - car.heading);
+  ctx.save();
+  ctx.translate(width / 2, anchor);
+  ctx.rotate(angle);
   ctx.scale(scale, scale);
-  ctx.translate(-car.x, -car.y);
-  const radius = Math.hypot(width / 2, cameraY) / scale;
+  ctx.translate(-x, -y);
+  if (visibility.city) {
+    atlas.draw(ctx, camera);
+    if (visibility.candidates || visibility.infeasible) {
+      ctx.fillStyle = 'rgba(255,255,255,.17)';
+      ctx.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
+    }
+  }
+  const streets = visibleStreets(road, camera, radius + 1 / scale).map((street) =>
+    street === road.edges[0].street ? withTunnelApproach(street) : street,
+  );
+  if (intro < 0.82) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(1536, -640, 2304, 2304);
+    ctx.clip();
+    if (visibility.road)
+      for (const street of streets) strokePath(ctx, street.points, 'white', streetWidth(street));
+    softenEdges(ctx, colors);
+    ctx.restore();
+    drawOverview(ctx, road, scale, colors);
+    ctx.restore();
+    if (visibility.city) drawLabels(ctx, camera, width, height, road, ego, colors);
+    return;
+  }
   if (visibility.grid) drawWorldGrid(ctx, colors, car, radius, scale);
-  const streets = visibleStreets(road, car, radius + 1 / scale);
+
   if (visibility.road) {
+    if (visibility.city) {
+      for (const street of streets) {
+        strokePath(
+          ctx,
+          street.points,
+          street.kind === 'motorway' ? '#adadad' : '#f5f5f5',
+          streetWidth(street) + 3,
+        );
+      }
+    }
     for (const border of [true, false]) {
       for (const street of streets) {
         const width = streetWidth(street);
         strokePath(
           ctx,
           street.points,
-          border ? colors.border : colors.surface,
+          border ? (visibility.city ? '#a6a6a6' : colors.border) : colors.surface,
           width + (border ? 0.55 : 0),
         );
       }
@@ -232,6 +283,7 @@ function drawPlanner(ctx, colors, width, height, state, visibility) {
       for (const stripe of street.stripes) strokePath(ctx, stripe, colors.secondary, 0.13, 0.65);
     }
     ctx.setLineDash([]);
+    if (visibility.city) drawCrossings(ctx, camera);
   }
   if (visibility.guide) {
     const guide = Array.from({ length: 122 }, (_, i) => project([ego.x + i, 0]));
@@ -265,12 +317,6 @@ function drawPlanner(ctx, colors, width, height, state, visibility) {
       );
     }
   }
-  drawTrails(ctx, colors, {
-    past: [],
-    future: visibility.selected ? selectedTrajectory(state) : [],
-    paint: colors.accent,
-    opacity: 0.65,
-  });
   if (visibility.candidates || visibility.infeasible) {
     ctx.save();
     ctx.lineWidth = 0.1;
@@ -283,12 +329,28 @@ function drawPlanner(ctx, colors, width, height, state, visibility) {
     }
     ctx.restore();
   }
+  if (visibility.selected) {
+    const path = selectedTrajectory(state);
+    strokePath(ctx, path, 'white', 0.84, 0.85);
+    strokePath(ctx, path, colors.accent, 0.49);
+  }
+  if (intro < 1) {
+    ctx.save();
+    ctx.globalAlpha = (1 - intro) / 0.18;
+    drawOverview(ctx, road, scale, colors);
+    ctx.restore();
+  }
+  ctx.shadowColor = 'rgba(35,35,35,.36)';
+  ctx.shadowBlur = scale * 0.36;
+  ctx.shadowOffsetY = scale * 0.26;
   if (visibility.actors) {
     for (const actor of actors) {
       drawVehicle(ctx, actor.x, actor.y, actor.heading, colors, { actor: true });
     }
   }
   if (visibility.ego) drawVehicle(ctx, car.x, car.y, car.heading, colors, { body: colors.accent });
+  ctx.restore();
+  if (visibility.city) drawLabels(ctx, camera, width, height, road, ego, colors);
 }
 
 const streetLayers = Object.fromEntries(
@@ -350,8 +412,8 @@ function Simulation({ bank, running }) {
     canvas,
     jump: jumpToLeg,
     failed,
-  } = useMissionPlayback(bank, running, (ctx, colors, width, height, frame) =>
-    drawPlanner(ctx, colors, width, height, frame, visibility),
+  } = useMissionPlayback(bank, running, (ctx, colors, width, height, frame, atlas, intro) =>
+    drawPlanner(ctx, colors, width, height, frame, visibility, atlas, intro),
   );
   if (failed) return <p role="alert">Couldn’t run the planner. Please reload the page.</p>;
   const visibilityDrawerOpen = visibilityOpen && !state.complete;

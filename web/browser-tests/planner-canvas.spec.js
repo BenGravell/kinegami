@@ -42,6 +42,21 @@ test('planner stays on a single page with no space reserved for the closed drawe
   }
 });
 
+test('Stockholm opens on the route and follows the car using local tiles', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const overview = page.waitForResponse(/atlas\/overview\.webp$/);
+  const detail = page.waitForResponse(/atlas\/\d-\d\.webp$/);
+  await page.goto('/#highway');
+  expect((await overview).ok()).toBe(true);
+  expect((await detail).ok()).toBe(true);
+  const distance = page.locator('.highway-distance .highway-kpi-copy strong').first();
+  await expect(distance).not.toHaveText('0 m', { timeout: 10000 });
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  expect(errors).toEqual([]);
+});
+
 test('planner layers repaint independently while paused and after resizing', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 850 });
   await page.goto('/#highway');
@@ -59,6 +74,7 @@ test('planner layers repaint independently while paused and after resizing', asy
   const image = () => canvas.evaluate((surface) => surface.toDataURL());
   const original = await image();
   for (const name of [
+    'Stockholm map',
     'Grid',
     'Ego',
     'Planned trajectory',
@@ -162,15 +178,15 @@ test('mission map follows the car and supports jumping between legs', async ({ p
   await expect(tick).not.toHaveAttribute('transform', freewayAngle);
   await skip.click();
   await skip.click();
-  await expect(jump.locator('option:checked')).toHaveText('4. E Street');
+  await expect(jump.locator('option:checked')).toHaveText('4. Hallvägen');
   await expect(marker).not.toHaveAttribute('cx', start);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(skip.locator('svg')).toBeVisible();
   await page.getByRole('button', { name: 'Show metrics' }).click();
-  await jump.selectOption({ label: '10. Freeway return' });
+  await jump.selectOption({ label: '12. Nynäsvägen north · Hammarbyslussen' });
   await expect(limit).toBeVisible();
   await expect(tick).toBeVisible();
-  await expect(jump).toHaveValue('9');
+  await expect(jump).toHaveValue('11');
   await expect(skip).toBeEnabled();
   await expect(previous).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Reset mission' })).toHaveCount(0);
@@ -350,7 +366,7 @@ test('mission completion celebrates, dims the scene and offers a centered reset'
   const reset = page.getByRole('button', { name: 'Reset mission' });
   const scene = page.locator('.highway-figure');
   const canvas = scene.locator('canvas');
-  await jump.selectOption({ label: '10. Freeway return' });
+  await jump.selectOption({ label: '12. Nynäsvägen north · Hammarbyslussen' });
   await expect(next).toBeEnabled();
   await expect(reset).toHaveCount(0);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
