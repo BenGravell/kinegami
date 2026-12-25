@@ -16,6 +16,18 @@ export function streetWidth(street) {
   return street.kind === 'motorway' ? 3 * laneWidth : street.oneWay ? 4.8 : 2 * laneWidth;
 }
 
+// The border encloses the round caps, joins and all lane markings. A circular
+// viewport bound stays conservative as the camera rotates about the rear axle.
+export function visibleStreets(road, { x, y }, radius) {
+  return road.streets.filter(
+    ({ bounds: b }) =>
+      b.left <= x + radius &&
+      b.right >= x - radius &&
+      b.top <= y + radius &&
+      b.bottom >= y - radius,
+  );
+}
+
 // Index the rounded street strokes by tile so each corner only checks nearby segments.
 function pavementCheck(road) {
   const tiles = new Map();
@@ -79,6 +91,15 @@ function makeGraph({ nodes, ways }) {
       highway === 'trunk' ? 'motorway' : highway === 'trunk_link' ? 'motorway_link' : highway;
     const points = ids.map((id) => nodes[id]);
     const street = { kind, name, oneWay, points };
+    const margin = (streetWidth(street) + 0.55) / 2;
+    const xs = points.map(([x]) => x);
+    const ys = points.map(([, y]) => y);
+    street.bounds = {
+      left: Math.min(...xs) - margin,
+      right: Math.max(...xs) + margin,
+      top: Math.min(...ys) - margin,
+      bottom: Math.max(...ys) + margin,
+    };
     for (let i = 1; i < ids.length; i++) {
       const a = ids[i - 1],
         b = ids[i],

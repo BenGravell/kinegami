@@ -31,7 +31,14 @@ import useSceneCanvas from '../../visualization/useSceneCanvas.js';
 import { candidateCostColors } from './candidateCostColors.js';
 import CostSwarm from './CostSwarm.jsx';
 import { crossingTraffic, speedLimit, trafficPose } from './roadPlanner.js';
-import { missions, startMission, stepMission, streetWidth, worldPose } from './mission.js';
+import {
+  missions,
+  startMission,
+  stepMission,
+  streetWidth,
+  visibleStreets,
+  worldPose,
+} from './mission.js';
 
 function predictionRibbon(points, heading) {
   if (!points.length) return [];
@@ -215,14 +222,12 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
   ctx.rotate(-Math.PI / 2 - car.heading);
   ctx.scale(scale, scale);
   ctx.translate(-car.x, -car.y);
-  if (visibility.grid) {
-    // Cover the farthest viewport corner at any camera heading.
-    const radius = Math.hypot(width / 2, cameraY) / scale;
-    drawWorldGrid(ctx, colors, car, radius, scale);
-  }
+  const radius = Math.hypot(width / 2, cameraY) / scale;
+  if (visibility.grid) drawWorldGrid(ctx, colors, car, radius, scale);
+  const streets = visibleStreets(road, car, radius + 1 / scale);
   if (visibility.road) {
     for (const border of [true, false]) {
-      for (const street of road.streets) {
+      for (const street of streets) {
         const width = streetWidth(street);
         strokePath(
           ctx,
@@ -235,7 +240,7 @@ function drawPlanner(ctx, colors, width, height, state, visibility, visiblePaths
   }
   if (visibility.markings) {
     ctx.setLineDash([2, 2]);
-    for (const street of road.streets) {
+    for (const street of streets) {
       for (const stripe of street.stripes) strokePath(ctx, stripe, colors.secondary, 0.13, 0.65);
     }
     ctx.setLineDash([]);

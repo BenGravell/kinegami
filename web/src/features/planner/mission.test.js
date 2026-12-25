@@ -8,6 +8,7 @@ import {
   startMission,
   stepMission,
   streetWidth,
+  visibleStreets,
   crossingStreets,
   throughStreets,
 } from './mission.js';
@@ -17,6 +18,30 @@ import { carLength, carWidth, rearOverhang } from '../../visualization/carSprite
 const bank = JSON.parse(
   readFileSync(new URL('../../../../data/models/continuous-speed-bank.json', import.meta.url)),
 );
+
+test('street culling preserves border overlap, crossing segments and map order', () => {
+  for (const road of [route, stockholmRoute]) {
+    for (const { s } of road.legs) {
+      const car = worldPose(road, s);
+      const visible = visibleStreets(road, car, 100);
+      assert.ok(visible.length > 0 && visible.length < road.streets.length);
+      assert.deepEqual(
+        visible,
+        road.streets.filter((street) => visible.includes(street)),
+      );
+      for (const street of road.streets) {
+        const margin = 100 + (streetWidth(street) + 0.55) / 2;
+        if (street.points.some(([x, y]) => Math.hypot(x - car.x, y - car.y) <= margin))
+          assert.ok(visible.includes(street));
+      }
+    }
+    const street = road.streets[0];
+    const [x, y] = street.points[0];
+    assert.ok(
+      visibleStreets(road, { x: x + streetWidth(street) / 2 + 0.25, y }, 0).includes(street),
+    );
+  }
+});
 
 test('Stockholm mission travels from Route 75 through Slakthusområdet to Hammarbyslussen', () => {
   const { legs, edges, exit, merge } = stockholmRoute;
