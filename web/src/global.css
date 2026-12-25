@@ -811,34 +811,37 @@ footer a {
   grid-auto-rows: minmax(0, 1fr);
   padding: 0;
   list-style: none;
-  font-size: min(12cqi, 18cqb, 1rem);
-  font-variant-numeric: tabular-nums;
+  font-size: min(12cqi, 15cqb, 1rem);
+  font-family: var(--font-family-mono);
   line-height: 1;
 }
 
 /* Keep the 21-term fit within the same space as the shorter lists. */
 .fit-coefficients ul:has(li:nth-child(5)) {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  font-size: min(5.65cqi, 11cqb, 0.875rem);
+  font-size: min(5.1cqi, 9.5cqb, 0.875rem);
 }
 
 @container (aspect-ratio < 1.45) {
   .fit-coefficients ul:has(li:nth-child(5)) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    font-size: min(8.5cqi, 7.5cqb, 0.875rem);
+    font-size: min(7.6cqi, 6.25cqb, 0.875rem);
   }
 }
 
 @container (aspect-ratio > 2.6) {
   .fit-coefficients ul:has(li:nth-child(5)) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    font-size: min(4.25cqi, 13cqb, 0.875rem);
+    font-size: min(3.8cqi, 10.5cqb, 0.875rem);
   }
 }
 
 .fit-coefficients li {
   background: var(--color-background-muted);
   align-content: center;
+  /* Center a five-character signed value and align the two fractional digits. */
+  padding-inline-end: max(0rem, 50% - 2.5ch);
+  text-align: end;
   box-shadow: inset 0 0 0 var(--border-width) var(--color-background-surface);
 }
 

@@ -39,6 +39,7 @@ function Coefficients({ values }) {
           <ul aria-label={channel}>
             {values.slice(index * terms, (index + 1) * terms).map((value, i) => (
               <li key={i} title={String(value)}>
+                {value > 0 && '+'}
                 {value.toFixed(2).replace('-', '−')}
               </li>
             ))}
