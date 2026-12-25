@@ -189,11 +189,11 @@ const sceneLayers = {
   selected: 'Planned trajectory',
   candidates: 'Candidate trajectories',
   infeasible: 'Infeasible trajectories',
+  guide: 'Route guide',
   actors: 'Actors',
   predictions: 'Actor predictions',
   road: 'Road',
   markings: 'Lane markings',
-  guide: 'Route guide',
   grid: 'Grid',
 };
 
