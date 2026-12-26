@@ -212,7 +212,8 @@ const routes = new WeakMap();
 export function drawOverview(ctx, road, scale, colors, car) {
   if (!routes.has(road)) {
     const path = new Path2D();
-    for (let i = 0; i < road.length; i += 3) path.lineTo(road.samples[i].x, road.samples[i].y);
+    for (let i = road.trip?.start ?? 0; i < road.length; i += 3)
+      path.lineTo(road.samples[i].x, road.samples[i].y);
     const end = road.samples[road.length];
     path.lineTo(end.x, end.y);
     routes.set(road, path);
@@ -221,7 +222,7 @@ export function drawOverview(ctx, road, scale, colors, car) {
   ctx.lineJoin = ctx.lineCap = 'round';
   for (const [color, width] of [
     ['white', 6],
-    [colors.accent, 3],
+    [colors.secondary, 3],
   ]) {
     ctx.strokeStyle = color;
     ctx.lineWidth = width / scale;
@@ -230,7 +231,7 @@ export function drawOverview(ctx, road, scale, colors, car) {
   for (const point of [road.samples[road.length], ...(scale < 1 ? [car ?? road.samples[0]] : [])]) {
     ctx.beginPath();
     ctx.arc(point.x, point.y, 6 / scale, 0, Math.PI * 2);
-    ctx.fillStyle = point === car ? colors.ink : colors.accent;
+    ctx.fillStyle = point === car ? colors.ink : colors.secondary;
     ctx.fill();
     ctx.lineWidth = 2 / scale;
     ctx.strokeStyle = 'white';

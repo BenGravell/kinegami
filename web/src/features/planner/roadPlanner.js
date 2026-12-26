@@ -59,6 +59,7 @@ function freewayY(x, lane, road) {
 }
 
 export function trafficPose(car, road) {
+  if (car.track && road.actorPose) return { ...car, ...road.actorPose(car, car.x) };
   if (car.through) return { ...car, ...road.throughPose(car.x, car.lane) };
   const change = car.laneChange;
   const progress = change ? Math.min(1, change.elapsed / change.duration) : 0;
@@ -175,8 +176,8 @@ export function predictTraffic(car, frames, rate, road) {
     const points = [];
     for (let i = 0; i < frames; i++) {
       const x = (car.station ?? car.x) + (car.speed * i) / rate;
-      if (car.through) {
-        const pose = road.throughPose(x, car.lane);
+      if (car.track || car.through) {
+        const pose = car.track ? road.actorPose(car, x) : road.throughPose(x, car.lane);
         points.push([pose.x, pose.y]);
         continue;
       }

@@ -57,6 +57,16 @@ test('Stockholm mission travels from Route 75 through Slakthusområdet to Hammar
   assert.ok(final.distance < stockholmRoute.length + 3);
 });
 
+test('traffic and time advance after arrival while the car stays at the destination', () => {
+  const arrived = startMission(stockholmRoute.legs.length);
+  const next = stepMission(bank, arrived);
+  assert.ok(next.complete);
+  assert.equal(next.ego.x, arrived.ego.x);
+  assert.equal(next.ego.speed, 0);
+  assert.ok(next.time > arrived.time);
+  assert.ok(next.traffic[0].x > arrived.traffic[0].x);
+});
+
 test('Stockholm follows one-way streets and counterclockwise roundabout arcs', () => {
   const { nodes } = stockholmMap;
   for (const { from, to, street } of stockholmRoute.edges) {

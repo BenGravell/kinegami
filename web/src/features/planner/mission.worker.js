@@ -1,4 +1,4 @@
-import { startMission, stepMission } from './mission.js';
+import { redirectMission, startMission, stepMission } from './mission.js';
 import { missionFrame } from './missionFrame.js';
 
 let bank, state, nextId;
@@ -6,6 +6,10 @@ let bank, state, nextId;
 // buffers only after the previous frame has been posted.
 const workspace = [];
 self.onmessage = ({ data }) => {
+  if (data?.update) {
+    state = redirectMission(state, data.update);
+    return;
+  }
   if (data?.bank) {
     bank = data.bank;
     state = startMission(data.leg, data.mission, data.trip);
@@ -17,5 +21,5 @@ self.onmessage = ({ data }) => {
   const stepMs = performance.now() - start;
   for (const car of state.traffic) car.id ??= nextId++;
   const frame = missionFrame(state);
-  self.postMessage({ ...frame, stepMs }, [frame.plan.coordinates.buffer]);
+  self.postMessage({ ...frame, stepMs }, frame.plan ? [frame.plan.coordinates.buffer] : []);
 };

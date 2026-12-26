@@ -42,8 +42,18 @@ export function snapRoad({ x, y, heading }, tolerance = 0) {
 }
 
 // A* with virtual endpoints. Neither click modifies the shared street graph.
-export function routeTrip(start, end) {
+export function routeTrip(start, end, heading, allowTurnaround = false) {
   if (!start || !end) return null;
+  // A moving car must leave along its current bearing, even on a two-way road.
+  const [ax, ay] = map.nodes[start.a],
+    [bx, by] = map.nodes[start.b];
+  const forward =
+    start.street.oneWay ||
+    heading === undefined ||
+    (bx - ax) * Math.cos(heading) + (by - ay) * Math.sin(heading) >= 0;
+  const backward = !start.street.oneWay && (heading === undefined || !forward);
+  const ahead = forward ? start.b : start.a;
+  const behind = forward ? start.a : start.b;
   const origin = -1,
     goal = -2;
   const point = (id) => (id === goal ? end.point : id === origin ? start.point : map.nodes[id]);
@@ -72,16 +82,29 @@ export function routeTrip(start, end) {
     if (id === goal) break;
     if (cost !== costs.get(id)) continue;
     if (id === origin) {
-      visit(id, start.b, start.street);
-      if (!start.street.oneWay || start.t === 0) visit(id, start.a, start.street);
-      if (start.a === end.a && start.b === end.b && (!start.street.oneWay || start.t <= end.t))
+      if (forward || start.t === 1) visit(id, start.b, start.street);
+      if (backward || start.t === 0) visit(id, start.a, start.street);
+      if (
+        start.a === end.a &&
+        start.b === end.b &&
+        ((backward && start.t >= end.t) || (forward && start.t <= end.t))
+      )
         visit(id, goal, start.street);
     } else {
-      if (id === end.a || (id === end.b && (!end.street.oneWay || end.t === 1)))
+      // Going to the next shape point and immediately doubling back would
+      // reverse the car in the middle of the street. Prefer a loop instead.
+      const departing = heading !== undefined && !allowTurnaround && id === ahead;
+      const backToGoal = departing && (end.a === ahead ? end.b : end.a) === behind;
+      if (!backToGoal && (id === end.a || (id === end.b && (!end.street.oneWay || end.t === 1))))
         visit(id, goal, end.street);
-      for (const edge of city.graph[id]) visit(id, edge.to, edge.street);
+      for (const edge of city.graph[id]) {
+        if (departing && edge.to === behind) continue;
+        visit(id, edge.to, edge.street);
+      }
     }
   }
+  if (!previous.has(goal) && heading !== undefined && !allowTurnaround)
+    return routeTrip(start, end, heading, true);
   if (!previous.has(goal) || costs.get(goal) < 1) return null;
   const nodes = [end.point],
     segments = [];

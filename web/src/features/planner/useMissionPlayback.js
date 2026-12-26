@@ -4,7 +4,7 @@ import { prepareCanvas } from '../../visualization/useSceneCanvas.js';
 import { sceneColors } from '../../visualization/trajectoryDrawing.js';
 import { candidateCostColors } from './candidateCostColors.js';
 import { createAtlas } from './stockholmAtlas.js';
-import { startMission } from './mission.js';
+import { joinRoute, startMission, worldPose } from './mission.js';
 import { interpolateFrame, missionFrame } from './missionFrame.js';
 
 function initialFrame(leg = 0, mission = 'stockholm', trip) {
@@ -42,10 +42,92 @@ export default function useMissionPlayback(bank, running, draw) {
   const paint = useRef(null);
   const playback = useRef(null);
   const render = useRef(draw);
-  const route = useCallback((trip) => {
-    const frame = initialFrame(0, 'custom', trip);
-    setInitial(frame);
-    setState(frame);
+  const router = useRef(null);
+  const requestId = useRef(0);
+  useLayoutEffect(() => {
+    const worker = new Worker(new URL('./route.worker.js', import.meta.url), { type: 'module' });
+    router.current = worker;
+    return () => worker.terminate();
+  }, []);
+  const route = useCallback((destination, notify) => {
+    const clock = playback.current;
+    const worker = router.current;
+    const id = ++requestId.current;
+    function apply(update) {
+      if (playback.current !== clock || requestId.current !== id) return;
+      if (!update) {
+        notify(false);
+        return;
+      }
+      const road = joinRoute(clock.current.road, update);
+      notify(true);
+      if (clock.current.complete) {
+        const frame = initialFrame(0, 'custom', road.trip);
+        setInitial(frame);
+        setState(frame);
+        return;
+      }
+      // All frames in the two-tick buffer are on the unchanged prefix.
+      // Keep their timing, interpolated pose, predictions and acceleration history.
+      clock.worker.postMessage({ update }, update.values ? [update.values.buffer] : []);
+      const replace = (frame) => frame && { ...frame, road, complete: frame.ego.x >= road.length };
+      clock.current = replace(clock.current);
+      clock.next = replace(clock.next);
+      clock.queued = replace(clock.queued);
+      setState(clock.current);
+      paint.current?.();
+    }
+    function search() {
+      const { road, ego } = clock.current;
+      const start = Math.min(road.length, Math.floor(ego.x));
+      const join = Math.min(road.length, start + Math.ceil(14 + ego.speed * 2));
+      // A tap on the committed approach simply shortens the current drive.
+      let finish,
+        nearest = 2;
+      for (let i = start + 1; i <= join; i++) {
+        const p = road.samples[i];
+        const d = Math.hypot(p.x - destination.x, p.y - destination.y);
+        if (d < nearest) {
+          nearest = d;
+          finish = i;
+        }
+      }
+      if (finish) {
+        const name = road.legs.findLast((l) => l.s <= start).name;
+        apply({
+          start,
+          join,
+          finish,
+          legs: [{ s: 0, name }],
+          size: 300,
+          viewBox: [destination.x - 150, destination.y - 150, 300, 300].join(' '),
+        });
+        return;
+      }
+      const departure = worldPose(road, join, 0, 0, true);
+      worker.onmessage = ({ data }) => {
+        if (data.id !== id || playback.current !== clock || requestId.current !== id) return;
+        // A slow device may have driven past the proposed splice while searching.
+        if (
+          join < road.length &&
+          clock.current.ego.x + 5 + clock.current.ego.speed > join &&
+          !clock.current.complete
+        ) {
+          search();
+          return;
+        }
+        if (clock.current.complete && start < road.length) {
+          search();
+          return;
+        }
+        apply(data.update);
+      };
+      worker.onerror = () => {
+        if (playback.current === clock && requestId.current === id) notify(false);
+      };
+      worker.postMessage({ id, departure, destination, start, join });
+    }
+    search();
   }, []);
   const controls = useMapControls(canvas, paint, playback, route);
   const camera = useRef(controls.camera);
@@ -95,17 +177,17 @@ export default function useMissionPlayback(bank, running, draw) {
       fraction: 0,
     };
     playback.current = clock;
-    if (initial.complete) return;
     const worker = new Worker(new URL('./mission.worker.js', import.meta.url), { type: 'module' });
     clock.worker = worker;
     worker.onerror = () => setFailed(true);
     worker.onmessage = ({ data }) => {
       if (playback.current !== clock) return;
-      preparePlan(data.plan);
-      data.road = initial.road;
+      if (data.plan) preparePlan(data.plan);
+      data.road = clock.current.road;
+      data.complete = data.ego.x >= data.road.length;
       if (!clock.next) {
         clock.next = data;
-        if (!data.complete) worker.postMessage(null);
+        worker.postMessage(null);
       } else clock.queued = data;
     };
     worker.postMessage({
@@ -120,11 +202,11 @@ export default function useMissionPlayback(bank, running, draw) {
   useLayoutEffect(() => {
     camera.current = controls.camera;
     render.current = draw;
-    if (!running || state === initial || state.complete) paint.current?.();
+    if (!running || state === initial) paint.current?.();
   });
 
   useLayoutEffect(() => {
-    if (!running || initial.complete || failed) return;
+    if (!running || failed) return;
     const clock = playback.current;
     let request, last;
     function tick(now) {
@@ -151,12 +233,12 @@ export default function useMissionPlayback(bank, running, draw) {
           clock.next = clock.queued;
           clock.queued = null;
           clock.fraction = clock.next ? Math.max(0, clock.fraction - 1) : 0;
-          if (clock.next && !clock.next.complete) clock.worker.postMessage(null);
+          if (clock.next) clock.worker.postMessage(null);
           setState(clock.current);
         }
         paint.current?.();
       }
-      if (!clock.current.complete) request = requestAnimationFrame(tick);
+      request = requestAnimationFrame(tick);
     }
     request = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(request);

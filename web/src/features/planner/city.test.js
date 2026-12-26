@@ -2,7 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { city, cityBounds, routeTrip, snapRoad } from './city.js';
-import { startMission, stepMission, stockholmRoute, worldPose } from './mission.js';
+import { missionFrame } from './missionFrame.js';
+import {
+  packSamples,
+  redirectMission,
+  customRoute,
+  startMission,
+  stepMission,
+  stockholmRoute,
+  worldPose,
+} from './mission.js';
 
 test('Stockholm circular coverage has imagery and routable streets in every direction', () => {
   const { x, y, radius } = cityBounds;
@@ -50,4 +59,64 @@ test('partial one-way segments take a detour in reverse and can finish a short d
   for (let i = 0; i < 30 && !state.complete; i++) state = stepMission(bank, state);
   assert.ok(state.complete);
   assert.ok(!state.collision);
+});
+
+test('live reroutes preserve the car, camera lookahead, traffic and clock across repeated changes', () => {
+  const bank = JSON.parse(
+    readFileSync(new URL('../../../../data/models/continuous-speed-bank.json', import.meta.url)),
+  );
+  for (const leg of [0, 3, 6, 11]) {
+    let state = startMission(leg);
+    state.traffic.forEach((car, i) => {
+      car.id = i;
+    });
+    for (let i = 0; i < 8; i++) state = stepMission(bank, state);
+    for (const [x, y] of [
+      [2000, -2650],
+      [3300, -6900],
+    ]) {
+      const { road, ego } = state;
+      const start = Math.floor(ego.x);
+      const join = start + Math.ceil(14 + ego.speed * 2);
+      const departure = worldPose(road, join, 0, 0, true);
+      const trip = routeTrip(snapRoad(departure, 12), snapRoad({ x, y }, 300), departure.heading);
+      const { samples, legs } = customRoute(trip);
+      const before = missionFrame(state);
+      const redirected = redirectMission(state, {
+        start,
+        join,
+        values: packSamples(samples),
+        legs,
+        size: trip.size,
+        viewBox: trip.viewBox,
+      });
+      const after = missionFrame(redirected);
+      assert.deepEqual(after.car, before.car);
+      assert.deepEqual(after.ego, before.ego);
+      const pose = ({ id, x, y, heading }) => ({ id, x, y, heading });
+      assert.deepEqual(after.actors.map(pose), before.actors.map(pose));
+      assert.equal(after.distance, before.distance);
+      assert.equal(after.time, before.time);
+      for (const s of [ego.x - 14, ego.x + 24])
+        assert.deepEqual(worldPose(road, s, 0, 0, true), worldPose(redirected.road, s, 0, 0, true));
+      state = stepMission(bank, redirected);
+      const next = missionFrame(state);
+      assert.ok(next.time > before.time);
+      assert.ok(Math.abs(next.ego.speed - before.ego.speed) < 2);
+      assert.ok(Math.hypot(next.car.x - before.car.x, next.car.y - before.car.y) < 3);
+      assert.ok(next.actors.every((a) => Number.isFinite(a.x + a.y + a.heading)));
+      assert.ok(next.distance >= before.distance);
+      if (ego.speed > 2) assert.ok(next.distance > before.distance);
+    }
+  }
+});
+
+test('a moving vehicle on Hallvägen goes around the block instead of reversing at a shape point', () => {
+  const departure = worldPose(stockholmRoute, 2248, 0, 0, true);
+  const from = snapRoad(departure, 12);
+  const to = snapRoad({ x: 2000, y: -2650 }, 10);
+  const { nodes } = routeTrip(from, to, departure.heading);
+  const [[x, y], [u, v], [a, b]] = nodes;
+  assert.ok((u - x) * Math.cos(departure.heading) + (v - y) * Math.sin(departure.heading) > 0);
+  assert.ok((u - x) * (a - u) + (v - y) * (b - v) > 0);
 });

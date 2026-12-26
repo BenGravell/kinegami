@@ -9,19 +9,20 @@ export default function HighwayAbout() {
       <Collapsible trigger="About the simulator" defaultIsOpen={false} className="highway-details">
         <Text as="p" type="body">
           Click or tap a road to drive there from the current position. Drag to pan, scroll or pinch
-          to zoom, and use Follow vehicle to return to the car. Show all Stockholm opens the city
-          view. The minimap keeps north at the top. A shortest-path search connects the freeway,
-          ramps and neighborhood waypoints using OpenStreetMap road directions. The simulator rounds
-          corners and sets its own speeds for bends and road types. It simplifies lanes and traffic
-          rules. Use the leg selector to start a fresh traffic scene anywhere on the route.
+          to zoom, and twist two fingers or hold Shift and drag horizontally to rotate. Use Follow
+          vehicle to return to the car. Show all Stockholm opens the city view. The minimap keeps
+          north at the top. A shortest-path search connects the freeway, ramps and neighborhood
+          waypoints using OpenStreetMap road directions. The simulator rounds corners and sets its
+          own speeds for bends and road types. It simplifies lanes and traffic rules. Use the leg
+          selector to start a fresh traffic scene anywhere on the route.
         </Text>
         <Text as="p" type="body">
-          The orange line shows the selected trajectory. Use Scene visibility to hide it or the
-          Stockholm map. Feasible candidate paths use the Guppy color scale, from orange for lower
-          cost through red and purple to blue for higher cost. The purple midpoint marks the 64th
-          lowest feasible cost when it lies between the best and worst feasible costs. Infeasible
-          paths are blue and can be shown using the Infeasible trajectories visibility toggle. Light
-          grey bands show predicted traffic footprints.
+          The orange band with a dark outline shows the car’s planned trajectory. Light grey bands
+          show predicted traffic footprints. Use Scene visibility to show candidate trajectories.
+          Feasible candidate paths use the Guppy color scale, from orange for lower cost through red
+          and purple to blue for higher cost. The purple midpoint marks the 64th lowest feasible
+          cost when it lies between the best and worst feasible costs. Infeasible paths are blue and
+          can be shown using the Infeasible trajectories visibility toggle.
         </Text>
       </Collapsible>
       <Collapsible trigger="About the map" defaultIsOpen={false} className="highway-details">

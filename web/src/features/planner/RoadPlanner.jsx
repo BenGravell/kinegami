@@ -16,6 +16,8 @@ import {
   MoveHorizontal,
   MoveVertical,
   RotateCcw,
+  RotateCw,
+  Undo2,
   StepBack,
   StepForward,
   Route,
@@ -201,7 +203,7 @@ const sceneLayers = {
   grid: 'Grid',
 };
 
-const hiddenByDefault = new Set(['grid', 'infeasible', 'guide']);
+const hiddenByDefault = new Set(['grid', 'candidates', 'infeasible', 'guide']);
 
 function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro, camera) {
   const { ego, road, actors, car, plan } = state;
@@ -316,9 +318,9 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
     ctx.restore();
   }
   if (visibility.selected) {
-    const path = selectedTrajectory(state);
-    strokePath(ctx, path, 'white', 0.84, 0.85);
-    strokePath(ctx, path, colors.accent, 0.49);
+    const path = predictionRibbon(selectedTrajectory(state), car.heading);
+    strokePath(ctx, path, colors.ink, carWidth + 0.32);
+    strokePath(ctx, path, colors.accent, carWidth);
   }
   if (intro < 1) {
     ctx.save();
@@ -355,39 +357,29 @@ const cityLines = city.streets
   .map((s) => 'M' + s.points.join(' '))
   .join('');
 
-function MissionCompletion({ onReset }) {
+function MissionCompletion() {
   return (
-    <>
-      <svg className="mission-confetti" aria-hidden="true">
-        {Array.from({ length: 36 }, (_, i) => (
-          <g
-            key={i}
-            style={{
-              '--confetti-delay': `${(i % 7) * 65}ms`,
-              '--confetti-duration': `${1400 + (i % 5) * 160}ms`,
-              '--confetti-drift': `${((i % 5) - 2) * 6}%`,
-              '--confetti-angle': `${(i * 47) % 180}deg`,
-            }}
-          >
-            <rect x={`${((i * 37) % 96) + 2}%`} y="0" />
-          </g>
-        ))}
-      </svg>
-      <figcaption className="mission-completion">
-        <Card className="mission-completion-banner" padding={3}>
-          <strong role="status">Mission complete!</strong>
-        </Card>
-        <Button
-          className="mission-reset-button"
-          label="Reset mission"
-          icon={<RotateCcw size={22} />}
-          variant="primary"
-          size="lg"
-          elevation="high"
-          onClick={onReset}
-        />
-      </figcaption>
-    </>
+    <figcaption className="mission-completion">
+      <Card className="mission-completion-banner" padding={3}>
+        <svg className="mission-confetti" aria-hidden="true">
+          {Array.from({ length: 20 }, (_, i) => (
+            <g
+              key={i}
+              style={{
+                '--confetti-delay': `${(i % 7) * 65}ms`,
+                '--confetti-duration': `${1400 + (i % 5) * 160}ms`,
+                '--confetti-drift': `${((i % 5) - 2) * 2}%`,
+                '--confetti-angle': `${(i * 47) % 180}deg`,
+              }}
+            >
+              <rect x={`${(i % 2 ? 90 : 2) + ((i * 3) % 7)}%`} y="0" />
+            </g>
+          ))}
+        </svg>
+        <strong role="status">Mission complete!</strong>
+        <p>Choose a new destination on the map.</p>
+      </Card>
+    </figcaption>
   );
 }
 
@@ -408,7 +400,6 @@ function Simulation({ bank, running }) {
     drawPlanner(ctx, colors, width, height, frame, visibility, atlas, intro, camera),
   );
   if (failed) return <p role="alert">Couldn’t run the planner. Please reload the page.</p>;
-  const visibilityDrawerOpen = visibilityOpen && !state.complete;
   const { ego, plan, road } = state;
   const currentLimit = road.limitAt(ego.x);
   const leg = road.legs.findLastIndex((l) => l.s <= ego.x);
@@ -456,7 +447,7 @@ function Simulation({ bank, running }) {
           <CostSwarm selected={plan?.best} candidates={visiblePaths} costColors={costColors} />
         </section>
       </header>
-      <figure className={`highway-figure${state.complete ? ' mission-finished' : ''}`}>
+      <figure className="highway-figure">
         <section className="mission-overlay" aria-label="Minimap">
           {minimapOpen && (
             <nav className="mission" aria-label={`${mission.name} mission`}>
@@ -481,7 +472,7 @@ function Simulation({ bank, running }) {
                 <polyline
                   points={road.overview}
                   fill="none"
-                  stroke="var(--color-text-accent)"
+                  stroke="var(--color-text-primary)"
                   strokeWidth={road.trip ? road.trip.size / 70 : mission.routeWidth}
                   strokeLinejoin="round"
                 />
@@ -495,7 +486,6 @@ function Simulation({ bank, running }) {
               <select
                 aria-label="Jump to leg"
                 value={leg}
-                disabled={state.complete}
                 onChange={(event) => jumpToLeg(Number(event.target.value))}
               >
                 {road.legs.map((item, i) => (
@@ -509,17 +499,29 @@ function Simulation({ bank, running }) {
                   className="highway-scene-button"
                   label="Previous leg"
                   icon={<StepBack size={16} />}
-                  isDisabled={state.complete || leg <= 0}
+                  isDisabled={leg <= 0}
                   onClick={() => jumpToLeg(leg - 1)}
                 />
                 <IconButton
                   className="highway-scene-button"
                   label="Next leg"
                   icon={<StepForward size={16} />}
-                  isDisabled={state.complete}
+                  isDisabled={state.complete && !next}
                   onClick={() => jumpToLeg(leg + 1)}
                 />
               </section>
+              {(road.trip || state.complete) && (
+                <Button
+                  className="mission-reset-button highway-scene-button"
+                  label="Reset mission"
+                  icon={<Undo2 size={15} />}
+                  size="sm"
+                  onClick={() => {
+                    setVisibilityOpen(false);
+                    jumpToLeg(0, 'stockholm');
+                  }}
+                />
+              )}
             </nav>
           )}
           <IconButton
@@ -533,7 +535,7 @@ function Simulation({ bank, running }) {
         <canvas
           ref={canvas}
           role="img"
-          aria-label="Stockholm driving map. Click or tap a road to set a destination. Drag to pan and pinch or scroll to zoom."
+          aria-label="Stockholm driving map. Click or tap a road to set a destination. Drag to pan, pinch or scroll to zoom, and twist or Shift-drag to rotate."
         />
         <nav className="map-camera" aria-label="Map controls">
           <IconButton
@@ -550,6 +552,18 @@ function Simulation({ bank, running }) {
           />
           <IconButton
             className="highway-scene-button"
+            label="Rotate left"
+            icon={<RotateCcw size={17} />}
+            onClick={() => controls.rotate(-Math.PI / 12)}
+          />
+          <IconButton
+            className="highway-scene-button"
+            label="Rotate right"
+            icon={<RotateCw size={17} />}
+            onClick={() => controls.rotate(Math.PI / 12)}
+          />
+          <IconButton
+            className="highway-scene-button"
             label="Show all Stockholm"
             icon={<Maximize size={17} />}
             onClick={controls.overview}
@@ -560,30 +574,21 @@ function Simulation({ bank, running }) {
             icon={<LocateFixed size={18} />}
             onClick={controls.follow}
           />
-          {road.trip && !state.complete && (
-            <IconButton
-              className="highway-scene-button"
-              label="Restore original mission"
-              icon={<RotateCcw size={17} />}
-              onClick={() => jumpToLeg(0, 'stockholm')}
-            />
-          )}
         </nav>
         {controls.notice && <output className="map-notice">{controls.notice}</output>}
         <section className="highway-visibility" aria-label="Scene visibility">
           <IconButton
             className="highway-scene-button highway-visibility-trigger"
-            label={visibilityDrawerOpen ? 'Hide scene visibility' : 'Show scene visibility'}
+            label={visibilityOpen ? 'Hide scene visibility' : 'Show scene visibility'}
             icon={<Image size={16} />}
-            aria-expanded={visibilityDrawerOpen}
+            aria-expanded={visibilityOpen}
             aria-controls="scene-visibility-panel"
-            isDisabled={state.complete}
             onClick={() => setVisibilityOpen((open) => !open)}
           />
           <section
             id="scene-visibility-panel"
             className="highway-visibility-drawer"
-            hidden={!visibilityDrawerOpen}
+            hidden={!visibilityOpen}
           >
             <ToggleButtonGroup
               className="highway-visibility-group"
@@ -619,17 +624,9 @@ function Simulation({ bank, running }) {
           icon={<ChartColumn size={16} />}
           aria-expanded={metricsOpen}
           aria-controls="planner-metrics"
-          isDisabled={state.complete}
           onClick={() => setMetricsOpen((open) => !open)}
         />
-        {state.complete && (
-          <MissionCompletion
-            onReset={() => {
-              setVisibilityOpen(false);
-              jumpToLeg(0, 'stockholm');
-            }}
-          />
-        )}
+        {state.complete && <MissionCompletion />}
       </figure>
     </section>
   );

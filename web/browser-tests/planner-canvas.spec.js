@@ -73,6 +73,10 @@ test('planner layers repaint independently while paused and after resizing', asy
   await trigger.click();
   const image = () => canvas.evaluate((surface) => surface.toDataURL());
   const original = await image();
+  await expect(drawer.getByRole('button', { name: 'Candidate trajectories' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
   for (const name of [
     'Stockholm map',
     'Grid',
@@ -200,8 +204,8 @@ test('mission map follows the car and supports jumping between legs', async ({ p
   await expect(page.locator('.highway-distance .highway-kpi-secondary strong')).toHaveText('0 m');
   await expect(page.getByText('Mission complete!')).toBeVisible();
   await expect(skip).toBeDisabled();
-  await expect(previous).toBeDisabled();
-  await expect(jump).toBeDisabled();
+  await expect(previous).toBeEnabled();
+  await expect(jump).toBeEnabled();
   await page.getByRole('button', { name: 'Reset mission' }).click();
   await expect(jump).toHaveValue('0');
   await expect(skip).toBeEnabled();
@@ -353,7 +357,7 @@ test('mobile planner metrics expand below the scene and collapse to restore scen
   await expect(toggle).toHaveAccessibleName('Show metrics');
 });
 
-test('mission completion celebrates, dims the scene and offers a centered reset', async ({
+test('mission completion celebrates at the top while the simulator keeps running', async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -377,23 +381,16 @@ test('mission completion celebrates, dims the scene and offers a centered reset'
     'animation-name',
     'mission-confetti-fall',
   );
-  await expect(canvas).toHaveCSS('filter', 'grayscale(1) brightness(0.48)');
-  await expect(scene.locator('.mission-completion')).toHaveCSS('opacity', '1');
+  await expect(canvas).toHaveCSS('filter', 'none');
+  await expect(map.locator('svg').first()).toHaveCSS('opacity', '1');
   await expect(next).toBeDisabled();
-  await expect(previous).toBeDisabled();
-  await expect(jump).toBeDisabled();
-  const controlStyle = await previous.evaluate((element) => {
-    const style = getComputedStyle(element);
-    return { background: style.backgroundColor, opacity: style.opacity };
-  });
-  await expect(map.locator('svg').first()).toHaveCSS('background-color', controlStyle.background);
-  await expect(map.locator('svg').first()).toHaveCSS('opacity', controlStyle.opacity);
-  const mutedColor = await jump.evaluate((element) => getComputedStyle(element).color);
-  await expect(map.locator('svg > polyline')).toHaveCSS('stroke', mutedColor);
-  await expect(map.locator('svg > circle')).toHaveCSS('fill', mutedColor);
-  await expect(page.locator('.highway-visibility-trigger')).toBeDisabled();
-  await expect(page.locator('.highway-visibility-drawer')).toBeHidden();
-  await page.locator('.story-playback').click();
+  await expect(previous).toBeEnabled();
+  await expect(jump).toBeEnabled();
+  await expect(page.locator('.highway-visibility-trigger')).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+  const banner = scene.locator('.mission-completion');
+  await expect(banner).toContainText('Choose a new destination on the map.');
+  await expect(banner).toHaveCSS('pointer-events', 'none');
 
   for (const viewport of [
     { width: 1366, height: 850 },
@@ -401,51 +398,37 @@ test('mission completion celebrates, dims the scene and offers a centered reset'
   ]) {
     await page.setViewportSize(viewport);
     if (viewport.width < 640) {
-      const visibility = scene.getByRole('button', { name: 'Scene visibility' });
-      const metrics = scene.getByRole('button', { name: 'Show metrics' });
-      await expect(visibility).toBeDisabled();
-      await expect(metrics).toBeDisabled();
-      for (const property of ['background-color', 'color', 'border-color']) {
-        await expect(metrics).toHaveCSS(
-          property,
-          await visibility.evaluate(
-            (button, property) => getComputedStyle(button).getPropertyValue(property),
-            property,
-          ),
-        );
-      }
+      await expect(scene.getByRole('button', { name: 'Show metrics' })).toBeEnabled();
     }
-    await expect
-      .poll(() =>
-        scene.evaluate((figure) => {
-          const surface = figure.querySelector('canvas').getBoundingClientRect();
-          const button = figure.querySelector('.mission-completion').getBoundingClientRect();
-          return Math.max(
-            Math.abs(button.x + button.width / 2 - (surface.x + surface.width / 2)),
-            Math.abs(button.y + button.height / 2 - (surface.y + surface.height / 2)),
-          );
-        }),
-      )
-      .toBeLessThan(1);
-    const [banner, button] = await scene
-      .locator('.mission-completion > *')
-      .evaluateAll((elements) =>
-        elements.map((element) => element.getBoundingClientRect().toJSON()),
-      );
-    expect(banner.y + banner.height).toBeLessThan(button.y);
-    expect(banner.width).toBeCloseTo(button.width, 1);
-    expect(banner.x).toBeCloseTo(button.x, 1);
+    const surface = await canvas.boundingBox();
+    const box = await banner.boundingBox();
+    expect(box.x + box.width / 2).toBeCloseTo(surface.x + surface.width / 2, 0);
+    expect(box.y - surface.y).toBeLessThan(20);
+    expect(box.height).toBeLessThan(surface.height / 2);
+    const confetti = await scene.locator('.mission-confetti').boundingBox();
+    expect(confetti.x).toBeGreaterThanOrEqual(box.x);
+    expect(confetti.y).toBeGreaterThanOrEqual(box.y);
+    expect(confetti.x + confetti.width).toBeLessThanOrEqual(box.x + box.width);
+    expect(confetti.y + confetti.height).toBeLessThanOrEqual(box.y + box.height);
+    const minimap = await map.boundingBox();
+    expect(minimap.x + minimap.width <= box.x || minimap.y >= box.y + box.height).toBe(true);
+    const legs = await map.locator('.mission-leg-controls').boundingBox();
+    const button = await reset.boundingBox();
+    expect(button.y).toBeGreaterThan(legs.y + legs.height);
+    expect(button.width).toBeCloseTo(legs.width, 1);
+    expect(button.x).toBeCloseTo(legs.x, 1);
   }
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(scene.locator('.mission-confetti')).toBeHidden();
+  await expect(banner).toBeVisible();
   await reset.click();
+  await expect(banner).toBeHidden();
   await expect(reset).toHaveCount(0);
   await expect(canvas).toHaveCSS('filter', 'none');
   await expect(jump).toHaveValue('0');
   await expect(jump).toBeEnabled();
   await expect(map.locator('svg').first()).toHaveCSS('opacity', '1');
-  await expect(map.locator('svg > polyline')).not.toHaveCSS('stroke', mutedColor);
   await expect(previous).toBeDisabled();
   await expect(next).toBeEnabled();
   await expect(scene.getByRole('button', { name: 'Show metrics' })).toBeEnabled();
@@ -693,8 +676,17 @@ test('Stockholm reroutes from the car and keeps drag, wheel and follow separate 
   await page.mouse.move(x + 50, y + 30, { steps: 4 });
   await page.mouse.up();
   await page.mouse.wheel(0, -150);
-  await expect(button('Restore original mission')).toHaveCount(0);
+  await expect(button('Reset mission')).toHaveCount(0);
   await button('Show all Stockholm').click();
+  await button('Rotate left').click();
+  await button('Rotate right').click();
+  await page.keyboard.down('Shift');
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 90, y);
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  await expect(page.locator('.map-notice')).toHaveCount(0);
   await page.mouse.click(x, y);
   const legs = page.getByLabel('Jump to leg').locator('option');
   await expect(legs.last()).toContainText('Södra Riddarholmshamnen');
@@ -704,9 +696,20 @@ test('Stockholm reroutes from the car and keeps drag, wheel and follow separate 
     '0 m',
   );
   await button('Show all Stockholm').click();
+  const progress = page.locator('.highway-distance .highway-kpi-copy strong').first();
+  const distance = async () => parseInt(await progress.textContent(), 10);
+  await expect.poll(distance).toBeGreaterThan(15);
+  const before = await distance();
+  const planner = page.workers().find((worker) => worker.url().includes('mission.worker'));
+  expect(planner).toBeDefined();
   await page.mouse.click(x + 40, y - 80);
   await expect(legs.last()).not.toContainText('Södra Riddarholmshamnen');
-  await button('Restore original mission').click();
+  expect(page.workers()).toContain(planner);
+  expect(await distance()).toBeGreaterThanOrEqual(before);
+  await expect.poll(distance).toBeGreaterThan(before + 10);
+  await button('Follow vehicle').click();
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+  await button('Reset mission').click();
   await expect(legs).toHaveCount(12);
 });
 
@@ -735,6 +738,13 @@ test('Stockholm touch gestures pan and pinch without selecting a road', async ({
   await touch('touchEnd');
   await touch('touchStart', x - 24, x + 24);
   await touch('touchMove', x - 88, x + 88);
+  await session.send('Input.dispatchTouchEvent', {
+    type: 'touchMove',
+    touchPoints: [
+      { x, y: y - 88, id: 0 },
+      { x, y: y + 88, id: 1 },
+    ],
+  });
   await touch('touchEnd');
   await expect(page.locator('.map-notice')).toHaveCount(0);
   await all.tap();

@@ -1,6 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { cityBounds, routeTrip, snapRoad } from './city.js';
-import { worldPose } from './mission.js';
+import { cityBounds, snapRoad } from './city.js';
 import { mapCamera } from './stockholmAtlas.js';
 
 function world(camera, u, v) {
@@ -39,12 +38,13 @@ export default function useMapControls(canvas, paint, playback, onRoute) {
     [paint, playback],
   );
   const transform = useCallback(
-    (from, to, factor) => {
+    (from, to, factor, turn = 0) => {
       const c = last.current;
       if (!c) return;
       const target = world(c, ...from);
       const scale = Math.min(32, Math.max(Math.min(c.width, c.height) / 14000, c.scale * factor));
-      const offset = world({ ...c, x: 0, y: 0, scale, anchor: c.height / 2 }, ...to);
+      const angle = c.angle + turn;
+      const offset = world({ ...c, angle, x: 0, y: 0, scale, anchor: c.height / 2 }, ...to);
       const dx = target.x - offset.x - cityBounds.x,
         dy = target.y - offset.y - cityBounds.y;
       const limit = Math.max(1, Math.hypot(dx, dy) / cityBounds.radius);
@@ -52,7 +52,7 @@ export default function useMapControls(canvas, paint, playback, onRoute) {
         x: cityBounds.x + dx / limit,
         y: cityBounds.y + dy / limit,
         scale,
-        angle: c.angle,
+        angle,
       });
     },
     [change],
@@ -61,6 +61,15 @@ export default function useMapControls(canvas, paint, playback, onRoute) {
     const c = last.current;
     if (c) transform([c.width / 2, c.height / 2], [c.width / 2, c.height / 2], factor);
   }
+  const rotate = useCallback(
+    (turn) => {
+      const c = last.current;
+      if (!c) return;
+      const center = [c.width / 2, c.height / 2];
+      transform(center, center, 1, turn);
+    },
+    [transform],
+  );
   function overview() {
     const c = last.current;
     if (c)
@@ -80,6 +89,7 @@ export default function useMapControls(canvas, paint, playback, onRoute) {
     const surface = canvas.current;
     const pointers = new Map();
     let origin,
+      rotating = false,
       drag = false;
     function local(event) {
       const rect = surface.getBoundingClientRect();
@@ -90,15 +100,17 @@ export default function useMapControls(canvas, paint, playback, onRoute) {
       return b
         ? {
             center: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
+            angle: Math.atan2(b[1] - a[1], b[0] - a[0]),
             span: Math.hypot(a[0] - b[0], a[1] - b[1]),
           }
-        : { center: a, span: 1 };
+        : { center: a, span: 1, angle: 0 };
     }
     function down(e) {
       if (e.button !== 0 || pointers.size >= 2) return;
       surface.setPointerCapture(e.pointerId);
       origin = local(e);
-      drag = pointers.size > 0;
+      rotating = e.pointerType === 'mouse' && e.shiftKey;
+      drag = rotating || pointers.size > 0;
       pointers.set(e.pointerId, origin);
     }
     function move(e) {
@@ -109,7 +121,17 @@ export default function useMapControls(canvas, paint, playback, onRoute) {
       const before = gesture();
       pointers.set(e.pointerId, p);
       const after = gesture();
-      transform(before.center, after.center, Math.max(1, after.span) / Math.max(1, before.span));
+      if (rotating) {
+        rotate(((after.center[0] - before.center[0]) * Math.PI) / 360);
+        return;
+      }
+      const delta = after.angle - before.angle;
+      transform(
+        before.center,
+        after.center,
+        Math.max(1, after.span) / Math.max(1, before.span),
+        Math.atan2(Math.sin(delta), Math.cos(delta)),
+      );
     }
     function up(e) {
       if (!pointers.delete(e.pointerId) || drag || !last.current) return;
@@ -119,15 +141,14 @@ export default function useMapControls(canvas, paint, playback, onRoute) {
         setNotice('Choose a point on a road');
         return;
       }
-      const { road, ego } = playback.current.current;
-      const start = snapRoad(worldPose(road, ego.x, 0, 0, true), 12);
-      const trip = routeTrip(start, end);
-      if (!trip) {
-        setNotice('Choose a different destination');
-        return;
-      }
-      setNotice('Destination · ' + (end.street.name || 'Selected road'));
-      onRoute(trip);
+      const [x, y] = end.point;
+      onRoute({ x, y }, (ok) =>
+        setNotice(
+          ok
+            ? 'Destination · ' + (end.street.name || 'Selected road')
+            : 'Choose a different destination',
+        ),
+      );
     }
     function cancel(e) {
       pointers.delete(e.pointerId);
@@ -154,6 +175,6 @@ export default function useMapControls(canvas, paint, playback, onRoute) {
     return () => {
       for (const [type, fn] of Object.entries(events)) surface.removeEventListener(type, fn);
     };
-  }, [canvas, playback, onRoute, transform]);
-  return { camera, zoom, overview, follow: () => change(null), notice };
+  }, [canvas, playback, onRoute, transform, rotate]);
+  return { camera, zoom, rotate, overview, follow: () => change(null), notice };
 }

@@ -2,6 +2,7 @@ import stockholmMap from './stockholm.json' with { type: 'json' };
 import { carLength, carWidth, rearOverhang } from '../../visualization/carSprite.js';
 import {
   stepHighway,
+  stepTraffic,
   laneWidth,
   speedLimit,
   trafficRecycleDistance,
@@ -531,6 +532,7 @@ function addStockholmQueues(road, x, traffic, nextQueue, outside) {
 
 // The worker needs only the chosen polyline, not a second copy of the city graph.
 export function customRoute(trip) {
+  if (trip.samples) return liveRoad(trip);
   const { nodes, segments } = trip;
   const path = segments.map((street, from) => ({
     from,
@@ -552,6 +554,124 @@ export function customRoute(trip) {
   road.mission = 'custom';
   road.trip = trip;
   return road;
+}
+
+// Keep the existing station coordinates. Buffered frames, the vehicle's
+// lateral state, and the camera chord all remain valid across the handoff.
+function liveRoad(trip) {
+  const { samples, legs, overview, length, freewayUntil, freewayLanes, freewayOffset } = trip;
+  return {
+    mission: 'custom',
+    trip,
+    straight: true,
+    localEndpoints: true,
+    samples,
+    legs,
+    overview,
+    length,
+    exit: 0,
+    merge: Infinity,
+    freewayLanes,
+    freewayOffset,
+    freewayAt: (s) => s < freewayUntil,
+    limitAt: (s) => samples[Math.max(0, Math.min(length, Math.round(s)))].limit,
+  };
+}
+
+// Move one buffer between the routing, display and planning threads instead
+// of cloning thousands of per-metre objects twice during a live drive.
+export function packSamples(samples) {
+  const values = new Float64Array(samples.length * 6);
+  samples.forEach(({ x, y, tangent, offset, limit, heading }, i) => {
+    values.set([x, y, tangent, offset, limit, heading], 6 * i);
+  });
+  return values;
+}
+
+function unpackSamples(values) {
+  return Array.from({ length: values.length / 6 }, (_, i) => {
+    const j = i * 6;
+    return {
+      x: values[j],
+      y: values[j + 1],
+      tangent: values[j + 2],
+      offset: values[j + 3],
+      limit: values[j + 4],
+      heading: values[j + 5],
+    };
+  });
+}
+
+export function joinRoute(road, update) {
+  const { start, join, size, viewBox } = update;
+  const samples = road.samples.slice(0, join);
+  const anchor = road.samples[join];
+  const suffix = update.finish ? road.samples.slice(join, join + 2) : unpackSamples(update.values);
+  const first = suffix[0];
+  const turn = anchor.tangent - first.tangent;
+  // Ease out any map snapping error and lane offset across the new approach.
+  const blendLength = Math.min(suffix.length - 1, Math.max(12, anchor.limit * 2));
+  for (const [i, p] of suffix.entries()) {
+    if (i >= blendLength) {
+      samples.push(p);
+      continue;
+    }
+    const t = i / blendLength;
+    const weight = 1 - t * t * (3 - 2 * t);
+    samples.push({
+      ...p,
+      x: p.x + (anchor.x - first.x) * weight,
+      y: p.y + (anchor.y - first.y) * weight,
+      tangent: p.tangent + Math.atan2(Math.sin(turn), Math.cos(turn)) * weight,
+      offset: p.offset + (anchor.offset - first.offset) * weight,
+      laneYaw: (anchor.laneYaw ?? 0) * weight,
+    });
+  }
+  const length = update.finish ?? samples.length - 1;
+  const legs = update.legs.map(({ s, name }) => ({ s: join + s, name }));
+  legs[0].s = start;
+  const overview = [];
+  for (let i = start; i < length; i += 3) overview.push(samples[i].x + ',' + samples[i].y);
+  overview.push(samples[length].x + ',' + samples[length].y);
+  return liveRoad({
+    start,
+    samples,
+    legs,
+    length,
+    size,
+    viewBox,
+    overview: overview.join(' '),
+    freewayLanes: road.freewayLanes,
+    freewayOffset: road.freewayOffset,
+    freewayUntil: road.freewayAt(start)
+      ? Math.min(road.trip?.freewayUntil ?? Infinity, join + blendLength)
+      : 0,
+  });
+}
+
+// Other drivers retain their own road and lane. Project their world poses
+// onto the changed route only for scoring, never for drawing their bodies.
+export function redirectMission(state, update) {
+  const road = joinRoute(state.road, update);
+  road.crossCars = state.road.crossCars;
+  road.crossCar = state.road.crossCar;
+  const traffic = state.traffic.map((car) => {
+    const track = car.track ?? state.road;
+    return { ...car, track };
+  });
+  road.actorPose = (car, s) => {
+    const pose = trafficPose({ ...car, track: undefined, x: s }, car.track);
+    const world = pose.world ?? worldPose(car.track, pose.x, pose.y, pose.heading);
+    return { ...projectActor(road, world, s), station: s };
+  };
+  return {
+    ...state,
+    traffic,
+    road,
+    townTraffic: true,
+    finalTraffic: true,
+    complete: state.ego.x >= road.length,
+  };
 }
 
 export function startMission(leg = 0, mission = 'stockholm', trip) {
@@ -577,7 +697,7 @@ export function startMission(leg = 0, mission = 'stockholm', trip) {
   }
   return {
     road,
-    ego: { x, y: 0, heading: 0, speed },
+    ego: { x, y: 0, heading: 0, speed: complete ? 0 : speed },
     distance: x,
     complete,
     collision: false,
@@ -645,8 +765,9 @@ export function stepMission(bank, state, workspace) {
     );
   }
   const traffic = actors.map((car) => {
-    const cruise = car.neighborhood && car.x >= road.legs[10].s ? 15 : car.cruise;
-    let targetSpeed = car.through ? cruise : Math.min(cruise, road.limitAt(car.x));
+    const track = car.track ?? road;
+    const cruise = car.neighborhood && car.x >= track.legs[10].s ? 15 : car.cruise;
+    let targetSpeed = car.through ? cruise : Math.min(cruise, track.limitAt(car.x));
     if (car.queueHead === undefined) return { ...car, targetSpeed };
     let releaseAt = car.releaseAt;
     const queue = stockholmQueues[car.queueHead];
@@ -674,14 +795,22 @@ export function stepMission(bank, state, workspace) {
     return { ...car, targetSpeed, releaseAt };
   });
   const crossCar = road.crossCar;
-  const next = stepHighway(
-    bank,
-    { ...state, road: { ...road, crossCar, crossCars }, traffic },
-    workspace,
-  );
-  const turn = worldPose(road, next.ego.x).heading - worldPose(road, state.ego.x).heading;
-  next.ego.lateralAcceleration +=
-    (next.ego.speed * Math.atan2(Math.sin(turn), Math.cos(turn))) / dt;
+  // Hold the car at its destination while the surrounding traffic keeps moving.
+  const activeRoad = { ...road, crossCar, crossCars };
+  const next = state.complete
+    ? {
+        ego: { ...state.ego, speed: 0, longitudinalAcceleration: 0, lateralAcceleration: 0 },
+        road: activeRoad,
+        traffic: stepTraffic(traffic, dt, state.ego, activeRoad),
+        distance: state.distance,
+        collision: false,
+      }
+    : stepHighway(bank, { ...state, road: activeRoad, traffic }, workspace);
+  if (!state.complete) {
+    const turn = worldPose(road, next.ego.x).heading - worldPose(road, state.ego.x).heading;
+    next.ego.lateralAcceleration +=
+      (next.ego.speed * Math.atan2(Math.sin(turn), Math.cos(turn))) / dt;
+  }
   if (crossCar) {
     next.road.crossCar =
       crossCar.time > crossCar.arrival && outside(crossCar.world)
@@ -694,18 +823,25 @@ export function stepMission(bank, state, workspace) {
   next.road.crossCars = activeCrossCars.filter(Boolean);
   // Through traffic stays on the main road past the exit.
   const visible = (car) => {
+    if (car.track)
+      return (
+        (car.x >= x && car.x <= x + 250 && car.x < car.track.length) ||
+        !outside(trafficPose(car, road).world)
+      );
     if (car.through) return car.x < road.exit + 150 || !outside(trafficPose(car, road).world);
     if (car.neighborhood && car.x > car.neighborhoodUntil && outside(worldPose(road, car.x)))
       return false;
     return car.x <= road.length || !outside(worldPose(road, car.x, (car.lane * laneWidth) / 2));
   };
-  next.plan.predictions = next.plan.predictions.filter((_, i) =>
-    i < traffic.length
-      ? visible(next.traffic[i])
-      : crossCar
-        ? next.road.crossCar
-        : activeCrossCars[i - traffic.length],
-  );
+  if (next.plan) {
+    next.plan.predictions = next.plan.predictions.filter((_, i) =>
+      i < traffic.length
+        ? visible(next.traffic[i])
+        : crossCar
+          ? next.road.crossCar
+          : activeCrossCars[i - traffic.length],
+    );
+  }
   return {
     ...next,
     traffic: next.traffic.filter(visible),
