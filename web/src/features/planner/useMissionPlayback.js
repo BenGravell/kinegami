@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import useMapControls from './useMapControls.js';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { prepareCanvas } from '../../visualization/useSceneCanvas.js';
 import { sceneColors } from '../../visualization/trajectoryDrawing.js';
 import { candidateCostColors } from './candidateCostColors.js';
@@ -6,8 +7,8 @@ import { createAtlas } from './stockholmAtlas.js';
 import { startMission } from './mission.js';
 import { interpolateFrame, missionFrame } from './missionFrame.js';
 
-function initialFrame(leg = 0, mission = 'stockholm') {
-  const state = startMission(leg, mission);
+function initialFrame(leg = 0, mission = 'stockholm', trip) {
+  const state = startMission(leg, mission, trip);
   state.traffic.forEach((car, id) => {
     car.id = id;
   });
@@ -41,6 +42,13 @@ export default function useMissionPlayback(bank, running, draw) {
   const paint = useRef(null);
   const playback = useRef(null);
   const render = useRef(draw);
+  const route = useCallback((trip) => {
+    const frame = initialFrame(0, 'custom', trip);
+    setInitial(frame);
+    setState(frame);
+  }, []);
+  const controls = useMapControls(canvas, paint, playback, route);
+  const camera = useRef(controls.camera);
 
   useLayoutEffect(() => {
     const surface = canvas.current;
@@ -52,14 +60,16 @@ export default function useMissionPlayback(bank, running, draw) {
       paint.current = () => {
         if (!width || !height) return;
         const { current, next, fraction } = playback.current;
+        const frame = interpolateFrame(current, next, fraction);
         render.current(
           prepareCanvas(surface, width, height),
           colors,
           width,
           height,
-          interpolateFrame(current, next, fraction),
+          frame,
           atlas,
           playback.current.intro,
+          camera.current(frame, width, height, playback.current.intro),
         );
       };
       paint.current?.();
@@ -74,7 +84,9 @@ export default function useMissionPlayback(bank, running, draw) {
 
   useLayoutEffect(() => {
     const overview =
-      initial.leg === 0 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      !initial.road.trip &&
+      initial.leg === 0 &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const clock = {
       intro: overview ? 0 : 1,
       current: initial,
@@ -96,11 +108,17 @@ export default function useMissionPlayback(bank, running, draw) {
         if (!data.complete) worker.postMessage(null);
       } else clock.queued = data;
     };
-    worker.postMessage({ bank, leg: initial.leg, mission: initial.road.mission });
+    worker.postMessage({
+      bank,
+      leg: initial.leg,
+      mission: initial.road.mission,
+      trip: initial.road.trip,
+    });
     return () => worker.terminate();
   }, [initial, bank]);
 
   useLayoutEffect(() => {
+    camera.current = controls.camera;
     render.current = draw;
     if (!running || state === initial || state.complete) paint.current?.();
   });
@@ -145,9 +163,10 @@ export default function useMissionPlayback(bank, running, draw) {
   }, [running, initial, bank, failed]);
 
   function jump(leg, mission = state.road.mission) {
-    const frame = initialFrame(leg, mission);
+    controls.follow();
+    const frame = initialFrame(leg, mission, mission === 'custom' ? state.road.trip : undefined);
     setInitial(frame);
     setState(frame);
   }
-  return { state, canvas, jump, failed };
+  return { state, canvas, jump, failed, controls };
 }

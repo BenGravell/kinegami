@@ -677,3 +677,71 @@ test('planner info icon matches the heading capital height and alignment', async
     expect(Math.abs(sizes.iconBottom - sizes.baselineY), description).toBeLessThan(1);
   }
 });
+
+test('Stockholm reroutes from the car and keeps drag, wheel and follow separate from clicks', async ({
+  page,
+}) => {
+  await page.goto('/#highway');
+  const canvas = page.locator('.highway-figure canvas');
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('Show all Stockholm').click();
+  const b = await canvas.boundingBox();
+  const x = b.x + b.width / 2,
+    y = b.y + b.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 50, y + 30, { steps: 4 });
+  await page.mouse.up();
+  await page.mouse.wheel(0, -150);
+  await expect(button('Restore original mission')).toHaveCount(0);
+  await button('Show all Stockholm').click();
+  await page.mouse.click(x, y);
+  const legs = page.getByLabel('Jump to leg').locator('option');
+  await expect(legs.last()).toContainText('Södra Riddarholmshamnen');
+  await button('Follow vehicle').click();
+  await page.locator('.story-playback').click();
+  await expect(page.locator('.highway-distance .highway-kpi-copy strong').first()).not.toHaveText(
+    '0 m',
+  );
+  await button('Show all Stockholm').click();
+  await page.mouse.click(x + 40, y - 80);
+  await expect(legs.last()).not.toContainText('Södra Riddarholmshamnen');
+  await button('Restore original mission').click();
+  await expect(legs).toHaveCount(12);
+});
+
+test('Stockholm touch gestures pan and pinch without selecting a road', async ({ browser }) => {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: 'reduce',
+  });
+  await page.goto('/#highway');
+  const all = page.getByRole('button', { name: 'Show all Stockholm' });
+  await all.tap();
+  const canvas = page.locator('.highway-figure canvas');
+  const b = await canvas.boundingBox();
+  const x = b.x + b.width / 2,
+    y = b.y + b.height / 2;
+  const session = await page.context().newCDPSession(page);
+  const touch = (type, ...xs) =>
+    session.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: xs.map((x, id) => ({ x, y, id })),
+    });
+  await touch('touchStart', x);
+  await touch('touchMove', x + 55);
+  await touch('touchEnd');
+  await touch('touchStart', x - 24, x + 24);
+  await touch('touchMove', x - 88, x + 88);
+  await touch('touchEnd');
+  await expect(page.locator('.map-notice')).toHaveCount(0);
+  await all.tap();
+  await page.touchscreen.tap(x, y);
+  await expect(page.locator('.map-notice')).toContainText('Destination');
+  const detail = page.waitForResponse(/atlas\/city\/\d+-\d+\.webp$/);
+  for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Zoom in' }).tap();
+  expect((await detail).ok()).toBe(true);
+  await page.close();
+});

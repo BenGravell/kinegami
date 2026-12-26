@@ -2612,3 +2612,33 @@ footer a {
     width: var(--spacing-7);
   }
 }
+
+.highway-figure > canvas {
+  touch-action: none;
+  cursor: crosshair;
+}
+.highway-figure > canvas:active {
+  cursor: grabbing;
+}
+.map-camera {
+  position: absolute;
+  inset: auto auto var(--spacing-2) var(--spacing-2);
+  display: flex;
+  gap: var(--spacing-1);
+}
+.map-camera > button {
+  inline-size: var(--spacing-10);
+  block-size: var(--spacing-10);
+}
+.map-notice {
+  position: absolute;
+  bottom: calc(var(--spacing-10) + var(--spacing-4));
+  left: var(--spacing-2);
+  max-width: 90%;
+  pointer-events: none;
+  background: var(--color-background-surface);
+  color: var(--color-text-primary);
+  padding: var(--spacing-2) var(--spacing-3);
+  border-radius: var(--radius-md);
+  font-size: 0.875rem;
+}

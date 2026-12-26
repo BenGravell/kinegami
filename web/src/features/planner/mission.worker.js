@@ -8,7 +8,7 @@ const workspace = [];
 self.onmessage = ({ data }) => {
   if (data?.bank) {
     bank = data.bank;
-    state = startMission(data.leg, data.mission);
+    state = startMission(data.leg, data.mission, data.trip);
     nextId = 0;
   }
   for (const car of state.traffic) car.id ??= nextId++;

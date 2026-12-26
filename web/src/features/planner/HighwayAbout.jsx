@@ -8,11 +8,12 @@ export default function HighwayAbout() {
     <section id="highway-about" className="highway-about" aria-label="About the planner">
       <Collapsible trigger="About the simulator" defaultIsOpen={false} className="highway-details">
         <Text as="p" type="body">
-          The main view follows the car. The minimap keeps north at the top. A shortest-path search
-          connects the freeway, ramps and neighborhood waypoints using OpenStreetMap road
-          directions. The simulator rounds corners and sets its own speeds for bends and road types.
-          It simplifies lanes and traffic rules. Use the leg selector to start a fresh traffic scene
-          anywhere on the route.
+          Click or tap a road to drive there from the current position. Drag to pan, scroll or pinch
+          to zoom, and use Follow vehicle to return to the car. Show all Stockholm opens the city
+          view. The minimap keeps north at the top. A shortest-path search connects the freeway,
+          ramps and neighborhood waypoints using OpenStreetMap road directions. The simulator rounds
+          corners and sets its own speeds for bends and road types. It simplifies lanes and traffic
+          rules. Use the leg selector to start a fresh traffic scene anywhere on the route.
         </Text>
         <Text as="p" type="body">
           The orange line shows the selected trajectory. Use Scene visibility to hide it or the
@@ -25,14 +26,15 @@ export default function HighwayAbout() {
       </Collapsible>
       <Collapsible trigger="About the map" defaultIsOpen={false} className="highway-details">
         <Text as="p" type="body">
-          The Stockholm route starts on Route 75 east towards Globen, exits at Sofielund into
-          Slakthusområdet, then rejoins Nynäsvägen north and crosses Johanneshovsbron into
+          The original Stockholm route starts on Route 75 east towards Globen, exits at Sofielund
+          into Slakthusområdet, then rejoins Nynäsvägen north and crosses Johanneshovsbron into
           Södermalm, finishing above Hammarbyslussen.
         </Text>
         <Text as="p" type="body">
-          The map shows tunnels as cutaways. Building outlines, trees and paths come from
-          OpenStreetMap. Roof details, shadows and parking stripes are illustrated. The ground
-          texture uses a color-adjusted crop of the{' '}
+          The circular map spans 11.5 km and extends roughly 1.5 km or more beyond the ring road.
+          The proposed eastern link defines the map extent only. Tunnels appear as cutaways.
+          Building outlines, trees and paths come from OpenStreetMap. Roof details, shadows and
+          parking stripes are illustrated. The ground texture uses a color-adjusted crop of the{' '}
           <a href="https://esa-worldcover.org/en/data-access">
             ESA WorldCover 2021 Sentinel-2 composite
           </a>{' '}

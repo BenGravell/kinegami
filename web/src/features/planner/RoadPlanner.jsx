@@ -5,6 +5,10 @@ import { IconButton } from '@astryxdesign/core/IconButton';
 import { ToggleButton, ToggleButtonGroup } from '@astryxdesign/core/ToggleButton';
 import {
   ChartColumn,
+  Plus,
+  Minus,
+  LocateFixed,
+  Maximize,
   Eye,
   EyeOff,
   Image,
@@ -27,13 +31,8 @@ import {
   strokePath,
 } from '../../visualization/trajectoryDrawing.js';
 import useMissionPlayback, { accelerationTrailSamples } from './useMissionPlayback.js';
-import {
-  drawCrossings,
-  drawLabels,
-  drawOverview,
-  softenEdges,
-  mapCamera,
-} from './stockholmAtlas.js';
+import { drawCrossings, drawLabels, drawOverview } from './stockholmAtlas.js';
+import { city, cityBounds } from './city.js';
 import { selectedTrajectory } from './missionFrame.js';
 import CostSwarm from './CostSwarm.jsx';
 import { speedLimit } from './roadPlanner.js';
@@ -204,23 +203,13 @@ const sceneLayers = {
 
 const hiddenByDefault = new Set(['grid', 'infeasible', 'guide']);
 
-// The route extract starts at a tunnel merge. Include the western OSM approach
-// in the drawing only, leaving the planner's graph and collision checks intact.
-function withTunnelApproach(street) {
-  function extend(points) {
-    const offset = points[0][1] - street.points[0][1];
-    return [[1672.4, 427.4 + offset], [1693.8, 427.3 + offset], ...points];
-  }
-  return { ...street, points: extend(street.points), stripes: street.stripes.map(extend) };
-}
-
-function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro) {
+function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro, camera) {
   const { ego, road, actors, car, plan } = state;
   const project = ([s, d]) => {
     const { x, y } = worldPose(road, s, d);
     return [x, y];
   };
-  const camera = mapCamera(state, width, height, intro);
+
   const { scale, radius, x, y, anchor, angle } = camera;
   drawBackdrop(ctx, colors, width, height);
   ctx.save();
@@ -228,6 +217,11 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
   ctx.rotate(angle);
   ctx.scale(scale, scale);
   ctx.translate(-x, -y);
+  if (Math.hypot(x - cityBounds.x, y - cityBounds.y) + radius > cityBounds.radius) {
+    ctx.beginPath();
+    ctx.arc(cityBounds.x, cityBounds.y, cityBounds.radius, 0, Math.PI * 2);
+    ctx.clip();
+  }
   if (visibility.city) {
     atlas.draw(ctx, camera);
     if (visibility.candidates || visibility.infeasible) {
@@ -235,24 +229,15 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
       ctx.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
     }
   }
-  const streets = visibleStreets(road, camera, radius + 1 / scale).map((street) =>
-    street === road.edges[0].street ? withTunnelApproach(street) : street,
-  );
-  if (intro < 0.82) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(1536, -640, 2304, 2304);
-    ctx.clip();
-    if (visibility.road)
-      for (const street of streets) strokePath(ctx, street.points, 'white', streetWidth(street));
-    softenEdges(ctx, colors);
-    ctx.restore();
-    drawOverview(ctx, road, scale, colors);
+  if (scale < 0.65 || (intro < 0.82 && !camera.manual)) {
+    if (visibility.road) atlas.roads(ctx, camera);
+    drawOverview(ctx, road, scale, colors, car);
     ctx.restore();
     if (visibility.city) drawLabels(ctx, camera, width, height, road, ego, colors);
     return;
   }
-  if (visibility.grid) drawWorldGrid(ctx, colors, car, radius, scale);
+  const streets = visibleStreets(city, camera, radius + 1 / scale);
+  if (visibility.grid) drawWorldGrid(ctx, colors, camera, radius, scale);
 
   if (visibility.road) {
     if (visibility.city) {
@@ -285,6 +270,7 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
     ctx.setLineDash([]);
     if (visibility.city) drawCrossings(ctx, camera);
   }
+  if (camera.manual || road.trip) drawOverview(ctx, road, scale, colors, car);
   if (visibility.guide) {
     const guide = Array.from({ length: 122 }, (_, i) => project([ego.x + i, 0]));
     strokePath(ctx, guide, colors.secondary, 0.7, 0.35);
@@ -364,6 +350,11 @@ const streetLayers = Object.fromEntries(
   ]),
 );
 
+const cityLines = city.streets
+  .filter((s) => s.kind !== 'service')
+  .map((s) => 'M' + s.points.join(' '))
+  .join('');
+
 function MissionCompletion({ onReset }) {
   return (
     <>
@@ -412,8 +403,9 @@ function Simulation({ bank, running }) {
     canvas,
     jump: jumpToLeg,
     failed,
-  } = useMissionPlayback(bank, running, (ctx, colors, width, height, frame, atlas, intro) =>
-    drawPlanner(ctx, colors, width, height, frame, visibility, atlas, intro),
+    controls,
+  } = useMissionPlayback(bank, running, (ctx, colors, width, height, frame, atlas, intro, camera) =>
+    drawPlanner(ctx, colors, width, height, frame, visibility, atlas, intro, camera),
   );
   if (failed) return <p role="alert">Couldn’t run the planner. Please reload the page.</p>;
   const visibilityDrawerOpen = visibilityOpen && !state.complete;
@@ -423,7 +415,7 @@ function Simulation({ bank, running }) {
   const next = road.legs[leg + 1];
   const legRemaining = Math.max(0, Math.ceil((next?.s ?? road.length) - ego.x));
   const here = worldPose(road, ego.x, ego.y, ego.heading);
-  const mission = missions[road.mission];
+  const mission = missions.stockholm;
   const [firstDetailLeg, lastDetailLeg] = mission.detailLegs ?? [1, road.legs.length - 2];
   const wide = leg < firstDetailLeg || leg > lastDetailLeg;
   const visiblePaths =
@@ -469,19 +461,36 @@ function Simulation({ bank, running }) {
           {minimapOpen && (
             <nav className="mission" aria-label={`${mission.name} mission`}>
               <svg
-                viewBox={wide ? mission.wideView : mission.detailView}
+                viewBox={
+                  road.trip ? road.trip.viewBox : wide ? mission.wideView : mission.detailView
+                }
                 role="img"
                 aria-label={`${mission.name} street map and current position`}
               >
-                {streetLayers[road.mission]}
+                {road.trip ? (
+                  <path
+                    d={cityLines}
+                    fill="none"
+                    stroke="var(--color-text-secondary)"
+                    strokeOpacity=".42"
+                    strokeWidth={road.trip.size / 220}
+                  />
+                ) : (
+                  streetLayers[road.mission]
+                )}
                 <polyline
                   points={road.overview}
                   fill="none"
                   stroke="var(--color-text-accent)"
-                  strokeWidth={mission.routeWidth}
+                  strokeWidth={road.trip ? road.trip.size / 70 : mission.routeWidth}
                   strokeLinejoin="round"
                 />
-                <circle cx={here.x} cy={here.y} r={mission.marker[wide ? 0 : 1]} fill="black" />
+                <circle
+                  cx={here.x}
+                  cy={here.y}
+                  r={road.trip ? road.trip.size / 35 : mission.marker[wide ? 0 : 1]}
+                  fill="black"
+                />
               </svg>
               <select
                 aria-label="Jump to leg"
@@ -524,8 +533,43 @@ function Simulation({ bank, running }) {
         <canvas
           ref={canvas}
           role="img"
-          aria-label="Top-down neighborhood street with moving traffic, candidate trajectories and the selected orange trajectory"
+          aria-label="Stockholm driving map. Click or tap a road to set a destination. Drag to pan and pinch or scroll to zoom."
         />
+        <nav className="map-camera" aria-label="Map controls">
+          <IconButton
+            className="highway-scene-button"
+            label="Zoom in"
+            icon={<Plus size={18} />}
+            onClick={() => controls.zoom(2)}
+          />
+          <IconButton
+            className="highway-scene-button"
+            label="Zoom out"
+            icon={<Minus size={18} />}
+            onClick={() => controls.zoom(0.5)}
+          />
+          <IconButton
+            className="highway-scene-button"
+            label="Show all Stockholm"
+            icon={<Maximize size={17} />}
+            onClick={controls.overview}
+          />
+          <IconButton
+            className="highway-scene-button"
+            label="Follow vehicle"
+            icon={<LocateFixed size={18} />}
+            onClick={controls.follow}
+          />
+          {road.trip && !state.complete && (
+            <IconButton
+              className="highway-scene-button"
+              label="Restore original mission"
+              icon={<RotateCcw size={17} />}
+              onClick={() => jumpToLeg(0, 'stockholm')}
+            />
+          )}
+        </nav>
+        {controls.notice && <output className="map-notice">{controls.notice}</output>}
         <section className="highway-visibility" aria-label="Scene visibility">
           <IconButton
             className="highway-scene-button highway-visibility-trigger"
@@ -582,7 +626,7 @@ function Simulation({ bank, running }) {
           <MissionCompletion
             onReset={() => {
               setVisibilityOpen(false);
-              jumpToLeg(0);
+              jumpToLeg(0, 'stockholm');
             }}
           />
         )}

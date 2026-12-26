@@ -21,6 +21,7 @@ dev = [
     "pillow>=13.0.0",
     "rasterio>=1.4.4",
     "shapely>=2.2.0",
+    "osmium>=4.4",
 ]
 
 [tool.setuptools.packages.find]

@@ -1,12 +1,28 @@
 import roofs from './atlas/roofs.json' with { type: 'json' };
-import crossings from './atlas/crossings.json' with { type: 'json' };
+import { city, cityCrossings as crossings } from './city.js';
 import { worldPose } from './mission.js';
-import { strokePath } from '../../visualization/trajectoryDrawing.js';
 
-const assets = import.meta.glob('./atlas/*.webp', { eager: true, import: 'default' });
+const assets = import.meta.glob('./atlas/**/*.webp', { eager: true, import: 'default' });
 const tileSize = 384;
 const left = 1536,
   top = -640;
+const districts = [
+  [2180, -2770, 'Gamla stan'],
+  [2040, -1610, 'Södermalm'],
+  [-340, -3610, 'Kungsholmen'],
+  [1910, -3900, 'Norrmalm'],
+  [3460, -4200, 'Östermalm'],
+  [1150, -4890, 'Vasastan'],
+  [4970, -2830, 'Djurgården'],
+  [4230, -4850, 'Gärdet'],
+  [-1810, -1550, 'Essingeöarna'],
+  [170, 460, 'Årsta'],
+  [3910, -370, 'Hammarby sjöstad'],
+  [-1650, -930, 'Liljeholmen'],
+  [5550, -650, 'Sickla'],
+  [2970, 1030, 'Globen'],
+  [3350, -5760, 'Hjorthagen'],
+];
 const landmarks = [
   [2210, -305, 'Årstaviken'],
   [2810, -395, 'Hammarbyslussen'],
@@ -23,22 +39,83 @@ const landmarks = [
 export function createAtlas(repaint) {
   const tiles = new Map();
   const outlines = new Map();
+  let streets;
   function get(name) {
+    if (!assets['./atlas/' + name + '.webp']) return null;
+    if (tiles.has(name)) {
+      const image = tiles.get(name);
+      tiles.delete(name);
+      tiles.set(name, image);
+    }
     if (!tiles.has(name)) {
       const image = new Image();
       image.onload = repaint;
       image.src = assets['./atlas/' + name + '.webp'];
       tiles.set(name, image);
+      if (tiles.size > 18) {
+        const oldest = tiles.keys().next().value;
+        tiles.get(oldest).onload = null;
+        tiles.delete(oldest);
+      }
     }
     const image = tiles.get(name);
     return image.naturalWidth && image.complete ? image : null;
   }
   return {
+    roads(ctx, { scale }) {
+      if (!streets) {
+        streets = new Map();
+        for (const { points, kind } of city.streets) {
+          const width = kind === 'motorway' ? 14 : kind === 'service' ? 4 : 7;
+          if (!streets.has(width)) streets.set(width, new Path2D());
+          const path = streets.get(width);
+          path.moveTo(...points[0]);
+          for (let i = 1; i < points.length; i++) path.lineTo(...points[i]);
+        }
+      }
+      ctx.lineJoin = ctx.lineCap = 'round';
+      for (const [width, path] of streets) {
+        ctx.strokeStyle = 'white';
+        ctx.lineWidth = Math.max(width, (width === 14 ? 1.8 : 0.68) / scale);
+        ctx.stroke(path);
+      }
+    },
     draw(ctx, camera) {
       const { x, y, radius, scale } = camera;
+
+      const local =
+        x - radius >= left &&
+        y - radius >= top &&
+        x + radius <= left + 2304 &&
+        y + radius <= top + 2304;
+      const citySheet = !local && get('city/overview');
+      if (citySheet) ctx.drawImage(citySheet, -3840, -8960, 13056, 13056);
+      if (!local && scale >= 0.7 && radius < 700) {
+        for (
+          let j = Math.floor((y - radius + 8960) / 768);
+          j <= Math.floor((y + radius + 8960) / 768);
+          j++
+        ) {
+          for (
+            let i = Math.floor((x - radius + 3840) / 768);
+            i <= Math.floor((x + radius + 3840) / 768);
+            i++
+          ) {
+            const tile = get('city/' + i + '-' + j);
+            if (tile) ctx.drawImage(tile, i * 768 - 3842, j * 768 - 8962, 772, 772);
+          }
+        }
+      }
+      if (
+        x + radius < left ||
+        y + radius < top ||
+        x - radius > left + 2304 ||
+        y - radius > top + 2304
+      )
+        return;
       const sheet = get('overview');
       if (sheet) ctx.drawImage(sheet, left, top, 2304, 2304);
-      if (scale < 0.7) return;
+      if (scale < 0.7 || radius > 375) return;
       for (let j = 0; j < 6; j++)
         for (let i = 0; i < 6; i++) {
           const u = left + i * tileSize,
@@ -131,38 +208,35 @@ export function drawCrossings(ctx, { x, y, radius }) {
   ctx.restore();
 }
 
-export function softenEdges(ctx, colors) {
-  // Feather the extent of the local survey into the page at wide aspect ratios.
-  ctx.save();
-  ctx.translate(left, top);
-  for (let i = 0; i < 4; i++) {
-    const fade = ctx.createLinearGradient(0, 0, 180, 0);
-    fade.addColorStop(0, colors.panel);
-    fade.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = fade;
-    ctx.fillRect(0, 0, 180, 2304);
-    ctx.translate(2304, 0);
-    ctx.rotate(Math.PI / 2);
+const routes = new WeakMap();
+export function drawOverview(ctx, road, scale, colors, car) {
+  if (!routes.has(road)) {
+    const path = new Path2D();
+    for (let i = 0; i < road.length; i += 3) path.lineTo(road.samples[i].x, road.samples[i].y);
+    const end = road.samples[road.length];
+    path.lineTo(end.x, end.y);
+    routes.set(road, path);
   }
-  ctx.restore();
-}
-
-export function drawOverview(ctx, road, scale, colors) {
-  const route = road.samples
-    .slice(0, road.length + 1)
-    .filter((_, i) => i % 4 === 0)
-    .map(({ x, y }) => [x, y]);
-  strokePath(ctx, route, 'white', 7 / scale);
-  strokePath(ctx, route, colors.accent, 3.5 / scale);
-  for (const [x, y] of [route[0], route.at(-1)]) {
+  ctx.save();
+  ctx.lineJoin = ctx.lineCap = 'round';
+  for (const [color, width] of [
+    ['white', 6],
+    [colors.accent, 3],
+  ]) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width / scale;
+    ctx.stroke(routes.get(road));
+  }
+  for (const point of [road.samples[road.length], ...(scale < 1 ? [car ?? road.samples[0]] : [])]) {
     ctx.beginPath();
-    ctx.arc(x, y, 6 / scale, 0, Math.PI * 2);
-    ctx.fillStyle = colors.ink;
+    ctx.arc(point.x, point.y, 6 / scale, 0, Math.PI * 2);
+    ctx.fillStyle = point === car ? colors.ink : colors.accent;
     ctx.fill();
     ctx.lineWidth = 2 / scale;
     ctx.strokeStyle = 'white';
     ctx.stroke();
   }
+  ctx.restore();
 }
 
 export function drawLabels(ctx, camera, width, height, road, ego, colors) {
@@ -189,22 +263,23 @@ export function drawLabels(ctx, camera, width, height, road, ego, colors) {
     ctx.strokeText(name, u, v);
     ctx.fillText(name, u, v);
   }
-  for (const [a, b, name] of landmarks) {
+  for (const [a, b, name] of scale < 0.25 ? districts : [...landmarks, ...districts]) {
     const u = ((a - x) * Math.cos(angle) - (b - y) * Math.sin(angle)) * scale;
     const v = ((a - x) * Math.sin(angle) + (b - y) * Math.cos(angle)) * scale;
     if (scale > 1 && Math.abs(u) < 72) continue;
     label(name, width / 2 + u, anchor + v);
   }
-  if (scale > 1) {
+  if (scale > 1 && !camera.manual) {
     const leg = road.legs.findLast((l) => l.s <= ego.x);
-    const street =
-      ego.x < road.exit
+    const street = road.trip
+      ? leg.name
+      : ego.x < road.exit
         ? 'Hammarbytunneln'
         : ego.x > road.length - 650
           ? 'Johanneshovsbron'
           : leg.name.split(' · ')[0];
     const w = ctx.measureText(street).width;
-    label(street, width - 62 - w / 2, height - 15);
+    label(street, width - 62 - w / 2, height - (width < 560 ? 64 : 15));
   }
   ctx.restore();
 }

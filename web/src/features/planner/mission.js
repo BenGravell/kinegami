@@ -83,7 +83,7 @@ function pavementCheck(road) {
   };
 }
 
-function makeGraph({ nodes, ways }) {
+export function makeGraph({ nodes, ways }) {
   const graph = nodes.map(() => []);
   const streets = ways.map(([highway, name, oneWay, ids, lanes]) => {
     // Stockholm's divided trunk roads use the same lane model as motorways.
@@ -152,7 +152,7 @@ function makeGraph({ nodes, ways }) {
     }
     return path.reverse();
   }
-  return { nodes, streets, routeBetween };
+  return { nodes, streets, routeBetween, graph };
 }
 const stockholm = makeGraph(stockholmMap);
 
@@ -163,6 +163,7 @@ function buildRoute(
   finish,
   {
     graph = stockholm,
+    path,
     describeStreet = describeStockholm,
     isDavis = false,
     smoothTurns = false,
@@ -171,7 +172,7 @@ function buildRoute(
   } = {},
 ) {
   const { nodes, streets, routeBetween } = graph;
-  const edges = stops.slice(1).flatMap((end, i) => routeBetween(stops[i], end));
+  const edges = path ?? stops.slice(1).flatMap((end, i) => routeBetween(stops[i], end));
   const center = [],
     legs = [];
   let returning = false;
@@ -528,8 +529,33 @@ function addStockholmQueues(road, x, traffic, nextQueue, outside) {
   return nextQueue;
 }
 
-export function startMission(leg = 0, mission = 'stockholm') {
-  const road = missions[mission].route,
+// The worker needs only the chosen polyline, not a second copy of the city graph.
+export function customRoute(trip) {
+  const { nodes, segments } = trip;
+  const path = segments.map((street, from) => ({
+    from,
+    to: from + 1,
+    street,
+    length: distance(nodes[from], nodes[from + 1]),
+  }));
+  const road = buildRoute([], undefined, {
+    graph: { nodes, streets: [] },
+    path,
+    smoothTurns: true,
+    localEndpoints: true,
+    freewayLanes: 1,
+    describeStreet: ({ name, kind }) => name || kind.replaceAll('_', ' '),
+  });
+  // Custom trips follow one lane through any number of motorway transitions.
+  road.merge = Infinity;
+  road.freewayAt = () => false;
+  road.mission = 'custom';
+  road.trip = trip;
+  return road;
+}
+
+export function startMission(leg = 0, mission = 'stockholm', trip) {
+  const road = trip ? customRoute(trip) : missions[mission].route,
     complete = leg === road.legs.length,
     x = complete ? road.length : road.legs[leg].s;
   const speed = road.limitAt(x) * 0.85;
