@@ -4,6 +4,8 @@ import { worldPose } from './mission.js';
 
 const assets = import.meta.glob('./atlas/**/*.webp', { eager: true, import: 'default' });
 const tileSize = 384;
+const sheetSize = 6 * tileSize;
+const fadeWidth = 16;
 const left = 1536,
   top = -640;
 const districts = [
@@ -35,12 +37,37 @@ const landmarks = [
   [3260, 320, 'Gullmarsplan'],
 ];
 
+// The outermost detail tiles have two pixels of black padding outside the
+// mapped area. Fade only the sheet perimeter, keeping the shared gutters
+// between neighboring tiles opaque so rotation cannot open gaps.
+function featherEdges(image, size, edges) {
+  const canvas = document.createElement('canvas');
+  const pixels = image.naturalWidth;
+  canvas.width = canvas.height = pixels;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(image, 0, 0);
+  ctx.globalCompositeOperation = 'destination-in';
+  const padding = size === tileSize ? 2 : 0;
+  const width = (fadeWidth * (pixels - 2 * padding)) / size;
+  for (const [dx, dy] of edges) {
+    const x = dx < 0 ? pixels - padding : padding;
+    const y = dy < 0 ? pixels - padding : padding;
+    const mask = ctx.createLinearGradient(x, y, x + dx * width, y + dy * width);
+    mask.addColorStop(0, 'transparent');
+    mask.addColorStop(1, 'black');
+    ctx.fillStyle = mask;
+    ctx.fillRect(0, 0, pixels, pixels);
+  }
+  return canvas;
+}
+
 // One low-resolution sheet covers the flight in and fills in while detail decodes.
 export function createAtlas(repaint) {
   const tiles = new Map();
+  const feathered = new WeakMap();
   const outlines = new Map();
   let streets;
-  function get(name) {
+  function get(name, edges) {
     if (!assets['./atlas/' + name + '.webp']) return null;
     if (tiles.has(name)) {
       const image = tiles.get(name);
@@ -59,7 +86,12 @@ export function createAtlas(repaint) {
       }
     }
     const image = tiles.get(name);
-    return image.naturalWidth && image.complete ? image : null;
+    if (!image.naturalWidth || !image.complete) return null;
+    if (!edges?.length) return image;
+    if (!feathered.has(image)) {
+      feathered.set(image, featherEdges(image, name === 'overview' ? sheetSize : tileSize, edges));
+    }
+    return feathered.get(image);
   }
   return {
     roads(ctx, { scale }) {
@@ -84,10 +116,10 @@ export function createAtlas(repaint) {
       const { x, y, radius, scale } = camera;
 
       const local =
-        x - radius >= left &&
-        y - radius >= top &&
-        x + radius <= left + 2304 &&
-        y + radius <= top + 2304;
+        x - radius >= left + fadeWidth &&
+        y - radius >= top + fadeWidth &&
+        x + radius <= left + sheetSize - fadeWidth &&
+        y + radius <= top + sheetSize - fadeWidth;
       const citySheet = !local && get('city/overview');
       if (citySheet) ctx.drawImage(citySheet, -3840, -8960, 13056, 13056);
       if (!local && scale >= 0.7 && radius < 700) {
@@ -109,12 +141,17 @@ export function createAtlas(repaint) {
       if (
         x + radius < left ||
         y + radius < top ||
-        x - radius > left + 2304 ||
-        y - radius > top + 2304
+        x - radius > left + sheetSize ||
+        y - radius > top + sheetSize
       )
         return;
-      const sheet = get('overview');
-      if (sheet) ctx.drawImage(sheet, left, top, 2304, 2304);
+      const sheet = get('overview', [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]);
+      if (sheet) ctx.drawImage(sheet, left, top, sheetSize, sheetSize);
       if (scale < 0.7 || radius > 375) return;
       for (let j = 0; j < 6; j++)
         for (let i = 0; i < 6; i++) {
@@ -127,7 +164,12 @@ export function createAtlas(repaint) {
             v + tileSize < y - radius
           )
             continue;
-          const tile = get(i + '-' + j);
+          const edges = [];
+          if (i === 0) edges.push([1, 0]);
+          if (i === 5) edges.push([-1, 0]);
+          if (j === 0) edges.push([0, 1]);
+          if (j === 5) edges.push([0, -1]);
+          const tile = get(i + '-' + j, edges);
           // Two pixels of bleed on each side avoid seams during rotation.
           if (tile) ctx.drawImage(tile, u - 2 / 3, v - 2 / 3, tileSize + 4 / 3, tileSize + 4 / 3);
         }
@@ -208,35 +250,58 @@ export function drawCrossings(ctx, { x, y, radius }) {
   ctx.restore();
 }
 
-const routes = new WeakMap();
-export function drawOverview(ctx, road, scale, colors, car) {
-  if (!routes.has(road)) {
-    const path = new Path2D();
-    for (let i = road.trip?.start ?? 0; i < road.length; i += 3)
-      path.lineTo(road.samples[i].x, road.samples[i].y);
-    const end = road.samples[road.length];
-    path.lineTo(end.x, end.y);
-    routes.set(road, path);
+const guides = new WeakMap();
+export function drawRouteGuide(ctx, road, station, camera, colors) {
+  const { scale, radius } = camera;
+  const start = Math.min(road.length, Math.max(station, road.trip?.start ?? 0));
+  // Cache the lane centre at each metre, including the exact finish of a reroute.
+  if (!guides.has(road)) {
+    const points = [];
+    for (let s = road.trip?.start ?? 0; s <= road.length; s++) {
+      points[s] = worldPose(road, s);
+    }
+    guides.set(road, points);
   }
+  const points = guides.get(road);
+  const origin = worldPose(road, start);
   ctx.save();
   ctx.lineJoin = ctx.lineCap = 'round';
-  for (const [color, width] of [
-    ['white', 6],
-    [colors.secondary, 3],
-  ]) {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width / scale;
-    ctx.stroke(routes.get(road));
+  ctx.beginPath();
+  ctx.moveTo(origin.x, origin.y);
+  for (let s = Math.floor(start) + 1; s <= road.length; s++) {
+    ctx.lineTo(points[s].x, points[s].y);
   }
-  for (const point of [road.samples[road.length], ...(scale < 1 ? [car ?? road.samples[0]] : [])]) {
-    ctx.beginPath();
-    ctx.arc(point.x, point.y, 6 / scale, 0, Math.PI * 2);
-    ctx.fillStyle = point === car ? colors.ink : colors.secondary;
-    ctx.fill();
-    ctx.lineWidth = 2 / scale;
-    ctx.strokeStyle = 'white';
-    ctx.stroke();
+  ctx.strokeStyle = colors.secondary;
+  ctx.lineWidth = Math.max(0.7, 1.5 / scale);
+  ctx.globalAlpha = 0.35;
+  ctx.stroke();
+
+  // Keep markers legible when the whole city fits on screen.
+  const spacing = 10 * Math.max(1, Math.ceil(1.6 / scale));
+  const size = Math.max(0.4, 2.5 / scale);
+  ctx.beginPath();
+  for (let s = Math.ceil(start / spacing) * spacing; s < road.length; s += spacing) {
+    const { x, y } = points[s];
+    if (Math.hypot(x - camera.x, y - camera.y) > radius + size) continue;
+    ctx.moveTo(x + size, y);
+    ctx.arc(x, y, size, 0, Math.PI * 2);
   }
+  ctx.globalAlpha = 0.75;
+  ctx.fillStyle = colors.surface;
+  ctx.strokeStyle = colors.ink;
+  ctx.lineWidth = Math.max(0.16, 1 / scale);
+  ctx.fill();
+  ctx.stroke();
+
+  const end = points[road.length];
+  ctx.beginPath();
+  ctx.arc(end.x, end.y, 6 / scale, 0, Math.PI * 2);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = colors.secondary;
+  ctx.strokeStyle = colors.surface;
+  ctx.lineWidth = 2 / scale;
+  ctx.fill();
+  ctx.stroke();
   ctx.restore();
 }
 

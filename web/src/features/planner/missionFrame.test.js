@@ -7,6 +7,7 @@ import {
   interpolateFrame,
   interpolatePose,
   selectedTrajectory,
+  shortenFrame,
 } from './missionFrame.js';
 
 test('interpolation takes the short turn and matches actors by identity', () => {
@@ -106,6 +107,43 @@ test('worker payload transfers world paths and preserves selection without the r
     assert.equal(plan.coordinates[plan.best.offset + 2 * i], x);
     assert.equal(plan.coordinates[plan.best.offset + 2 * i + 1], y);
   }
+});
+
+test('all trajectories end at the finish, including a shortened buffered drive', () => {
+  const state = startMission();
+  const road = { ...state.road, length: 10 };
+  const best = {
+    points: [
+      [9, 0],
+      [11, 0.4],
+      [20, 1],
+    ],
+  };
+  const other = {
+    points: [
+      [9, 0],
+      [10, 0],
+      [30, 0],
+    ],
+  };
+  const frame = missionFrame({
+    ...state,
+    road,
+    traffic: [],
+    plan: { best, paths: [best, other], predictions: [] },
+  });
+  for (const [index, lateral] of [0.2, 0].entries()) {
+    const { x, y } = worldPose(road, 10, lateral);
+    const offset = frame.plan.paths[index].offset;
+    assert.deepEqual([...frame.plan.coordinates.slice(offset + 2, offset + 6)], [x, y, x, y]);
+  }
+  const previous = { ego: { ...state.ego, x: 9 } };
+  const next = { ...frame, ego: { ...state.ego, x: 11, y: 0.4 } };
+  const stopped = shortenFrame(next, previous, road);
+  assert.equal(stopped.ego.x, road.length);
+  assert.equal(stopped.ego.speed, 0);
+  assert.deepEqual(stopped.car, worldPose(road, 10, 0.2));
+  assert.equal(stopped.plan, undefined);
 });
 
 test('reusing candidate storage leaves the published snapshot and subsequent scores intact', () => {

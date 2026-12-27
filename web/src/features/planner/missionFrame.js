@@ -1,4 +1,4 @@
-import { worldPose } from './mission.js';
+import { stopAtDestination, worldPose } from './mission.js';
 import { trafficPose, crossingTraffic } from './roadPlanner.js';
 
 // Keep functions, the route graph and the rollout bank in the worker.
@@ -13,8 +13,8 @@ export function missionFrame({ road, traffic, ego, plan, time, distance, complet
   // Project once per tick and keep the forecast with its actor, even when
   // another vehicle leaves the scene and the array indices shift.
   actors.forEach((actor, index) => {
-    actor.prediction = plan.predictions[index].map(([s, d]) => {
-      const { x, y } = worldPose(road, s, d);
+    actor.prediction = plan.predictions[index].map(([s, d, world]) => {
+      const { x, y } = world ?? worldPose(road, s, d);
       return [x, y];
     });
   });
@@ -22,8 +22,16 @@ export function missionFrame({ road, traffic, ego, plan, time, distance, complet
   const coordinates = new Float64Array(stride * plan.paths.length);
   const paths = plan.paths.map(({ points, score, safetyFeasible, costTerms }, i) => {
     let offset = i * stride;
-    for (const [s, d] of points) {
-      const { x, y } = worldPose(road, s, d);
+    // Keep the fixed stride for playback, holding the first finish crossing
+    // for the rest of the rollout instead of drawing beyond the destination.
+    let finish;
+    for (const [index, [s, d]] of points.entries()) {
+      if (!finish && s >= road.length) {
+        const [prevS, prevD] = points[index - 1] ?? [s, d];
+        const t = s > prevS ? (road.length - prevS) / (s - prevS) : 0;
+        finish = worldPose(road, road.length, prevD + t * (d - prevD));
+      }
+      const { x, y } = finish ?? worldPose(road, s, d);
       coordinates[offset++] = x;
       coordinates[offset++] = y;
     }
@@ -36,6 +44,20 @@ export function missionFrame({ road, traffic, ego, plan, time, distance, complet
     stride,
   };
   return frame;
+}
+
+// A tap on the committed approach can shorten the route inside the playback
+// buffer. Its old forecasts are invalid, even for frames before the new finish.
+export function shortenFrame(frame, previous, road) {
+  if (!frame) return frame;
+  const updated = { ...frame, road, plan: undefined, complete: frame.ego.x >= road.length };
+  if (updated.complete) {
+    const ego = stopAtDestination(previous.ego, frame.ego, road.length);
+    updated.ego = ego;
+    updated.distance = road.length;
+    updated.car = worldPose(road, ego.x, ego.y, ego.heading);
+  }
+  return updated;
 }
 
 export function interpolatePose(a, b, t) {

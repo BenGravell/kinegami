@@ -5,7 +5,7 @@ import { sceneColors } from '../../visualization/trajectoryDrawing.js';
 import { candidateCostColors } from './candidateCostColors.js';
 import { createAtlas } from './stockholmAtlas.js';
 import { joinRoute, startMission, worldPose } from './mission.js';
-import { interpolateFrame, missionFrame } from './missionFrame.js';
+import { interpolateFrame, missionFrame, shortenFrame } from './missionFrame.js';
 
 function initialFrame(leg = 0, mission = 'stockholm', trip) {
   const state = startMission(leg, mission, trip);
@@ -67,13 +67,16 @@ export default function useMissionPlayback(bank, running, draw) {
         setState(frame);
         return;
       }
-      // All frames in the two-tick buffer are on the unchanged prefix.
-      // Keep their timing, interpolated pose, predictions and acceleration history.
+      // The worker may still be computing one frame for the previous route.
       clock.worker.postMessage({ update }, update.values ? [update.values.buffer] : []);
-      const replace = (frame) => frame && { ...frame, road, complete: frame.ego.x >= road.length };
-      clock.current = replace(clock.current);
-      clock.next = replace(clock.next);
-      clock.queued = replace(clock.queued);
+      if (update.finish && !clock.queued) clock.pendingFinish = road;
+      const replace = (frame, previous) =>
+        update.finish
+          ? shortenFrame(frame, previous, road)
+          : frame && { ...frame, road, complete: false };
+      clock.current = replace(clock.current, clock.current);
+      clock.next = replace(clock.next, clock.current);
+      clock.queued = replace(clock.queued, clock.next);
       setState(clock.current);
       paint.current?.();
     }
@@ -182,6 +185,10 @@ export default function useMissionPlayback(bank, running, draw) {
     worker.onerror = () => setFailed(true);
     worker.onmessage = ({ data }) => {
       if (playback.current !== clock) return;
+      if (clock.pendingFinish) {
+        data = shortenFrame(data, clock.next ?? clock.current, clock.pendingFinish);
+        clock.pendingFinish = null;
+      }
       if (data.plan) preparePlan(data.plan);
       data.road = clock.current.road;
       data.complete = data.ego.x >= data.road.length;

@@ -33,7 +33,7 @@ import {
   strokePath,
 } from '../../visualization/trajectoryDrawing.js';
 import useMissionPlayback, { accelerationTrailSamples } from './useMissionPlayback.js';
-import { drawCrossings, drawLabels, drawOverview } from './stockholmAtlas.js';
+import { drawCrossings, drawLabels, drawRouteGuide } from './stockholmAtlas.js';
 import { city, cityBounds } from './city.js';
 import { selectedTrajectory } from './missionFrame.js';
 import CostSwarm from './CostSwarm.jsx';
@@ -203,15 +203,10 @@ const sceneLayers = {
   grid: 'Grid',
 };
 
-const hiddenByDefault = new Set(['grid', 'candidates', 'infeasible', 'guide']);
+const hiddenByDefault = new Set(['grid', 'candidates', 'infeasible']);
 
 function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro, camera) {
   const { ego, road, actors, car, plan } = state;
-  const project = ([s, d]) => {
-    const { x, y } = worldPose(road, s, d);
-    return [x, y];
-  };
-
   const { scale, radius, x, y, anchor, angle } = camera;
   drawBackdrop(ctx, colors, width, height);
   ctx.save();
@@ -233,7 +228,16 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
   }
   if (scale < 0.65 || (intro < 0.82 && !camera.manual)) {
     if (visibility.road) atlas.roads(ctx, camera);
-    drawOverview(ctx, road, scale, colors, car);
+    if (visibility.guide) drawRouteGuide(ctx, road, ego.x, camera, colors);
+    if (visibility.ego) {
+      ctx.beginPath();
+      ctx.arc(car.x, car.y, 6 / scale, 0, 2 * Math.PI);
+      ctx.fillStyle = colors.ink;
+      ctx.fill();
+      ctx.lineWidth = 2 / scale;
+      ctx.strokeStyle = colors.surface;
+      ctx.stroke();
+    }
     ctx.restore();
     if (visibility.city) drawLabels(ctx, camera, width, height, road, ego, colors);
     return;
@@ -272,27 +276,7 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
     ctx.setLineDash([]);
     if (visibility.city) drawCrossings(ctx, camera);
   }
-  if (camera.manual || road.trip) drawOverview(ctx, road, scale, colors, car);
-  if (visibility.guide) {
-    const guide = Array.from({ length: 122 }, (_, i) => project([ego.x + i, 0]));
-    strokePath(ctx, guide, colors.secondary, 0.7, 0.35);
-
-    const spacing = 10;
-    const firstDot = Math.ceil(ego.x / spacing) * spacing;
-    ctx.save();
-    ctx.globalAlpha *= 0.75;
-    ctx.fillStyle = 'white';
-    ctx.strokeStyle = 'black';
-    ctx.lineWidth = 0.16;
-    for (let s = firstDot; s <= ego.x + guide.length - 1; s += spacing) {
-      const [x, y] = project([s, 0]);
-      ctx.beginPath();
-      ctx.arc(x, y, 0.4, 0, 2 * Math.PI);
-      ctx.fill();
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
+  if (visibility.guide) drawRouteGuide(ctx, road, ego.x, camera, colors);
   if (visibility.predictions) {
     for (const actor of actors) {
       if (!actor.prediction?.length) continue;
@@ -321,12 +305,6 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
     const path = predictionRibbon(selectedTrajectory(state), car.heading);
     strokePath(ctx, path, colors.ink, carWidth + 0.32);
     strokePath(ctx, path, colors.accent, carWidth);
-  }
-  if (intro < 1) {
-    ctx.save();
-    ctx.globalAlpha = (1 - intro) / 0.18;
-    drawOverview(ctx, road, scale, colors);
-    ctx.restore();
   }
   ctx.shadowColor = 'rgba(35,35,35,.36)';
   ctx.shadowBlur = scale * 0.36;
@@ -472,7 +450,7 @@ function Simulation({ bank, running }) {
                 <polyline
                   points={road.overview}
                   fill="none"
-                  stroke="var(--color-text-primary)"
+                  stroke="var(--color-text-accent)"
                   strokeWidth={road.trip ? road.trip.size / 70 : mission.routeWidth}
                   strokeLinejoin="round"
                 />

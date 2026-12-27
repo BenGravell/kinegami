@@ -52,10 +52,17 @@ export function trafficCollisionCost(longitudinal, lateral) {
 }
 // The route origin shifts toward the ramp while through lanes stay on the main road.
 function freewayY(x, lane, road) {
+  x = Math.min(x, road.samples.length - 1);
   const i = Math.min(Math.floor(x), road.samples.length - 2);
   const a = road.samples[i].offset;
   const offset = a + (road.samples[i + 1].offset - a) * (x - i);
   return road.freewayOffset + (lane * laneWidth) / 2 - offset;
+}
+
+// A route can include mapped pavement beyond the ego's destination.
+export function trafficEnd(car, road) {
+  const track = car.track ?? road;
+  return car.through ? track.throughLength : track.samples.length - 1;
 }
 
 export function trafficPose(car, road) {
@@ -174,14 +181,15 @@ export function stepTraffic(traffic, dt, ego, road) {
 export function predictTraffic(car, frames, rate, road) {
   if (road?.samples) {
     const points = [];
+    const end = trafficEnd(car, road);
     for (let i = 0; i < frames; i++) {
       const x = (car.station ?? car.x) + (car.speed * i) / rate;
+      if (x > end) break;
       if (car.track || car.through) {
         const pose = car.track ? road.actorPose(car, x) : road.throughPose(x, car.lane);
-        points.push([pose.x, pose.y]);
+        points.push([pose.x, pose.y, pose.world]);
         continue;
       }
-      if (x >= road.samples.length) break;
       points.push([x, car.freeway ? freewayY(x, car.lane, road) : car.y]);
     }
     return points;
@@ -291,10 +299,13 @@ export function planHighway(bank, ego, traffic, road, workspace) {
     return points.map(([x, y], i) => carBodyCenter(x, y, headings[i]));
   });
   for (const cross of crossingTraffic(road)) {
-    const poses = Array.from({ length: bank.frames }, (_, i) =>
-      cross.at(cross.time + i / bank.sample_rate_hz),
-    );
-    predictions.push(poses.map(({ x, y }) => [x, y]));
+    const poses = [];
+    for (let i = 0; i < bank.frames; i++) {
+      const time = cross.time + i / bank.sample_rate_hz;
+      if (time > cross.endTime) break;
+      poses.push(cross.at(time));
+    }
+    predictions.push(poses.map(({ x, y, world }) => [x, y, world]));
     bodyPredictions.push(poses.map(({ x, y, heading }) => carBodyCenter(x, y, heading)));
   }
   const predictionCenters = bodyPredictions.map((prediction) =>

@@ -7,6 +7,7 @@ import {
   speedLimit,
   trafficRecycleDistance,
   trafficPose,
+  trafficEnd,
 } from './roadPlanner.js';
 
 const distance = ([x, y], [u, v]) => Math.hypot(x - u, y - v);
@@ -324,13 +325,13 @@ function buildRoute(
   };
 }
 export function worldPose(road, s, lateral = 0, yaw = 0, centered = false) {
-  const i = Math.min(road.samples.length - 2, Math.max(0, Math.floor(s)));
+  const station = Math.max(0, Math.min(s, road.samples.length - 1));
+  const i = Math.min(road.samples.length - 2, Math.floor(station));
   const a = road.samples[i],
     b = road.samples[i + 1];
-  const t = s - i,
+  const t = station - i,
     delta = b.tangent - a.tangent,
-    heading =
-      a.tangent + Math.max(0, Math.min(1, t)) * Math.atan2(Math.sin(delta), Math.cos(delta));
+    heading = a.tangent + t * Math.atan2(Math.sin(delta), Math.cos(delta));
   const offset = centered ? lateral : lateral + a.offset + (b.offset - a.offset) * t;
   const laneYaw = centered ? 0 : (a.laneYaw ?? 0) * (1 - t) + (b.laneYaw ?? 0) * t;
   return {
@@ -384,6 +385,7 @@ function attachThroughRoad(route, throughRoad) {
     const turn = Math.atan2(after.y - before.y, after.x - before.x) - sample.tangent;
     sample.laneYaw = Math.atan2(Math.sin(turn), Math.cos(turn));
   }
+  route.throughLength = throughRoad.length;
   route.throughPose = (station, lane) => {
     // At Kenmore Square the two through lanes continue on a narrower road.
     const shift = route.localEndpoints ? Math.max(0, Math.min(1, (station - route.exit) / 30)) : 0;
@@ -457,7 +459,8 @@ function crossingActor(road, crossing, street, station, arrival, speed) {
   const at = (time) => {
     const s = station + (time - arrival) * speed;
     const point = worldPose(street, s);
-    return { ...projectActor(road, point, crossing), speed, time, arrival, at };
+    const endTime = arrival + (street.length - station) / speed;
+    return { ...projectActor(road, point, crossing), speed, time, arrival, at, endTime };
   };
   return at(0);
 }
@@ -649,6 +652,19 @@ export function joinRoute(road, update) {
   });
 }
 
+export function stopAtDestination(previous, ego, length) {
+  const fraction = ego.x > previous.x ? (length - previous.x) / (ego.x - previous.x) : 0;
+  return {
+    ...ego,
+    x: length,
+    y: previous.y + fraction * (ego.y - previous.y),
+    heading: previous.heading + fraction * (ego.heading - previous.heading),
+    speed: 0,
+    longitudinalAcceleration: 0,
+    lateralAcceleration: 0,
+  };
+}
+
 // Other drivers retain their own road and lane. Project their world poses
 // onto the changed route only for scoring, never for drawing their bodies.
 export function redirectMission(state, update) {
@@ -664,13 +680,16 @@ export function redirectMission(state, update) {
     const world = pose.world ?? worldPose(car.track, pose.x, pose.y, pose.heading);
     return { ...projectActor(road, world, s), station: s };
   };
+  const complete = state.ego.x >= road.length;
   return {
     ...state,
+    ego: complete ? stopAtDestination(state.ego, state.ego, road.length) : state.ego,
+    distance: complete ? road.length : state.distance,
     traffic,
     road,
     townTraffic: true,
     finalTraffic: true,
-    complete: state.ego.x >= road.length,
+    complete,
   };
 }
 
@@ -702,7 +721,7 @@ export function startMission(leg = 0, mission = 'stockholm', trip) {
     complete,
     collision: false,
     time: 0,
-    traffic,
+    traffic: traffic.filter((car) => car.x <= trafficEnd(car, road)),
     nextQueue,
     passes: 0,
     finalTraffic: x >= road.merge,
@@ -806,23 +825,24 @@ export function stepMission(bank, state, workspace) {
         collision: false,
       }
     : stepHighway(bank, { ...state, road: activeRoad, traffic }, workspace);
-  if (!state.complete) {
+  if (!state.complete && next.ego.x >= road.length) {
+    next.ego = stopAtDestination(state.ego, next.ego, road.length);
+    next.distance = road.length;
+  } else if (!state.complete) {
     const turn = worldPose(road, next.ego.x).heading - worldPose(road, state.ego.x).heading;
     next.ego.lateralAcceleration +=
       (next.ego.speed * Math.atan2(Math.sin(turn), Math.cos(turn))) / dt;
   }
-  if (crossCar) {
-    next.road.crossCar =
-      crossCar.time > crossCar.arrival && outside(crossCar.world)
-        ? null
-        : crossCar.at(crossCar.time + dt);
-  }
-  const activeCrossCars = crossCars.map((car) =>
-    car.time > car.arrival && outside(car.world) ? null : car.at(car.time + dt),
-  );
+  const advanceCrossing = (car) =>
+    car.time + dt > car.endTime || (car.time > car.arrival && outside(car.world))
+      ? null
+      : car.at(car.time + dt);
+  if (crossCar) next.road.crossCar = advanceCrossing(crossCar);
+  const activeCrossCars = crossCars.map(advanceCrossing);
   next.road.crossCars = activeCrossCars.filter(Boolean);
   // Through traffic stays on the main road past the exit.
   const visible = (car) => {
+    if (car.x > trafficEnd(car, road)) return false;
     if (car.track)
       return (
         (car.x >= x && car.x <= x + 250 && car.x < car.track.length) ||

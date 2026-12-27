@@ -54,7 +54,9 @@ test('Stockholm mission travels from Route 75 through Slakthusområdet to Hammar
   final.traffic = [];
   for (let i = 0; i < 50 && !final.complete; i++) final = stepMission(bank, final);
   assert.ok(final.complete);
-  assert.ok(final.distance < stockholmRoute.length + 3);
+  assert.equal(final.distance, stockholmRoute.length);
+  assert.equal(final.ego.x, stockholmRoute.length);
+  assert.equal(final.ego.speed, 0);
 });
 
 test('traffic and time advance after arrival while the car stays at the destination', () => {
@@ -65,6 +67,22 @@ test('traffic and time advance after arrival while the car stays at the destinat
   assert.equal(next.ego.speed, 0);
   assert.ok(next.time > arrived.time);
   assert.ok(next.traffic[0].x > arrived.traffic[0].x);
+});
+
+test('traffic leaves the scene at the end of its own mapped road', () => {
+  const road = stockholmRoute;
+  const end = road.samples.length - 1;
+  assert.deepEqual(worldPose(road, end + 100), worldPose(road, end));
+  const state = startMission(road.legs.length);
+  const car = state.traffic[0];
+  state.traffic = [{ ...car, x: end - 0.1 }];
+  assert.deepEqual(stepMission(bank, state).traffic, []);
+
+  const through = startMission();
+  through.traffic = [{ ...through.traffic[0], x: road.throughLength - 0.1 }];
+  const next = stepMission(bank, through);
+  assert.deepEqual(next.traffic, []);
+  assert.deepEqual(next.plan.predictions, []);
 });
 
 test('Stockholm follows one-way streets and counterclockwise roundabout arcs', () => {
