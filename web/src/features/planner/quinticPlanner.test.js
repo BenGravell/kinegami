@@ -96,3 +96,49 @@ test('synthetic bends advance, and an off-center stopped car can use the cubic r
   const { best } = planHighway(bank, ego, [], road, [], 'quintic');
   assert.ok(best.safetyFeasible && best.points[1][0] > ego.x);
 });
+
+test('every gap includes both centers, the divider and intermediate offsets with varied timing', () => {
+  const ego = { x: 0, y: 1.7, speed: 14, heading: 0 };
+  const { paths } = planHighway(bank, ego, [], { straight: true }, [], 'quintic');
+  const targets = new Map();
+  for (const path of paths) {
+    const d = Math.round(path.points.at(-1)[1] * 100);
+    if (!targets.has(d)) targets.set(d, []);
+    targets.get(d).push(path);
+  }
+  assert.equal(targets.size, 15);
+  for (let i = -7; i <= 7; i++) {
+    const group = targets.get(i * 34);
+    assert.ok(
+      group?.some((path) => path.safetyFeasible),
+      `missing target ${i * 34} cm`,
+    );
+    const cruise = group.filter((path) => Math.abs(path.rollout.speeds.at(-1) - ego.speed) < 1e-6);
+    assert.deepEqual(
+      cruise.map((path) => path.skew),
+      i === 5 ? [0] : dictionary.skew,
+    );
+    const speeds = new Set(group.map((path) => path.rollout.speeds.at(-1).toFixed(3)));
+    for (const [dv] of dictionary.longitudinal) assert.ok(speeds.has((ego.speed + dv).toFixed(3)));
+  }
+});
+
+test('mapped single and multi-lane roads get a continuous grid with valid lane labels', () => {
+  const { road } = startMission();
+  for (const [x, count] of [
+    [100, 3],
+    [2600, 1],
+  ]) {
+    const ego = { x, y: 0, heading: 0, speed: road.limitAt(x) * 0.85 };
+    const { paths } = planHighway(bank, ego, [], road, [], 'quintic');
+    const targets = new Set();
+    for (const path of paths) {
+      assert.ok(path.quintic);
+      assert.ok(path.lane <= 0 && path.lane >= -2 * (count - 1));
+      const d = path.points.at(-1)[1];
+      assert.ok(Math.abs(d - path.lane * 1.7) <= 1.7 + 1e-6);
+      if (path.safetyFeasible) targets.add(Math.round(d * 100));
+    }
+    for (let i = -10 * (count - 1) - 2; i <= 2; i++) assert.ok(targets.has(i * 34));
+  }
+});

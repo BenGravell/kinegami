@@ -5,6 +5,24 @@ import terminalStates from './terminalStates.json' with { type: 'json' };
 
 const angle = (v) => Math.atan2(Math.sin(v), Math.cos(v));
 
+// Keep exact lane centers first for score ties. Fill each gap once, including
+// the divider, and leave room for small adjustments beyond the outside centers.
+function* lateralTargets(lanes, width) {
+  const divisions = 10;
+  const half = divisions / 2;
+  for (const lane of lanes) yield { lane, target: (lane * width) / 2, offset: 0 };
+  const low = Math.min(...lanes);
+  const high = Math.max(...lanes);
+  for (const lane of lanes) {
+    // The lower-numbered lane owns the shared midpoint.
+    const first = lane === low ? -2 : 1 - half;
+    const last = lane === high ? 2 : half;
+    for (let offset = first; offset <= last; offset++) {
+      if (offset) yield { lane, target: (lane / 2 + offset / divisions) * width, offset };
+    }
+  }
+}
+
 // Mapped roads store metres along the reference line and heading relative to it.
 // Synthetic roads store Cartesian x, y and absolute heading.
 function roadFrame(road, geometry) {
@@ -43,28 +61,34 @@ export function quinticCandidates(bank, ego, road, lanes, geometry) {
     : (ego.speed * Math.cos(ego.heading)) / Math.cos(h0);
   const lateral = (ego.speed * Math.sin(yaw)) / (mapped ? 1 : Math.cos(h0));
   const limit = road?.limitAt?.(ego.x) ?? geometry.speedLimit;
-  const proposals = [[0, 0], [limit - forward, 0], [-forward, 0], ...terminalStates.longitudinal];
+  const anchors = [...new Set([forward, limit, 0])].map((speed) => [speed - forward, 0]);
+  const proposals = [...anchors, ...terminalStates.longitudinal];
   const paths = [];
   const longitudinal = [];
-  for (const [dv, residual] of proposals) {
+  for (const [index, [dv, residual]] of proposals.entries()) {
     const w = Math.max(0, forward + dv);
     const distance = 2.5 * (forward + w) + residual;
     if (distance < 0) continue;
     const curve = axis(0, forward, ego.quintic?.along ?? 0, distance, w);
     const samples = Array.from({ length: bank.frames }, (_, i) => curve(i / hz));
     if (samples.every((p, i) => p.v >= -1e-7 && (!i || p.p >= samples[i - 1].p - 1e-7)))
-      longitudinal.push(samples);
+      longitudinal.push({ samples, profile: index - anchors.length });
   }
-  for (const lane of lanes) {
-    const target = (lane * geometry.laneWidth) / 2;
+  for (const { lane, target, offset } of lateralTargets(lanes, geometry.laneWidth)) {
     const settled =
       Math.abs(target - d0) < 1e-6 &&
       Math.abs(lateral) < 1e-6 &&
       Math.abs(ego.quintic?.across ?? 0) < 1e-6;
-    for (const skew of settled ? [0] : terminalStates.skew) {
+    const skews = settled ? [0] : terminalStates.skew;
+    for (const [phase, skew] of skews.entries()) {
       const curve = axis(d0, lateral, ego.quintic?.across ?? 0, target, 0, skew);
       const offsets = Array.from({ length: bank.frames }, (_, i) => curve(i / hz));
-      for (const samples of longitudinal) connect(samples, offsets, lane, skew);
+      // Keep every timing at lane centers and for cruise, limit and stop.
+      // Elsewhere rotate timing so every learned speed appears at every offset.
+      for (const { samples, profile } of longitudinal) {
+        if (offset && profile >= 0 && (profile + offset - phase) % skews.length !== 0) continue;
+        connect(samples, offsets, lane, skew);
+      }
     }
   }
   return paths;

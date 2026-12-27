@@ -117,4 +117,10 @@ The simulator reads the saved dictionary from web/src/features/planner/terminalS
 
 When no quintic passes the physical, traffic and road checks, the existing cubic planner retries the tick. Its normal emergency behavior remains available. The next quintic starts with zero acceleration in road coordinates after a fallback or switch from another planner.
 
-The full-split dictionary completed the default Stockholm itinerary in 4,652 steps with eight passes, one cubic retry and zero collisions. This is a deterministic check on one itinerary. The viewer needs only the dictionary.
+### Lateral sampling
+
+The planner divides each 3.4 m gap between lane centers into ten equal intervals. It samples each divider once and adds targets 34 and 68 cm beyond the outer centers on both sides. A one-lane road gets five lateral targets, a two-lane road gets 15 and a three-lane road gets 25. The usual road, traffic and motion checks still apply.
+
+At lane centers, all 12 learned speed profiles pair with all three skews. At intermediate and outer targets, each learned profile uses one skew, rotating across adjacent targets. Cruise, speed-limit and stop proposals keep all three skews everywhere. When the car is already settled on the target, all three timings describe the same lateral path, so the planner evaluates it once.
+
+The dense grid completed the default Stockholm itinerary in 4,651 steps with eight passes, no cubic retries and zero collisions. The center-only baseline took 4,652 steps with eight passes, one retry and zero collisions. This is a deterministic check on one itinerary.
