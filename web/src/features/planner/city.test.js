@@ -111,7 +111,7 @@ test('live reroutes preserve the car, camera lookahead, traffic and clock across
       [3300, -6900],
     ]) {
       const { road, ego } = state;
-      const start = Math.floor(ego.x);
+      const start = Math.floor(ego.station);
       const join = start + Math.ceil(14 + ego.speed * 2);
       const departure = worldPose(road, join, 0, 0, true);
       const trip = routeTrip(snapRoad(departure, 12), snapRoad({ x, y }, 300), departure.heading);
@@ -133,7 +133,8 @@ test('live reroutes preserve the car, camera lookahead, traffic and clock across
       assert.deepEqual(after.actors.map(pose), before.actors.map(pose));
       assert.equal(after.distance, before.distance);
       assert.equal(after.time, before.time);
-      for (const s of [ego.x - 14, ego.x + 24])
+      const span = 5 + ego.speed * 0.45;
+      for (const s of [ego.station - span, ego.station + span * 1.65])
         assert.deepEqual(worldPose(road, s, 0, 0, true), worldPose(redirected.road, s, 0, 0, true));
       state = stepMission(bank, redirected);
       const next = missionFrame(state);

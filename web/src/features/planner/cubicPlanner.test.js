@@ -47,7 +47,7 @@ test('mapped cubic midpoint is Cartesian and the first tick follows that curve',
   const { best } = next.plan;
   assert.equal(best.emergency, false);
   const { road, ego } = state;
-  const start = worldPose(road, ego.x, ego.y, ego.heading);
+  const start = ego;
   const end = worldPose(road, ...best.points.at(-1));
   const mid = worldPose(road, ...best.points[25]);
   for (const [key, dir] of [
@@ -58,8 +58,8 @@ test('mapped cubic midpoint is Cartesian and the first tick follows that curve',
       v1 = best.rollout.speeds.at(-1) * dir(end.heading);
     near(mid[key], (start[key] + end[key]) / 2 + (5 * (v0 - v1)) / 8, 0.0001);
   }
-  near(next.ego.x, best.points[1][0]);
-  near(next.ego.y, best.points[1][1]);
+  near(next.ego.x, best.worldPoints[1][0]);
+  near(next.ego.y, best.worldPoints[1][1]);
   assert.ok(missionFrame(next).plan.coordinates.every(Number.isFinite));
 });
 
@@ -81,8 +81,8 @@ test('a stopped car can pull away along its heading between lane targets', () =>
   assert.ok(best.safetyFeasible);
   assert.ok(best.points[1][0] > ego.x);
   const start = worldPose(road, ego.x, ego.y, ego.heading);
-  const next = worldPose(road, ...best.points[1]);
-  near(Math.atan2(next.y - start.y, next.x - start.x), start.heading, 1e-4);
+  const [x, y] = best.worldPoints[1];
+  near(Math.atan2(y - start.y, x - start.x), start.heading + best.rollout.headings[1] / 2, 1e-7);
 });
 
 test('synthetic bends run without a learned bank or fallback', () => {

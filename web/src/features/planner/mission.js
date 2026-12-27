@@ -32,12 +32,12 @@ export function visibleStreets(road, { x, y }, radius) {
 }
 
 // Index the rounded street strokes by tile so each corner only checks nearby segments.
-export function pavementIndex(streets) {
+export function pavementIndex(streets, { useSurface = true } = {}) {
   const tiles = new Map();
   const tile = (value) => Math.floor(value / 16);
   const key = (x, y) => x * 10000 + y;
   for (const street of streets) {
-    const points = street.surface ?? street.points;
+    const points = (useSurface && street.surface) || street.points;
     const base = streetWidth(street) / 2;
     for (let i = 1; i < points.length; i++) {
       const [x, y, r = base] = points[i - 1];
@@ -77,11 +77,21 @@ export function pavementIndex(streets) {
 let cityPavement;
 function pavementCheck(road) {
   let junction;
+  let motorway;
   const paved = (x, y) => cityPavement(x, y) || junction(x, y);
-  return (station, lateral, yaw) => {
+  road.onWorldPavement = (x, y, heading, station) => {
+    // At the exit, nearby streets on other levels can overlap the ramp.
+    const onRamp =
+      road.mission === 'stockholm' && station >= road.exit - 60 && station < road.exit + 100;
+    if (onRamp) {
+      motorway ??= pavementIndex(
+        road.streets.filter(({ kind }) => kind === 'motorway' || kind === 'motorway_link'),
+        { useSurface: false },
+      );
+    }
+    const contains = onRamp ? motorway : paved;
     cityPavement ??= pavementIndex([...city.streets, ...cityCorners]);
     junction ??= pavementIndex(road.cutouts ?? []);
-    const { x, y, heading } = worldPose(road, station, lateral, yaw);
     const cos = Math.cos(heading);
     const sin = Math.sin(heading);
     const sideX = (carWidth / 2) * sin;
@@ -91,11 +101,15 @@ function pavementCheck(road) {
     const rearX = x - rearOverhang * cos;
     const rearY = y - rearOverhang * sin;
     return (
-      paved(frontX - sideX, frontY + sideY) &&
-      paved(frontX + sideX, frontY - sideY) &&
-      paved(rearX - sideX, rearY + sideY) &&
-      paved(rearX + sideX, rearY - sideY)
+      contains(frontX - sideX, frontY + sideY) &&
+      contains(frontX + sideX, frontY - sideY) &&
+      contains(rearX - sideX, rearY + sideY) &&
+      contains(rearX + sideX, rearY - sideY)
     );
+  };
+  return (station, lateral, yaw) => {
+    const { x, y, heading } = worldPose(road, station, lateral, yaw);
+    return road.onWorldPavement(x, y, heading, station);
   };
 }
 
@@ -124,7 +138,7 @@ function setLaneSpan(samples, start = 0) {
 }
 
 // Round junctions with quadratic curves, then sample the driving lane by
-// distance. The local planner's x is arc length and y is lateral deviation.
+// distance. These samples locate lanes and speed limits for the Cartesian planner.
 function buildRoute(
   stops,
   finish,
@@ -328,9 +342,8 @@ function attachThroughRoad(route, throughRoad) {
     const offset = remaining >= radius ? remaining : (remaining + radius) ** 2 / (4 * radius);
     route.samples[s - approach].offset = offset;
   }
-  // The vehicle follows the shifting lane, whose direction differs from the
-  // ramp's tangent while the two centre lines separate.
-  for (let s = 1; s < end; s++) {
+  // Determine the lane direction after applying the exit offset.
+  for (let s = 1; s < route.samples.length - 1; s++) {
     const before = worldPose(route, s - 1);
     const after = worldPose(route, s + 1);
     const sample = route.samples[s];
@@ -511,10 +524,9 @@ export function customRoute(trip) {
 // lateral state, and the camera chord all remain valid across the handoff.
 function liveRoad(trip) {
   const { samples, legs, overview, length } = trip;
-  return {
+  const road = {
     mission: 'custom',
     cutouts: trip.cutouts ?? [],
-    onPavement: pavementCheck(trip),
     trip,
     straight: true,
     localEndpoints: true,
@@ -527,6 +539,8 @@ function liveRoad(trip) {
 
     limitAt: (s) => samples[Math.max(0, Math.min(length, Math.round(s)))].limit,
   };
+  road.onPavement = pavementCheck(road);
+  return road;
 }
 
 // Move one buffer between the routing, display and planning threads instead
@@ -607,12 +621,16 @@ export function joinRoute(road, update) {
 }
 
 export function stopAtDestination(previous, ego, length) {
-  const fraction = ego.x > previous.x ? (length - previous.x) / (ego.x - previous.x) : 0;
+  const delta = ego.station - previous.station;
+  const fraction = delta > 0 ? (length - previous.station) / delta : 0;
+  const turn = ego.heading - previous.heading;
   return {
     ...ego,
-    x: length,
+    station: length,
+    lateral: previous.lateral + fraction * (ego.lateral - previous.lateral),
+    x: previous.x + fraction * (ego.x - previous.x),
     y: previous.y + fraction * (ego.y - previous.y),
-    heading: previous.heading + fraction * (ego.heading - previous.heading),
+    heading: previous.heading + fraction * Math.atan2(Math.sin(turn), Math.cos(turn)),
     speed: 0,
     longitudinalAcceleration: 0,
     lateralAcceleration: 0,
@@ -634,7 +652,7 @@ export function redirectMission(state, update) {
     const world = pose.world ?? worldPose(car.track, pose.x, pose.y, pose.heading);
     return { ...projectActor(road, world, s), station: s };
   };
-  const complete = state.ego.x >= road.length;
+  const complete = state.ego.station >= road.length;
   return {
     ...state,
     ego: complete ? stopAtDestination(state.ego, state.ego, road.length) : state.ego,
@@ -670,7 +688,7 @@ export function startMission(leg = 0, mission = 'stockholm', trip) {
   }
   return {
     road,
-    ego: { x, y: 0, heading: 0, speed: complete ? 0 : speed },
+    ego: { ...worldPose(road, x), station: x, lateral: 0, speed: complete ? 0 : speed },
     distance: x,
     complete,
     collision: false,
@@ -685,8 +703,8 @@ export function startMission(leg = 0, mission = 'stockholm', trip) {
 
 export function stepMission(bank, state, workspace, planner) {
   const { road, time } = state;
-  const x = state.ego.x;
-  const ego = worldPose(road, x, state.ego.y);
+  const { ego } = state;
+  const x = ego.station;
   const dt = 1 / bank.sample_rate_hz;
   // Allow for both cars moving between the lifecycle check and the displayed frame.
   const outside = (point) =>
@@ -779,13 +797,9 @@ export function stepMission(bank, state, workspace, planner) {
         collision: false,
       }
     : stepHighway(bank, { ...state, road: activeRoad, traffic }, workspace, planner);
-  if (!state.complete && next.ego.x >= road.length) {
+  if (!state.complete && next.ego.station >= road.length) {
     next.ego = stopAtDestination(state.ego, next.ego, road.length);
     next.distance = road.length;
-  } else if (!state.complete) {
-    const turn = worldPose(road, next.ego.x).heading - worldPose(road, state.ego.x).heading;
-    next.ego.lateralAcceleration +=
-      (next.ego.speed * Math.atan2(Math.sin(turn), Math.cos(turn))) / dt;
   }
   const advanceCrossing = (car) =>
     car.time + dt > car.endTime || (car.time > car.arrival && outside(car.world))
@@ -825,7 +839,7 @@ export function stepMission(bank, state, workspace, planner) {
     charkStarted,
     passes:
       state.passes +
-      next.traffic.filter((car, i) => car.freeway && traffic[i].x >= x && car.x < next.ego.x)
+      next.traffic.filter((car, i) => car.freeway && traffic[i].x >= x && car.x < next.ego.station)
         .length,
     nextCross: crossCar && !road.crossCar ? time + 11 : state.nextCross,
     time: time + dt,

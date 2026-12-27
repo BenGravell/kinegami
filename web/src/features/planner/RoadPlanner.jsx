@@ -39,7 +39,7 @@ import { city, cityBounds, visibleCorners } from './city.js';
 import { selectedTrajectory } from './missionFrame.js';
 import CostSwarm from './CostSwarm.jsx';
 import { speedLimit } from './roadPlanner.js';
-import { missions, streetWidth, visibleStreets, worldPose } from './mission.js';
+import { missions, streetWidth, visibleStreets } from './mission.js';
 
 function drawSurface(ctx, street, color, extra = 0) {
   if (!street.surface) return strokePath(ctx, street.points, color, streetWidth(street) + extra);
@@ -229,7 +229,7 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
   if (visibility.city) atlas.draw(ctx, camera);
   if (scale < 0.65 || (intro < 0.82 && !camera.manual)) {
     if (visibility.road) atlas.roads(ctx, camera);
-    if (visibility.guide) drawRouteGuide(ctx, road, ego.x, camera, colors);
+    if (visibility.guide) drawRouteGuide(ctx, road, ego.station, camera, colors);
     if (visibility.ego) {
       ctx.beginPath();
       ctx.arc(car.x, car.y, 6 / scale, 0, 2 * Math.PI);
@@ -273,7 +273,7 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
     ctx.setLineDash([]);
     if (visibility.city) drawCrossings(ctx, camera);
   }
-  if (visibility.guide) drawRouteGuide(ctx, road, ego.x, camera, colors);
+  if (visibility.guide) drawRouteGuide(ctx, road, ego.station, camera, colors);
   if (visibility.predictions) {
     for (const actor of actors) {
       if (!actor.prediction?.length) continue;
@@ -300,8 +300,7 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
   }
   if (visibility.selected) {
     const path = predictionRibbon(selectedTrajectory(state), car.heading);
-    strokePath(ctx, path, colors.ink, carWidth + 0.32, 0.4);
-    strokePath(ctx, path, colors.accent, carWidth, 0.5);
+    strokePath(ctx, path, colors.plannedTrajectory, carWidth, 0.5);
   }
   ctx.shadowColor = 'rgba(35,35,35,.36)';
   ctx.shadowBlur = scale * 0.36;
@@ -378,11 +377,10 @@ function Simulation({ bank, running }) {
   );
   if (failed) return <p role="alert">Couldn’t run the planner. Please reload the page.</p>;
   const { ego, plan, road } = state;
-  const currentLimit = road.limitAt(ego.x);
-  const leg = road.legs.findLastIndex((l) => l.s <= ego.x);
+  const currentLimit = road.limitAt(ego.station);
+  const leg = road.legs.findLastIndex((l) => l.s <= ego.station);
   const next = road.legs[leg + 1];
-  const legRemaining = Math.max(0, Math.ceil((next?.s ?? road.length) - ego.x));
-  const here = worldPose(road, ego.x, ego.y, ego.heading);
+  const legRemaining = Math.max(0, Math.ceil((next?.s ?? road.length) - ego.station));
   const mission = missions.stockholm;
   const [firstDetailLeg, lastDetailLeg] = mission.detailLegs ?? [1, road.legs.length - 2];
   const wide = leg < firstDetailLeg || leg > lastDetailLeg;
@@ -455,8 +453,8 @@ function Simulation({ bank, running }) {
                   strokeLinejoin="round"
                 />
                 <circle
-                  cx={here.x}
-                  cy={here.y}
+                  cx={ego.x}
+                  cy={ego.y}
                   r={road.trip ? road.trip.size / 35 : mission.marker[wide ? 0 : 1]}
                   fill="black"
                 />

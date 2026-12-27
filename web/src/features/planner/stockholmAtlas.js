@@ -229,8 +229,8 @@ export function createAtlas(repaint) {
 export function mapCamera({ road, ego, car }, width, height, progress) {
   // A chord across the upcoming curve absorbs small steering corrections.
   const span = 5 + ego.speed * 0.45;
-  const rear = worldPose(road, ego.x - span, 0, 0, true);
-  const ahead = worldPose(road, ego.x + span * 1.65, 0, 0, true);
+  const rear = worldPose(road, ego.station - span, 0, 0, true);
+  const ahead = worldPose(road, ego.station + span * 1.65, 0, 0, true);
   const bearing = Math.atan2(ahead.y - rear.y, ahead.x - rear.x);
   const angle = -Math.PI / 2 - bearing;
   const travel = Math.max(0, (progress - 0.22) / 0.78);
@@ -351,12 +351,12 @@ export function drawLabels(ctx, camera, width, height, road, ego, colors) {
     label(name, width / 2 + u, anchor + v);
   }
   if (scale > 1 && !camera.manual) {
-    const leg = road.legs.findLast((l) => l.s <= ego.x);
+    const leg = road.legs.findLast((l) => l.s <= ego.station);
     const street = road.trip
       ? leg.name
-      : ego.x < road.exit
+      : ego.station < road.exit
         ? 'Hammarbytunneln'
-        : ego.x > road.length - 650
+        : ego.station > road.length - 650
           ? 'Johanneshovsbron'
           : leg.name.split(' · ')[0];
     const w = ctx.measureText(street).width;

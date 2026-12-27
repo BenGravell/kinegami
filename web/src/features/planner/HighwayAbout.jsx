@@ -17,8 +17,8 @@ export default function HighwayAbout() {
           selector to start a fresh traffic scene anywhere on the route.
         </Text>
         <Text as="p" display="block" type="body">
-          The orange band with a dark outline shows the car’s planned trajectory. Light grey bands
-          show predicted traffic footprints. Use Scene visibility to show candidate trajectories.
+          The translucent orange band shows the car’s planned trajectory. Light grey bands show
+          predicted traffic footprints. Use Scene visibility to show candidate trajectories.
           Feasible candidate paths use the Guppy color scale, from orange for lower cost through red
           and purple to blue for higher cost. The purple midpoint marks the 64th lowest feasible
           cost when it lies between the best and worst feasible costs. Infeasible paths are blue and
@@ -67,11 +67,12 @@ export default function HighwayAbout() {
           recorded drives. Frenet cubic tries a grid of final speeds and positions.
         </Text>
         <Text as="p" display="block" type="body">
-          Skewed quintic combines 12 speed and distance pairs with three ways to time a lane change,
-          all learned from recorded vehicle motion. Each path lasts five seconds. Skew lets the car
-          move across early to pass or wait for a gap. The next plan carries forward the previous
-          curve’s acceleration. If no path passes the checks, the planner retries with the cubic
-          grid.
+          Skewed quintic chooses a finishing position and speed along the road in Frenet
+          coordinates. It fits a five-second Cartesian curve from the rear axle to that target. The
+          planner uses 12 learned speed and distance pairs and three timings for lane changes. It
+          carries the curve’s acceleration into the next plan and retries with the cubic grid if no
+          path passes the checks. At low speed, it uses the vehicle limits, road speed limit and
+          available lane width to choose two speeds for pulling away along the current heading.
         </Text>
         <Text as="p" display="block" type="body">
           Each planner selects the highest-scoring path that passes both road and traffic checks. If
@@ -82,8 +83,8 @@ export default function HighwayAbout() {
         <Text as="p" display="block" type="body">
           The planner uses the mapped lane count along the route. It favors staying right when clear
           and starts moving back before a lane ends. The planner predicts traffic five seconds ahead
-          at its current speed along the route or across the intersection. The ego executes the
-          first step of its selected path and replans.
+          at its current speed along the route or across the intersection. The ego follows the first
+          step of its selected path and replans.
         </Text>
       </Collapsible>
       <Collapsible

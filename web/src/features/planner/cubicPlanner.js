@@ -1,9 +1,7 @@
-import { vehicleCurvatureLimit } from './roadGeometry.js';
-import { worldPose } from './worldPose.js';
+import { vehicleLimits as limits } from './roadGeometry.js';
+import { projectRoute, routePose, terminalTargets } from './worldPose.js';
 
 const angle = (x) => Math.atan2(Math.sin(x), Math.cos(x));
-
-const limits = { braking: 6, acceleration: 3, lateral: 4, curvature: vehicleCurvatureLimit };
 
 export function cubicAxis(p0, v0, p1, v1, T) {
   const mean = (p1 - p0) / T;
@@ -16,73 +14,20 @@ export function cubicAxis(p0, v0, p1, v1, T) {
   });
 }
 
-// Extend the final tangent for planning only. Playback stops at the finish.
-function routePose(road, s, d = 0, yaw = 0) {
-  const pose = worldPose(road, s, d, yaw);
-  const extra = Math.max(0, s - road.samples.length + 1);
-  pose.x += extra * Math.cos(pose.heading - yaw);
-  pose.y += extra * Math.sin(pose.heading - yaw);
-  return pose;
-}
-
-// Follow the local branch through intersections, starting from the previous station.
-function project(road, x, y, s) {
-  for (let i = 0; i < 8; i++) {
-    const base = routePose(road, s);
-    const normal = worldPose(road, s, 0, 0, true).heading;
-    const dx = x - base.x,
-      dy = y - base.y;
-    const along = dx * Math.cos(normal) + dy * Math.sin(normal);
-    if (Math.abs(along) < 1e-5)
-      return { x: s, y: dy * Math.cos(normal) - dx * Math.sin(normal), heading: base.heading };
-    // A metre of station can cover much less than a metre on an inside bend.
-    const ahead = routePose(road, s + 0.01);
-    const nextNormal = worldPose(road, s + 0.01, 0, 0, true).heading;
-    const nextAlong = (x - ahead.x) * Math.cos(nextNormal) + (y - ahead.y) * Math.sin(nextNormal);
-    s += along / Math.max(0.25, (along - nextAlong) / 0.01);
-  }
-  return null;
-}
-
-// Synthetic highway stations are Cartesian x. Tabulate arc length once per tick.
-function highwayTargets(ego, road, { roadCenter, roadHeading }) {
-  let start = ego.x;
-  for (let i = 0; i < 4; i++) {
-    const h = roadHeading(start, road);
-    start +=
-      ((ego.x - start) * Math.cos(h) + (ego.y - roadCenter(start, road)) * Math.sin(h)) *
-      Math.cos(h);
-  }
-  const xs = [start];
-  return (distance, d) => {
-    while (xs.length <= Math.ceil(distance)) {
-      const x = xs.at(-1);
-      xs.push(x + Math.cos(roadHeading(x + 0.5, road)));
-    }
-    const i = Math.floor(distance);
-    const x = xs[i] + (distance - i) * ((xs[i + 1] ?? xs[i]) - xs[i]);
-    const heading = roadHeading(x, road);
-    return {
-      x: x - d * Math.sin(heading),
-      y: roadCenter(x, road) + d * Math.cos(heading),
-      heading,
-    };
-  };
-}
-
 export function cubicCandidates(bank, ego, road, lanes, geometry) {
   const { frames, sample_rate_hz: hz } = bank;
   const T = (frames - 1) / hz;
   const mapped = !!road?.samples;
-  const start = mapped ? routePose(road, ego.x, ego.y, ego.heading) : ego;
-  const target = mapped
-    ? (ds, d) => routePose(road, ego.x + ds, d)
-    : highwayTargets(ego, road, geometry);
+  const start = ego;
+  const target = terminalTargets(ego, road, geometry);
   const paths = [];
   const low = Math.max(0, ego.speed - limits.braking * T),
     high = ego.speed + limits.acceleration * T;
   const speeds = Array.from({ length: 9 }, (_, i) => low + ((high - low) * i) / 8);
-  const limit = Math.min(high, Math.max(low, road?.limitAt?.(ego.x) ?? geometry.speedLimit));
+  const limit = Math.min(
+    high,
+    Math.max(low, road?.limitAt?.(ego.station ?? ego.x) ?? geometry.speedLimit),
+  );
   speeds[Math.round((8 * (limit - low)) / (high - low))] = limit;
 
   function connect(end, speed, lane, emergency = false) {
@@ -91,9 +36,10 @@ export function cubicCandidates(bank, ego, road, lanes, geometry) {
     const X = cubicAxis(start.x, ego.speed * cos, end.x, speed * Math.cos(end.heading), T);
     const Y = cubicAxis(start.y, ego.speed * sin, end.y, speed * Math.sin(end.heading), T);
     const points = [],
+      worldPoints = [],
       headings = [],
       speeds = [];
-    let station = ego.x,
+    let station = ego.station ?? ego.x,
       heading = start.heading;
     for (let i = 0; i < frames; i++) {
       const t = i / hz;
@@ -127,23 +73,20 @@ export function cubicCandidates(bank, ego, road, lanes, geometry) {
         heading = next;
       } else if (Math.hypot(x.a, y.a) > (i === 0 ? limits.acceleration : limits.braking) + 1e-8)
         return;
-      const pose = mapped && i ? project(road, x.p, y.p, station) : null;
-      if (mapped && i && !pose && !emergency) return;
-      const px = mapped ? (pose?.x ?? station) : x.p;
-      const py = mapped ? (pose?.y ?? points.at(-1)?.[1] ?? ego.y) : y.p;
-      const yaw = angle(heading - (pose?.heading ?? (mapped ? start.heading - ego.heading : 0)));
-      if (
-        !emergency &&
-        (px < station - 1e-6 ||
-          Math.cos(mapped ? yaw : heading - geometry.roadHeading(px, road)) < 0)
-      )
-        return;
+      const [px, py] = mapped
+        ? i
+          ? projectRoute(road, x.p, y.p, station)
+          : [ego.station, ego.lateral]
+        : [x.p, y.p];
+      const reference = mapped ? routePose(road, px).heading : geometry.roadHeading(px, road);
+      if (!emergency && (px < station - 1e-6 || Math.cos(heading - reference) < 0)) return;
       station = px;
       points.push([px, py]);
-      headings.push(angle(yaw - ego.heading));
+      worldPoints.push([x.p, y.p]);
+      headings.push(angle(heading - start.heading));
       speeds.push(v);
     }
-    paths.push({ points, lane, rollout: { headings, speeds }, emergency });
+    paths.push({ points, worldPoints, lane, rollout: { headings, speeds }, emergency });
   }
 
   for (const lane of lanes) {
@@ -153,8 +96,8 @@ export function cubicCandidates(bank, ego, road, lanes, geometry) {
         const ds = (T * (ego.speed + v)) / 2 + residual;
         if (ds < 0) continue;
         for (const offset of [-0.35, 0, 0.35]) connect(target(ds, center + offset), v, lane);
-        if (mapped && residual === 0 && Math.abs(center - ego.y) > 0.5)
-          connect(target(ds, (ego.y + center) / 2), v, lane);
+        if (mapped && residual === 0 && Math.abs(center - ego.lateral) > 0.5)
+          connect(target(ds, (ego.lateral + center) / 2), v, lane);
       }
     }
     if (!speeds.includes(ego.speed)) connect(target(T * ego.speed, center), ego.speed, lane);

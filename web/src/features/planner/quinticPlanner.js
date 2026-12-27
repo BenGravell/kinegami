@@ -1,6 +1,6 @@
-import { worldPose } from './worldPose.js';
-import { axis } from './quinticAxis.js';
-import { vehicleCurvatureLimit } from './roadGeometry.js';
+import { projectRoute, terminalTargets, worldPose } from './worldPose.js';
+import { axis, duration } from './quinticAxis.js';
+import { laneTrackingMargin, vehicleLimits as limits } from './roadGeometry.js';
 import terminalStates from './terminalStates.json' with { type: 'json' };
 
 const angle = (v) => Math.atan2(Math.sin(v), Math.cos(v));
@@ -30,114 +30,161 @@ function* lateralTargets(lanes, { laneWidth: width, outerClearance }) {
   }
 }
 
-// Mapped roads store metres along the reference line and heading relative to it.
-// Synthetic roads store Cartesian x, y and absolute heading.
-function roadFrame(road, geometry) {
-  if (!road?.samples)
-    return {
-      heading: (s) => geometry.roadHeading(s, road),
-      center: (s) => geometry.roadCenter(s, road),
-      scale: (s) => Math.cos(geometry.roadHeading(s, road)),
-    };
-  return {
-    heading: (s) => worldPose(road, s).heading,
-    center: () => 0,
-    // Measure the local lane, including the offset of the reference lane itself.
-    scale: (s, d) => {
-      const end = road.samples.length - 1;
-      if (s >= end) return 1;
-      const lo = Math.max(0, s - 0.5),
-        hi = Math.min(end, s + 0.5);
-      const a = worldPose(road, lo, d),
-        b = worldPose(road, hi, d);
-      return (hi - lo) / Math.max(0.25 * (hi - lo), Math.hypot(b.x - a.x, b.y - a.y));
-    },
-  };
-}
 export function quinticCandidates(bank, ego, road, lanes, geometry) {
   const hz = bank.sample_rate_hz;
-  if (bank.frames !== 5 * hz + 1) return [];
+  if (bank.frames !== duration * hz + 1) return [];
   const mapped = !!road?.samples;
-  const frame = roadFrame(road, geometry);
-  const h0 = frame.heading(ego.x);
-  const d0 = ego.y - frame.center(ego.x);
-  const yaw = mapped ? ego.heading : ego.heading - h0;
-  // On the synthetic graph, d is a vertical offset rather than a normal distance.
-  const forward = mapped
-    ? ego.speed * Math.cos(yaw)
-    : (ego.speed * Math.cos(ego.heading)) / Math.cos(h0);
-  const lateral = (ego.speed * Math.sin(yaw)) / (mapped ? 1 : Math.cos(h0));
-  const limit = road?.limitAt?.(ego.x) ?? geometry.speedLimit;
+  const station = ego.station ?? ego.x;
+  const targetPose = terminalTargets(ego, road, geometry);
+  const origin = targetPose(0, 0);
+  // A fixed Cartesian basis aligned with the starting lane lets us skew
+  // the lateral polynomial independently, even when the map is rotated.
+  const cos = Math.cos(origin.heading);
+  const sin = Math.sin(origin.heading);
+  const forward = ego.speed * Math.cos(ego.heading - origin.heading);
+  const lateralSpeed = ego.speed * Math.sin(ego.heading - origin.heading);
+  const d0 = ego.lateral ?? (ego.y - origin.y) * cos - (ego.x - origin.x) * sin;
+  const acceleration = ego.quintic ?? { x: 0, y: 0 };
+  const across = acceleration.y * cos - acceleration.x * sin;
+  const limit = road?.limitAt?.(station) ?? geometry.speedLimit;
   const anchors = [...new Set([forward, limit, 0])].map((speed) => [speed - forward, 0]);
   const proposals = [...anchors, ...terminalStates.longitudinal];
   const paths = [];
-  const longitudinal = [];
-  for (const [index, [dv, residual]] of proposals.entries()) {
-    const w = Math.max(0, forward + dv);
-    const distance = 2.5 * (forward + w) + residual;
-    if (distance < 0) continue;
-    const curve = axis(0, forward, ego.quintic?.along ?? 0, distance, w);
-    const samples = Array.from({ length: bank.frames }, (_, i) => curve(i / hz));
-    if (samples.every((p, i) => p.v >= -1e-7 && (!i || p.p >= samples[i - 1].p - 1e-7)))
-      longitudinal.push({ samples, profile: index - anchors.length });
-  }
   for (const { lane, target, offset } of lateralTargets(lanes, geometry)) {
     const settled =
-      Math.abs(target - d0) < 1e-6 &&
-      Math.abs(lateral) < 1e-6 &&
-      Math.abs(ego.quintic?.across ?? 0) < 1e-6;
+      Math.abs(target - d0) < 1e-6 && Math.abs(lateralSpeed) < 1e-6 && Math.abs(across) < 1e-6;
     const skews = settled ? [0] : terminalStates.skew;
-    for (const [phase, skew] of skews.entries()) {
-      const curve = axis(d0, lateral, ego.quintic?.across ?? 0, target, 0, skew);
-      const offsets = Array.from({ length: bank.frames }, (_, i) => curve(i / hz));
-      // Keep every timing at lane centers and for cruise, limit and stop.
-      // Elsewhere rotate timing so every learned speed appears at every offset.
-      for (const { samples, profile } of longitudinal) {
+    for (const [index, [dv, residual]] of proposals.entries()) {
+      const speed = Math.max(0, forward + dv);
+      const distance = (duration * (forward + speed)) / 2 + residual;
+      if (distance < 0) continue;
+      const profile = index - anchors.length;
+      for (const [phase, skew] of skews.entries()) {
+        // Keep every timing at lane centers and for cruise, limit and stop.
         if (offset && profile >= 0 && (profile + offset - phase) % skews.length !== 0) continue;
-        connect(samples, offsets, lane, skew);
+        sample({ distance, lateral: target, speed }, lane, skew, acceleration);
+      }
+    }
+  }
+
+  const cornerSpeed = Math.sqrt(limits.lateral / limits.curvature);
+  if (mapped && ego.speed < cornerSpeed) {
+    // At rest, accelerate along the wheels. Choose the terminal lateral
+    // displacement that cancels the transverse cubic coefficient (initial jerk).
+    const c = Math.cos(ego.heading);
+    const s = Math.sin(ego.heading);
+    const transverse = acceleration.y * c - acceleration.x * s;
+    const laneCenter = (lane) => (lane * geometry.laneWidth) / 2;
+    const lane = lanes.reduce((nearest, candidate) =>
+      Math.abs(d0 - laneCenter(candidate)) < Math.abs(d0 - laneCenter(nearest))
+        ? candidate
+        : nearest,
+    );
+    const center = laneCenter(lane);
+    const target = (speed) => {
+      const distance = (duration * (ego.speed + speed)) / 2;
+      const endStation = station + distance;
+      const end = road.samples[Math.min(road.samples.length - 1, Math.round(endStation))];
+      if (lane < -2 * (end.lanes - 1) || speed > road.limitAt?.(endStation)) return;
+      const clearance = end.lanes === 1 ? laneTrackingMargin : geometry.outerClearance;
+      const base = targetPose(distance, 0);
+      const tangent = worldPose(road, station + distance, 0, 0, true).heading;
+      const normal = Math.cos(tangent - ego.heading);
+      if (normal <= 0) return;
+      const shift = (base.y - ego.y) * c - (base.x - ego.x) * s;
+      const endVelocity = speed * Math.sin(base.heading - ego.heading);
+      const displacement = (3 * duration ** 2 * transverse + 8 * duration * endVelocity) / 20;
+      const lateral = (displacement - shift) / normal;
+      if (Math.abs(lateral - center) > clearance) return;
+      return { distance, lateral, speed };
+    };
+    // A linear taper to zero acceleration gives Δv = a₀ T / 2.
+    let low = ego.speed;
+    let high = Math.min(cornerSpeed, limit, ego.speed + (limits.acceleration * duration) / 2);
+    if (!target(high)) {
+      // Refine the upper speed estimate against the terminal lane and speed limit.
+      while (high - low > 0.01) {
+        const mid = (low + high) / 2;
+        if (target(mid)) low = mid;
+        else high = mid;
+      }
+      high = low;
+    }
+    if (high > ego.speed) {
+      for (const speed of [(ego.speed + high) / 2, high]) {
+        const terminal = target(speed);
+        if (!terminal) continue;
+        const initial = (2 * (speed - ego.speed)) / duration;
+        sample(terminal, lane, 0, ego.quintic ?? { x: initial * c, y: initial * s });
       }
     }
   }
   return paths;
 
-  function connect(samples, offsets, lane, skew) {
-    const points = [[ego.x, ego.y]],
-      speeds = [ego.speed],
-      headings = [0];
-    let station = ego.x,
-      heading = h0 + yaw;
+  function sample(terminal, lane, skew, { x: ax, y: ay }) {
+    const { distance, lateral, speed } = terminal;
+    const end = targetPose(distance, lateral);
+    const dx = end.x - ego.x;
+    const dy = end.y - ego.y;
+    const turn = end.heading - origin.heading;
+    const X = axis(0, forward, ax * cos + ay * sin, dx * cos + dy * sin, speed * Math.cos(turn));
+    const Y = axis(
+      0,
+      lateralSpeed,
+      ay * cos - ax * sin,
+      dy * cos - dx * sin,
+      speed * Math.sin(turn),
+      skew,
+    );
+    const worldPoints = [[ego.x, ego.y]];
+    const points = mapped ? [[station, d0]] : worldPoints;
+    const speeds = [ego.speed];
+    const headings = [0];
+    let heading = ego.heading;
+    let quintic;
     for (let i = 1; i < bank.frames; i++) {
-      const delta = samples[i].p - samples[i - 1].p;
-      const d = offsets[i].p;
-      station += delta * frame.scale(station + delta / 2, (d + offsets[i - 1].p) / 2);
-      const h = frame.heading(station);
-      const u = samples[i].v + (mapped ? 0 : offsets[i].v * Math.sin(h));
-      const v = offsets[i].v * (mapped ? 1 : Math.cos(h));
-      const speed = Math.hypot(u, v);
-      const next = speed < 1e-6 ? heading : h + Math.atan2(v, u);
+      const x = X(i / hz);
+      const y = Y(i / hz);
+      const vx = x.v * cos - y.v * sin;
+      const vy = x.v * sin + y.v * cos;
+      const speed = Math.hypot(vx, vy);
+      const next = speed < 1e-6 ? heading : Math.atan2(vy, vx);
       const turn = angle(next - heading);
       const acceleration = (speed - speeds[i - 1]) * hz;
       const mean = (speed + speeds[i - 1]) / 2;
       if (
-        u < -1e-7 ||
-        acceleration < -6.000001 ||
-        acceleration > 3.000001 ||
-        Math.abs(turn) * hz > vehicleCurvatureLimit * Math.max(speed, speeds[i - 1]) + 1e-5 ||
-        Math.abs(turn) * hz * mean > 4.000001
+        acceleration < -limits.braking - 1e-6 ||
+        acceleration > limits.acceleration + 1e-6 ||
+        Math.abs(turn) * hz > limits.curvature * Math.max(speed, speeds[i - 1]) + 1e-5 ||
+        Math.abs(turn) * hz * mean > limits.lateral + 1e-6
       )
         return;
-      points.push([station, frame.center(station) + d]);
+      const px = ego.x + x.p * cos - y.p * sin;
+      const py = ego.y + x.p * sin + y.p * cos;
+      worldPoints.push([px, py]);
+      const previous = points[i - 1][0];
+      if (mapped) {
+        points.push(
+          i === bank.frames - 1
+            ? [station + terminal.distance, terminal.lateral]
+            : projectRoute(road, px, py, previous),
+        );
+      }
+      if (points[i][0] < previous - 1e-6) return;
+      if (i === 1) quintic = { x: x.a * cos - y.a * sin, y: x.a * sin + y.a * cos };
       speeds.push(speed);
-      headings.push(angle(next - (mapped ? h : 0) - ego.heading));
+      headings.push(angle(next - ego.heading));
       heading = next;
     }
     paths.push({
       points,
+      worldPoints,
+      terminal,
       lane,
       skew,
       rollout: { speeds, headings },
       emergency: false,
-      quintic: { along: samples[1].a, across: offsets[1].a },
+      quintic,
     });
   }
 }

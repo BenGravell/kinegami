@@ -1,7 +1,9 @@
-// Five seconds, in road coordinates. The terminal velocity is w and acceleration is zero.
+// Five seconds along a fixed Cartesian axis. The terminal velocity is w and acceleration is zero.
 // k is the log ratio of early to late progress odds. k=0 gives ordinary time.
+export const duration = 5;
+
 export function axis(p, v, a, end, w, k = 0) {
-  const T = 5,
+  const T = duration,
     r = Math.exp(k);
   // Convert physical boundary derivatives to derivatives wrt warped phase z.
   const b = (T * v) / r,

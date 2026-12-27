@@ -84,7 +84,7 @@ export default function useMissionPlayback(bank, running, draw) {
     }
     function search() {
       const { road, ego } = clock.current;
-      const start = Math.min(road.length, Math.floor(ego.x));
+      const start = Math.min(road.length, Math.floor(ego.station));
       const join = Math.min(road.length, start + Math.ceil(14 + ego.speed * 2));
       // A tap on the committed approach simply shortens the current drive.
       let finish,
@@ -115,7 +115,7 @@ export default function useMissionPlayback(bank, running, draw) {
         // A slow device may have driven past the proposed splice while searching.
         if (
           join < road.length &&
-          clock.current.ego.x + 5 + clock.current.ego.speed > join &&
+          clock.current.ego.station + 5 + clock.current.ego.speed > join &&
           !clock.current.complete
         ) {
           search();
@@ -193,7 +193,7 @@ export default function useMissionPlayback(bank, running, draw) {
       }
       if (data.plan) preparePlan(data.plan);
       data.road = clock.current.road;
-      data.complete = data.ego.x >= data.road.length;
+      data.complete = data.ego.station >= data.road.length;
       if (!clock.next) {
         clock.next = data;
         worker.postMessage(null);

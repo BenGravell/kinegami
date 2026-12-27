@@ -1,5 +1,13 @@
 export const vehicleCurvatureLimit = 0.2;
+export const vehicleLimits = {
+  braking: 6,
+  acceleration: 3,
+  lateral: 4,
+  curvature: vehicleCurvatureLimit,
+};
 
+// Leave room for the front corners when tracking a single lane.
+export const laneTrackingMargin = 0.45;
 export const minimumInnerRadius = 7;
 export const junctionWidth = 4.8;
 

@@ -1,3 +1,5 @@
+import { laneTrackingMargin } from './roadGeometry.js';
+import { projectRoute, worldPose } from './worldPose.js';
 import { quinticCandidates } from './quinticPlanner.js';
 import { cubicCandidates } from './cubicPlanner.js';
 import { continuousSpeedCoefficients } from '../../model/continuousSpeed.js';
@@ -144,6 +146,7 @@ export function idmAcceleration(car, leader) {
 }
 
 export function stepTraffic(traffic, dt, ego, road) {
+  if (ego?.station !== undefined) ego = { x: ego.station, y: ego.lateral, speed: ego.speed };
   const scheduled = traffic.map((car) => ({ ...car }));
   for (let index = 0; index < scheduled.length; index++) {
     const car = scheduled[index];
@@ -241,24 +244,32 @@ export function predictTraffic(car, frames, rate, road) {
   });
 }
 
+// Aim at a point on the actual lane, including the lateral shift at merges.
+function laneCurvature(road, station, lateral, x, y, heading, lookahead) {
+  const target = worldPose(road, station + lookahead, lateral);
+  const dx = target.x - x;
+  const dy = target.y - y;
+  return (2 * (dy * Math.cos(heading) - dx * Math.sin(heading))) / Math.max(1, dx * dx + dy * dy);
+}
+
 // Fit a feedback road-following rollout in the bank's four curvature modes.
 export function roadFollowingCoefficients(bank, ego, lane, road) {
   const { modes, offset } = bank.decoder;
   const limit = bank.speed_model.curvature_limit_per_m ?? Infinity;
   const lookahead = Math.max(12, ego.speed * 1.5);
   const normal = Array.from({ length: 4 }, () => Array(5).fill(0));
-  let { x, y, heading } = ego;
+  let { x, y, heading, station } = ego;
+  const lateral = (lane * laneWidth) / 2;
   for (let t = 0; t < bank.frames - 1; t++) {
-    const lateralError = y - roadCenter(x, road) - (lane * laneWidth) / 2;
-    const desiredHeading = roadHeading(x, road) - Math.atan2(lateralError, lookahead);
-    const headingError = Math.atan2(
-      Math.sin(desiredHeading - heading),
-      Math.cos(desiredHeading - heading),
-    );
-    const curvature = Math.max(
-      -limit,
-      Math.min(limit, roadCurvature(x, road) + (2 * Math.sin(headingError)) / lookahead),
-    );
+    let steer;
+    if (road?.samples) {
+      steer = laneCurvature(road, station, lateral, x, y, heading, lookahead);
+    } else {
+      const error = y - roadCenter(x, road) - lateral;
+      const desiredHeading = roadHeading(x, road) - Math.atan2(error, lookahead);
+      steer = roadCurvature(x, road) + (2 * Math.sin(desiredHeading - heading)) / lookahead;
+    }
+    const curvature = Math.max(-limit, Math.min(limit, steer));
     const basis = modes.slice(4, 8).map((mode) => mode[2 * t + 1]);
     for (let i = 0; i < 4; i++) {
       for (let j = 0; j < 4; j++) normal[i][j] += basis[i] * basis[j];
@@ -269,6 +280,7 @@ export function roadFollowingCoefficients(bank, ego, lane, road) {
     x += distance * Math.cos(heading + turn / 2);
     y += distance * Math.sin(heading + turn / 2);
     heading += turn;
+    if (road?.samples) [station] = projectRoute(road, x, y, station + distance);
   }
   // Pivoted elimination solves the four-variable least-squares system.
   for (let i = 0; i < 4; i++) {
@@ -297,27 +309,38 @@ function limitCombinedCurvature(bank, coefficients) {
   return coefficients.map((value, i) => (i < 4 ? value : value * scale));
 }
 
+function mapRollout(ego, road, rollout, previous) {
+  const cos = Math.cos(ego.heading);
+  const sin = Math.sin(ego.heading);
+  const worldPoints = previous?.worldPoints ?? [];
+  const points = road?.samples ? (previous?.points ?? []) : worldPoints;
+  for (let i = 0; i < rollout.points.length; i++) {
+    const [x, y] = rollout.points[i];
+    const point = (worldPoints[i] ??= [0, 0]);
+    point[0] = ego.x + x * cos - y * sin;
+    point[1] = ego.y + x * sin + y * cos;
+    if (road?.samples) {
+      points[i] = i
+        ? projectRoute(road, point[0], point[1], points[i - 1][0], points[i])
+        : [ego.station, ego.lateral];
+    }
+  }
+  return { points, worldPoints, rollout };
+}
+
 function actionCandidates(bank, ego, road, workspace, lanes) {
   const rows = continuousSpeedCoefficients(bank, ego.speed, 64);
   const baselines = lanes.map((lane) => ({
     lane,
     coefficients: roadFollowingCoefficients(bank, ego, lane, road),
   }));
-  const cos = Math.cos(ego.heading);
-  const sin = Math.sin(ego.heading);
   let slot = 0;
   const makePath = (coefficients) => {
     const previous = workspace?.[slot]?.points.length === bank.frames ? workspace[slot] : null;
     const rollout = rolloutCoefficients(bank, coefficients, ego.speed, Infinity, previous?.rollout);
-    const points = previous?.points ?? [];
-    for (let i = 0; i < rollout.points.length; i++) {
-      const [x, y] = rollout.points[i];
-      const point = (points[i] ??= [0, 0]);
-      point[0] = ego.x + x * cos - y * sin;
-      point[1] = ego.y + x * sin + y * cos;
-    }
-    if (workspace) workspace[slot++] = { rollout, points };
-    return { points, rollout, coefficients };
+    const path = mapRollout(ego, road, rollout, previous);
+    if (workspace) workspace[slot++] = path;
+    return { ...path, coefficients };
   };
   const candidates = baselines.flatMap(({ lane, coefficients: baseline }) =>
     rows.flatMap((row) =>
@@ -345,8 +368,13 @@ function actionCandidates(bank, ego, road, workspace, lanes) {
 }
 
 export function planHighway(bank, ego, traffic, road, workspace, planner = 'legendre') {
+  // Accept a route-relative starting pose for standalone planner calls.
+  if (road?.samples && ego.station === undefined) {
+    ego = { ...ego, station: ego.x, lateral: ego.y, ...worldPose(road, ego.x, ego.y, ego.heading) };
+  }
+  const start = ego.station ?? ego.x;
   const lanes = road?.samples
-    ? Array.from({ length: sampleAt(road, ego.x).lanes }, (_, i) => 0 - 2 * i)
+    ? Array.from({ length: sampleAt(road, start).lanes }, (_, i) => 0 - 2 * i)
     : [-1, 1];
   const geometry = { roadCenter, roadHeading, laneWidth, outerClearance, speedLimit };
   const { paths, baselines } =
@@ -383,17 +411,25 @@ export function planHighway(bank, ego, traffic, road, workspace, planner = 'lege
     let roadInfeasible = false;
     let trafficInfeasible = false;
     let nextStepOnRoad = true;
+    const projectedBody = [0, 0];
     for (let i = 0; i < points.length; i++) {
-      const [rearX, rearY] = points[i];
+      const [rearX, rearY] = path.worldPoints[i];
       const heading = ego.heading + path.rollout.headings[i];
-      const x = rearX + carCenterOffset * Math.cos(heading);
-      const y = rearY + carCenterOffset * Math.sin(heading);
+      const bodyX = rearX + carCenterOffset * Math.cos(heading);
+      const bodyY = rearY + carCenterOffset * Math.sin(heading);
+      const [x, y] = road?.samples
+        ? projectRoute(road, bodyX, bodyY, points[i][0] + carCenterOffset, projectedBody)
+        : [bodyX, bodyY];
       const center = roadCenter(x, road);
       const offset = y - center;
       const sample = road?.samples && sampleAt(road, x);
       const outside = boundaryOffset(sample, offset);
       roadInfeasible ||= outside > outerClearance + boundaryTolerance;
-      if (!roadInfeasible && road?.onPavement && !road.onPavement(rearX, rearY, heading)) {
+      if (
+        !roadInfeasible &&
+        road?.onWorldPavement &&
+        !road.onWorldPavement(rearX, rearY, heading, points[i][0])
+      ) {
         roadInfeasible = true;
         roadPenalty += 25000;
       }
@@ -405,7 +441,7 @@ export function planHighway(bank, ego, traffic, road, workspace, planner = 'lege
         // Penalize sharp lateral accelerations, especially on two-lane moves.
         if (i > 0 && i + 1 < points.length) {
           const acceleration =
-            (points[i + 1][1] - 2 * rearY + points[i - 1][1]) * bank.sample_rate_hz ** 2;
+            (points[i + 1][1] - 2 * points[i][1] + points[i - 1][1]) * bank.sample_rate_hz ** 2;
           roadPenalty += 0.08 * Math.max(0, Math.abs(acceleration) - 2.5) ** 2;
         }
         // Prefer a centred, right-hand lane once there is room to return.
@@ -415,7 +451,12 @@ export function planHighway(bank, ego, traffic, road, workspace, planner = 'lege
           (0.026 * Math.abs(offset)) / laneWidth;
       } else {
         roadPenalty +=
-          25000 * Math.max(0, Math.abs(offset) - (road?.samples ? 0.45 : roadHalfWidth - 1.5)) ** 2;
+          25000 *
+          Math.max(
+            0,
+            Math.abs(offset) - (road?.samples ? laneTrackingMargin : roadHalfWidth - 1.5),
+          ) **
+            2;
       }
       for (let actor = 0; actor < bodyPredictions.length; actor++) {
         if (i >= bodyPredictions[actor].length) continue;
@@ -434,13 +475,13 @@ export function planHighway(bank, ego, traffic, road, workspace, planner = 'lege
         if (
           sample?.lanes > 1 &&
           lateral < -2.3 &&
-          traffic[actor]?.x > ego.x &&
+          traffic[actor]?.x > start &&
           path.rollout.speeds[i] > traffic[actor].speed
         )
           trafficPenalty += 0.35;
       }
     }
-    const progress = points.at(-1)[0] - ego.x;
+    const progress = points.at(-1)[0] - start;
     // Strongly discourage sustained speeding while leaving safety penalties dominant.
     const speeds = path.rollout.speeds;
     const speedLimitPenalty =
@@ -522,8 +563,10 @@ export function stepHighway(bank, state, workspace, planner) {
   const { road } = state;
   const plan = planHighway(bank, state.ego, state.traffic, road, workspace, planner);
   const { points, rollout } = plan.best;
-  const [x, y] = points[1];
-  const heading = state.ego.heading + rollout.headings[1];
+  const [station, lateral] = points[1];
+  const [x, y] = plan.best.worldPoints[1];
+  const turn = rollout.headings[1];
+  const heading = state.ego.heading + turn;
   const dt = 1 / bank.sample_rate_hz;
   const speed = rollout.speeds[1];
   const ego = {
@@ -531,9 +574,10 @@ export function stepHighway(bank, state, workspace, planner) {
     y,
     heading,
     speed,
+    ...(road?.samples && { station, lateral }),
     ...(plan.best.quintic && { quintic: plan.best.quintic }),
     longitudinalAcceleration: (speed - state.ego.speed) / dt,
-    lateralAcceleration: (((state.ego.speed + speed) / 2) * (heading - state.ego.heading)) / dt,
+    lateralAcceleration: (((state.ego.speed + speed) / 2) * turn) / dt,
   };
   const traffic = stepTraffic(state.traffic, dt, state.ego, road);
   for (const [index, car] of traffic.entries()) {
@@ -547,7 +591,10 @@ export function stepHighway(bank, state, workspace, planner) {
       car.x = newX;
     }
   }
-  const [bodyX, bodyY] = carBodyCenter(x, y, heading);
+  const center = carBodyCenter(x, y, heading);
+  const [bodyX, bodyY] = road?.samples
+    ? projectRoute(road, ...center, station + carCenterOffset)
+    : center;
   const collisions = traffic.flatMap((car) => {
     const observed = trafficPose(car, road);
     const [actorX, actorY] = carBodyCenter(observed.x, observed.y, observed.heading);
@@ -564,7 +611,10 @@ export function stepHighway(bank, state, workspace, planner) {
   }
   const offset = bodyY - roadCenter(bodyX, road);
   const outside = boundaryOffset(road?.samples && sampleAt(road, bodyX), offset);
-  if (outside > outerClearance + boundaryTolerance || road?.onPavement?.(x, y, heading) === false) {
+  if (
+    outside > outerClearance + boundaryTolerance ||
+    road?.onWorldPavement?.(x, y, heading, station) === false
+  ) {
     collisions.push({
       x: bodyX,
       y: roadCenter(bodyX, road) + Math.sign(offset) * roadHalfWidth,
@@ -575,7 +625,7 @@ export function stepHighway(bank, state, workspace, planner) {
     ego,
     road,
     traffic,
-    distance: Math.max(0, x),
+    distance: Math.max(0, station),
     collision: collisions.length > 0,
     collisions,
     plan,

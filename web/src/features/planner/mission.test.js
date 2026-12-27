@@ -40,7 +40,7 @@ test('Stockholm mission travels from Route 75 through Slakthusområdet to Hammar
   // Stop on Johanneshovsbron just after crossing its north edge.
   assert.ok(Math.hypot(finish.x - 2711.7, finish.y + 361.1) < 5);
   assert.ok(stockholmRoute.samples.length > stockholmRoute.length + 100);
-  assert.equal(startMission(legs.length - 1, 'stockholm').ego.x, merge);
+  assert.equal(startMission(legs.length - 1, 'stockholm').ego.station, merge);
   assert.equal(startMission(legs.length, 'stockholm').complete, true);
   let state = startMission(0, 'stockholm');
   assert.equal(state.road, stockholmRoute);
@@ -50,13 +50,36 @@ test('Stockholm mission travels from Route 75 through Slakthusområdet to Hammar
   }
   assert.ok(state.distance >= exit);
   let final = startMission(legs.length - 1, 'stockholm');
-  final.ego.x = stockholmRoute.length - 15;
+  final.ego.station = stockholmRoute.length - 15;
+  Object.assign(final.ego, worldPose(final.road, final.ego.station));
   final.traffic = [];
   for (let i = 0; i < 50 && !final.complete; i++) final = stepMission(bank, final);
   assert.ok(final.complete);
   assert.equal(final.distance, stockholmRoute.length);
-  assert.equal(final.ego.x, stockholmRoute.length);
+  assert.equal(final.ego.station, stockholmRoute.length);
   assert.equal(final.ego.speed, 0);
+});
+
+test('the rear axle follows Cartesian kinematics through the shifting Nynäsvägen lane', () => {
+  const initial = startMission(11);
+  const station = 4870;
+  const { road } = initial;
+  const ego = { ...worldPose(road, station), station, lateral: 0, speed: 20 };
+  let state = { ...initial, ego, traffic: [] };
+  const workspace = [];
+  for (let i = 0; i < 15; i++) {
+    const before = state.ego;
+    state = stepMission(bank, state, workspace);
+    const after = state.ego;
+    const dt = 1 / bank.sample_rate_hz;
+    const distance = ((before.speed + after.speed) * dt) / 2;
+    const heading = (before.heading + after.heading) / 2;
+    assert.ok(Math.abs(after.x - before.x - distance * Math.cos(heading)) < 1e-9);
+    assert.ok(Math.abs(after.y - before.y - distance * Math.sin(heading)) < 1e-9);
+    assert.ok(after.station > before.station);
+    assert.deepEqual([after.x, after.y], state.plan.best.worldPoints[1]);
+  }
+  assert.ok(state.ego.station > 4890);
 });
 
 test('traffic and time advance after arrival while the car stays at the destination', () => {
@@ -127,7 +150,7 @@ function distanceToStreet({ x, y }, streets) {
 }
 
 function assertOnPavement({ road, ego }, streets) {
-  const { x, y, heading } = worldPose(road, ego.x, ego.y, ego.heading);
+  const { x, y, heading } = ego;
   for (const longitudinal of [-rearOverhang, carLength - rearOverhang]) {
     for (const lateral of [-carWidth / 2, carWidth / 2]) {
       const corner = {
@@ -136,7 +159,7 @@ function assertOnPavement({ road, ego }, streets) {
       };
       assert.ok(
         streets.some((street) => distanceToStreet(corner, [street]) <= streetWidth(street) / 2),
-        `${road.mission}: vehicle clips the curb at ${ego.x} m`,
+        `${road.mission}: vehicle clips the curb at ${ego.station} m`,
       );
     }
   }
@@ -149,13 +172,13 @@ test('the car stays within the paved Hallvägen to Slakthusgatan turn', () => {
     ({ name, oneWay }) => !oneWay && ['Hallvägen', 'Slakthusgatan'].includes(name),
   );
   let state = startMission(junctionLeg - 1, 'stockholm');
-  for (let i = 0; i < 400 && state.ego.x < junction + 15; i++) {
+  for (let i = 0; i < 400 && state.ego.station < junction + 15; i++) {
     state = stepMission(bank, state);
-    if (state.ego.x < junction - 15) continue;
+    if (state.ego.station < junction - 15) continue;
     assertOnPavement(state, streets);
     assert.equal(state.collision, false);
   }
-  assert.ok(state.ego.x >= junction + 15);
+  assert.ok(state.ego.station >= junction + 15);
 });
 
 test('Stockholm neighborhood traffic forms queues, yields to crossing cars and forces ego to wait', () => {
@@ -169,14 +192,14 @@ test('Stockholm neighborhood traffic forms queues, yields to crossing cars and f
   let nearLimitFrames = 0;
   let peakTraffic = 0;
   let peakCrossing = 0;
-  for (let i = 0; i < 6000 && state.ego.x < end; i++) {
+  for (let i = 0; i < 6000 && state.ego.station < end; i++) {
     state = stepMission(bank, state);
     const crossing = crossingTraffic(state.road);
     peakTraffic = Math.max(peakTraffic, state.traffic.length);
     peakCrossing = Math.max(peakCrossing, crossing.length);
     if (state.ego.speed < 0.25) stoppedFrames++;
     if (state.ego.speed < 2) {
-      const { x } = state.ego;
+      const { station: x } = state.ego;
       const crossingOccupied = crossing.some(
         (car) => Math.abs(car.y) < 4 && car.x > x && car.x - x < 15,
       );
@@ -207,7 +230,7 @@ test('Stockholm neighborhood traffic forms queues, yields to crossing cars and f
   assert.ok(crossSlowFrames >= 0.5 * bank.sample_rate_hz, 'ego yields while cross traffic passes');
   assert.ok(nearLimitFrames >= 5 * bank.sample_rate_hz, 'traffic reaches the local speed limit');
   assert.ok(stoppedFrames <= 40 * bank.sample_rate_hz);
-  assert.ok(state.ego.x >= end, 'ego resumes through the neighborhood');
+  assert.ok(state.ego.station >= end, 'ego resumes through the neighborhood');
 });
 
 test('the approach stays in the right lane and clears the narrowing ramp entrance', () => {
@@ -237,15 +260,16 @@ test('all four corners stay on the freeway or ramp through both exits', () => {
       ({ kind }) => kind === 'motorway' || kind === 'motorway_link',
     );
     let state = startMission(0, road.mission);
-    state.ego.x = road.exit - 40;
-    state.ego.speed = road.limitAt(state.ego.x);
+    state.ego.station = road.exit - 40;
+    Object.assign(state.ego, worldPose(road, state.ego.station));
+    state.ego.speed = road.limitAt(state.ego.station);
     state.traffic = [];
-    for (let i = 0; i < 150 && state.ego.x < road.exit + 80; i++) {
+    for (let i = 0; i < 150 && state.ego.station < road.exit + 80; i++) {
       state = stepMission(bank, state);
       assertOnPavement(state, streets);
       assert.equal(state.collision, false);
     }
-    assert.ok(state.ego.x >= road.exit + 80);
+    assert.ok(state.ego.station >= road.exit + 80);
   }
 });
 
@@ -261,12 +285,13 @@ test('the mapped freeway planner overtakes slow traffic and lines up for the ram
         [0, -2, -4],
       );
     assert.equal(state.collision, false, 'contact at step ' + i);
-    if (state.ego.x < lead.x + lead.speed * state.time && state.ego.y < -2.5) movedLeft = true;
+    if (state.ego.station < lead.x + lead.speed * state.time && state.ego.lateral < -2.5)
+      movedLeft = true;
   }
   assert.ok(movedLeft);
   assert.ok(state.passes >= 2);
   assert.ok(state.distance >= state.road.exit);
-  assert.ok(Math.abs(state.ego.y) < 0.45);
+  assert.ok(Math.abs(state.ego.lateral) < 0.45);
   assert.equal(state.plan.baselines.length, 1);
 });
 
