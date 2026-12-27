@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { city, cityBounds, roundedTrip, snapRoad, routeTrip, visibleCorners } from './city.js';
 import { stockholmRoute, worldPose, customRoute } from './mission.js';
 import corners from './atlas/city/corners.json' with { type: 'json' };
-import { roadCurvatureLimit, withinCurvatureLimit } from './roadGeometry.js';
+import { junctionWidth, minimumInnerRadius, withinCurvatureLimit } from './roadGeometry.js';
 
-test('Stockholm centerline and driving lane stay within a ten metre radius limit', () => {
-  assert.equal(roadCurvatureLimit, 0.1);
+test('Stockholm bends have at least seven metres of inner radius', () => {
+  assert.equal(minimumInnerRadius, 7);
   assert.ok(withinCurvatureLimit(stockholmRoute.samples));
   for (const centered of [true, false]) {
     let p = worldPose(stockholmRoute, 0, 0, 0, centered);
@@ -15,7 +15,8 @@ test('Stockholm centerline and driving lane stay within a ten metre radius limit
       const turn = q.heading - p.heading;
       const k =
         Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) / Math.hypot(q.x - p.x, q.y - p.y);
-      assert.ok(k <= 0.1, `station ${i} curvature ${k}`);
+      const halfWidth = centered ? stockholmRoute.samples[i].halfWidth : junctionWidth / 2;
+      assert.ok(1 / k - halfWidth >= minimumInnerRadius, `station ${i} curvature ${k}`);
       p = q;
     }
   }
@@ -37,7 +38,7 @@ test('generated Stockholm turn audit covers every directed non-reversing pair', 
   assert.equal(corners.summary.roads, city.streets.length);
   assert.equal(corners.summary.turns, turns);
   assert.equal(corners.summary.blocked, corners.blocked.length);
-  assert.ok(corners.summary.max <= roadCurvatureLimit);
+  assert.ok(corners.summary.minRadius >= minimumInnerRadius);
 });
 
 test('a restricted hairpin cannot be selected through partial origin and destination edges', () => {

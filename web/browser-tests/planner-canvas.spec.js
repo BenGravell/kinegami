@@ -66,6 +66,7 @@ test('planner layers repaint independently while paused and after resizing', asy
   await play.click();
   const distance = page.locator('.highway-distance .highway-kpi-copy strong').first();
   await expect(distance).not.toHaveText('0 m');
+  await expect(page.locator('.highway-cost-dots')).toHaveAttribute('data-count', /^[1-9]\d*$/);
   await play.click();
   const paused = await distance.textContent();
   const drawer = page.locator('.highway-visibility-drawer');
@@ -78,7 +79,7 @@ test('planner layers repaint independently while paused and after resizing', asy
     'false',
   );
   for (const name of [
-    'Stockholm map',
+    'Scenery',
     'Grid',
     'Ego',
     'Planned trajectory',

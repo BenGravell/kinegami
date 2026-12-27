@@ -1,14 +1,17 @@
 export const vehicleCurvatureLimit = 0.2;
 
-export const roadCurvatureLimit = vehicleCurvatureLimit / 2;
+export const minimumInnerRadius = 7;
+export const junctionWidth = 4.8;
 
-function curvature(a, b, c) {
+// A circular bend's inside edge has radius R - halfWidth. Compare the
+// reference curve to the corresponding limit before offsetting the pavement.
+function bendRatio(a, b, c, halfWidth) {
   const u = b.x - a.x,
     v = b.y - a.y,
     x = c.x - b.x,
     y = c.y - b.y;
   return (
-    Math.abs(Math.atan2(u * y - v * x, u * x + v * y)) /
+    (Math.abs(Math.atan2(u * y - v * x, u * x + v * y)) * (minimumInnerRadius + halfWidth)) /
     Math.min(Math.hypot(u, v), Math.hypot(x, y))
   );
 }
@@ -23,11 +26,20 @@ export function tightCorner(samples) {
     y: p.y + p.offset * Math.cos(p.tangent),
   }));
   for (let i = 1; i < samples.length - 1; i++) {
-    for (const points of [samples, lane]) {
-      if (!(curvature(points[i - 1], points[i], points[i + 1]) <= roadCurvatureLimit))
-        return samples[i];
-    }
+    if (!(bendAt(samples, lane, i) <= 1)) return samples[i];
   }
+}
+
+function bendAt(samples, lane, i) {
+  const p = samples[i];
+  const turn = samples[i + 1].tangent - p.tangent;
+  const yaw = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
+  return Math.max(
+    bendRatio(samples[i - 1], p, samples[i + 1], p.halfWidth),
+    bendRatio(lane[i - 1], lane[i], lane[i + 1], junctionWidth / 2),
+    (yaw * (minimumInnerRadius + junctionWidth / 2)) /
+      Math.hypot(lane[i + 1].x - lane[i].x, lane[i + 1].y - lane[i].y),
+  );
 }
 
 function lanePoints(samples) {
@@ -51,15 +63,9 @@ export function radiusCorners(samples) {
     const weights = new Map();
     const reach = 20 + Math.floor(pass / 8) * 3;
     for (let i = 1; i < n - 1; i++) {
-      const turn = samples[i + 1].tangent - samples[i].tangent;
-      const yaw = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
-      const bend = Math.max(
-        yaw / Math.hypot(lane[i + 1].x - lane[i].x, lane[i + 1].y - lane[i].y),
-        curvature(samples[i - 1], samples[i], samples[i + 1]),
-        curvature(lane[i - 1], lane[i], lane[i + 1]),
-      );
+      const bend = bendAt(samples, lane, i);
       // Leave headroom for interpolation and the changing lane normal.
-      if (bend <= roadCurvatureLimit * (pass ? 0.93 : 1)) continue;
+      if (bend <= (pass ? 0.93 : 1)) continue;
       affected.add(i);
       for (let j = Math.max(1, i - reach); j <= Math.min(n - 2, i + reach); j++) {
         const w = 0.5 + 0.5 * Math.cos((Math.PI * (j - i)) / reach);

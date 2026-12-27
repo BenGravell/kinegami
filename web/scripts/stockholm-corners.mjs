@@ -2,12 +2,12 @@ import { writeFileSync } from 'node:fs';
 import { city } from '../src/features/planner/cityMap.js';
 import { radiusAt } from '../src/features/planner/streetProfiles.js';
 import { customRoute, streetWidth, worldPose } from '../src/features/planner/mission.js';
-import { roadCurvatureLimit } from '../src/features/planner/roadGeometry.js';
+import { junctionWidth, minimumInnerRadius } from '../src/features/planner/roadGeometry.js';
 
 // Independent check of both polyline turning angles and the interpolated
 // heading used by the simulation. Two-sample links are straight chords.
-function peakCurvature(road) {
-  let peak = 0;
+function innerRadius(road) {
+  let minimum = Infinity;
   for (const centered of [true, false]) {
     let p = worldPose(road, 0, 0, 0, centered),
       h;
@@ -17,16 +17,17 @@ function peakCurvature(road) {
       const yaw = Math.atan2(q.y - p.y, q.x - p.x);
       const dh = yaw - (h ?? yaw);
       const dt = q.heading - p.heading;
-      peak = Math.max(
-        peak,
+      const curvature = Math.max(
         Math.abs(Math.atan2(Math.sin(dh), Math.cos(dh))) / d,
         Math.abs(Math.atan2(Math.sin(dt), Math.cos(dt))) / d,
       );
+      const halfWidth = centered ? road.samples[i].halfWidth : junctionWidth / 2;
+      minimum = Math.min(minimum, 1 / curvature - halfWidth);
       p = q;
       h = yaw;
     }
   }
-  return peak;
+  return minimum;
 }
 
 function clearance([x, y], edge) {
@@ -49,7 +50,7 @@ const blocked = [],
   patches = [];
 let turns = 0,
   corrected = 0,
-  max = 0,
+  minRadius = Infinity,
   short = 0;
 for (const edges of city.graph)
   for (const a of edges)
@@ -59,12 +60,12 @@ for (const edges of city.graph)
       const nodes = [city.nodes[a.from], city.nodes[a.to], city.nodes[b.to]];
       const road = customRoute({ nodes, segments: [a.street, b.street] });
       if (road.samples.length < 3) short++;
-      const peak = peakCurvature(road);
-      if (!Number.isFinite(peak) || peak > roadCurvatureLimit) {
+      const radius = innerRadius(road);
+      if (!(radius >= minimumInnerRadius)) {
         blocked.push([a.from, a.to, b.to]);
         continue;
       }
-      max = Math.max(max, peak);
+      minRadius = Math.min(minRadius, radius);
       if (road.cutouts.length) corrected++;
       for (const { points } of road.cutouts) {
         // Store only the missing inside pavement, in decimetres. Avoid widening
@@ -88,7 +89,7 @@ const summary = {
   corrected,
   blocked: blocked.length,
   patches: patches.length,
-  max,
+  minRadius,
 };
 console.log(summary);
 writeFileSync(

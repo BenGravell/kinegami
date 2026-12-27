@@ -1,7 +1,7 @@
 import { blendWeight } from './streetProfiles.js';
 import { city, cityCorners, makeGraph, streetWidth } from './cityMap.js';
 export { makeGraph, streetWidth } from './cityMap.js';
-import { radiusCorners } from './roadGeometry.js';
+import { junctionWidth, radiusCorners } from './roadGeometry.js';
 import { worldPose } from './worldPose.js';
 export { worldPose } from './worldPose.js';
 import stockholmMap from './stockholm.json' with { type: 'json' };
@@ -222,7 +222,7 @@ function buildRoute(
       : narrowStreet
         ? 1.5
         : laneWidth / 2;
-    return { x, y, heading, offset, limit, lanes };
+    return { x, y, heading, offset, limit, lanes, halfWidth: streetWidth(street) / 2 };
   });
   // Closely spaced nodes at junctions can leave a sharp bend even
   // after rounding each vertex. Average the path over two metres on either side.
@@ -254,7 +254,7 @@ function buildRoute(
       points,
       name: legs.findLast((l) => l.s <= start)?.name,
       kind: 'junction',
-      width: 4.8,
+      width: junctionWidth,
       stripes: [],
       bounds: {
         left: Math.min(...xs) - 3,
@@ -531,17 +531,18 @@ function liveRoad(trip) {
 
 // Move one buffer between the routing, display and planning threads instead
 // of cloning thousands of per-metre objects twice during a live drive.
+const sampleStride = 8;
 export function packSamples(samples) {
-  const values = new Float64Array(samples.length * 7);
-  samples.forEach(({ x, y, tangent, offset, limit, heading, lanes }, i) => {
-    values.set([x, y, tangent, offset, limit, heading, lanes], 7 * i);
+  const values = new Float64Array(samples.length * sampleStride);
+  samples.forEach(({ x, y, tangent, offset, limit, heading, lanes, halfWidth }, i) => {
+    values.set([x, y, tangent, offset, limit, heading, lanes, halfWidth], sampleStride * i);
   });
   return values;
 }
 
 function unpackSamples(values) {
-  return Array.from({ length: values.length / 7 }, (_, i) => {
-    const j = i * 7;
+  return Array.from({ length: values.length / sampleStride }, (_, i) => {
+    const j = i * sampleStride;
     return {
       x: values[j],
       y: values[j + 1],
@@ -550,6 +551,7 @@ function unpackSamples(values) {
       limit: values[j + 4],
       heading: values[j + 5],
       lanes: values[j + 6],
+      halfWidth: values[j + 7],
     };
   });
 }

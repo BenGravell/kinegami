@@ -206,7 +206,7 @@ const sceneLayers = {
   predictions: 'Actor predictions',
   road: 'Road',
   markings: 'Lane markings',
-  city: 'Stockholm map',
+  city: 'Scenery',
   grid: 'Grid',
 };
 
@@ -226,13 +226,7 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
     ctx.arc(cityBounds.x, cityBounds.y, cityBounds.radius, 0, Math.PI * 2);
     ctx.clip();
   }
-  if (visibility.city) {
-    atlas.draw(ctx, camera);
-    if (visibility.candidates || visibility.infeasible) {
-      ctx.fillStyle = 'rgba(255,255,255,.17)';
-      ctx.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
-    }
-  }
+  if (visibility.city) atlas.draw(ctx, camera);
   if (scale < 0.65 || (intro < 0.82 && !camera.manual)) {
     if (visibility.road) atlas.roads(ctx, camera);
     if (visibility.guide) drawRouteGuide(ctx, road, ego.x, camera, colors);
@@ -306,8 +300,8 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
   }
   if (visibility.selected) {
     const path = predictionRibbon(selectedTrajectory(state), car.heading);
-    strokePath(ctx, path, colors.ink, carWidth + 0.32);
-    strokePath(ctx, path, colors.accent, carWidth);
+    strokePath(ctx, path, colors.ink, carWidth + 0.32, 0.4);
+    strokePath(ctx, path, colors.accent, carWidth, 0.5);
   }
   ctx.shadowColor = 'rgba(35,35,35,.36)';
   ctx.shadowBlur = scale * 0.36;
