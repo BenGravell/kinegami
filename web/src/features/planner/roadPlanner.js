@@ -1,3 +1,4 @@
+import { quinticCandidates } from './quinticPlanner.js';
 import { cubicCandidates } from './cubicPlanner.js';
 import { continuousSpeedCoefficients } from '../../model/continuousSpeed.js';
 import { rolloutCoefficients } from '../../model/rollout.js';
@@ -344,10 +345,13 @@ export function planHighway(bank, ego, traffic, road, workspace, planner = 'lege
   const lanes = road?.samples
     ? Array.from({ length: sampleAt(road, ego.x).lanes }, (_, i) => 0 - 2 * i)
     : [-1, 1];
+  const geometry = { roadCenter, roadHeading, laneWidth, speedLimit };
   const { paths, baselines } =
-    planner === 'cubic'
-      ? cubicCandidates(bank, ego, road, lanes, { roadCenter, roadHeading, laneWidth, speedLimit })
-      : actionCandidates(bank, ego, road, workspace, lanes);
+    planner === 'quintic'
+      ? { paths: quinticCandidates(bank, ego, road, lanes, geometry), baselines: [] }
+      : planner === 'cubic'
+        ? cubicCandidates(bank, ego, road, lanes, geometry)
+        : actionCandidates(bank, ego, road, workspace, lanes);
   const actors = traffic.map((car) => trafficPose(car, road));
   const predictions = actors.map((car) =>
     predictTraffic(car, bank.frames, bank.sample_rate_hz, road),
@@ -457,6 +461,8 @@ export function planHighway(bank, ego, traffic, road, workspace, planner = 'lege
     path.score = scorePath(path);
     if (path.safetyFeasible && (!best || path.score > best.score)) best = path;
   }
+  if (planner === 'quintic' && !best)
+    return planHighway(bank, ego, traffic, road, workspace, 'cubic');
   if (!best) {
     // When every path is infeasible, minimize safety penalties and break ties by score.
     const safetyCost = (path) => path.costTerms.roadPenalty + path.costTerms.trafficPenalty;
@@ -522,6 +528,7 @@ export function stepHighway(bank, state, workspace, planner) {
     y,
     heading,
     speed,
+    ...(plan.best.quintic && { quintic: plan.best.quintic }),
     longitudinalAcceleration: (speed - state.ego.speed) / dt,
     lateralAcceleration: (((state.ego.speed + speed) / 2) * (heading - state.ego.heading)) / dt,
   };

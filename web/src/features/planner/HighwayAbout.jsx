@@ -7,7 +7,7 @@ export default function HighwayAbout() {
   return (
     <section id="highway-about" className="highway-about" aria-label="About the planner">
       <Collapsible trigger="About the simulator" defaultIsOpen={false} className="highway-details">
-        <Text as="p" type="body">
+        <Text as="p" display="block" type="body">
           Click or tap a road to drive there from the current position. Drag to pan, scroll or pinch
           to zoom, and twist two fingers or hold Shift and drag horizontally to rotate. Use Follow
           vehicle to return to the car. Show all Stockholm opens the city view. The minimap keeps
@@ -16,7 +16,7 @@ export default function HighwayAbout() {
           own speeds for bends and road types. It simplifies lanes and traffic rules. Use the leg
           selector to start a fresh traffic scene anywhere on the route.
         </Text>
-        <Text as="p" type="body">
+        <Text as="p" display="block" type="body">
           The orange band with a dark outline shows the car’s planned trajectory. Light grey bands
           show predicted traffic footprints. Use Scene visibility to show candidate trajectories.
           Feasible candidate paths use the Guppy color scale, from orange for lower cost through red
@@ -26,12 +26,12 @@ export default function HighwayAbout() {
         </Text>
       </Collapsible>
       <Collapsible trigger="About the map" defaultIsOpen={false} className="highway-details">
-        <Text as="p" type="body">
+        <Text as="p" display="block" type="body">
           The original Stockholm route starts on Route 75 east towards Globen, exits at Sofielund
           into Slakthusområdet, then rejoins Nynäsvägen north and crosses Johanneshovsbron into
           Södermalm, finishing above Hammarbyslussen.
         </Text>
-        <Text as="p" type="body">
+        <Text as="p" display="block" type="body">
           The circular map spans 11.5 km and extends roughly 1.5 km or more beyond the ring road.
           The proposed eastern link defines the map extent only. Tunnels appear as cutaways.
           Building outlines, trees and paths come from OpenStreetMap. Roof details, shadows and
@@ -43,7 +43,7 @@ export default function HighwayAbout() {
           project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA
           WorldCover consortium.
         </Text>
-        <Text as="p" type="body">
+        <Text as="p" display="block" type="body">
           Map data{' '}
           <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
             © OpenStreetMap contributors
@@ -60,14 +60,24 @@ export default function HighwayAbout() {
         defaultIsOpen={false}
         className="highway-details"
       >
-        <Text as="p" type="body">
-          The planner rolls out actions from a speed-dependent action dictionary around a baseline
-          for each available lane, including mirrored steering and braking options. It selects the
-          highest-scoring path that passes both road and traffic checks. If every candidate is
-          infeasible, the planner prioritizes keeping the car on the road for the next step. It then
-          minimizes the combined road and traffic penalty and breaks ties by score.
+        <Text as="p" display="block" type="body">
+          Choose a planner in Scene visibility. Legendre learns acceleration and steering from
+          recorded drives. Frenet cubic tries a grid of final speeds and positions.
         </Text>
-        <Text as="p" type="body">
+        <Text as="p" display="block" type="body">
+          Skewed quintic combines 12 speed and distance pairs with three ways to time a lane change,
+          all learned from recorded vehicle motion. Each path lasts five seconds. Skew lets the car
+          move across early to pass or wait for a gap. The next plan carries forward the previous
+          curve’s acceleration. If no path passes the checks, the planner retries with the cubic
+          grid.
+        </Text>
+        <Text as="p" display="block" type="body">
+          Each planner selects the highest-scoring path that passes both road and traffic checks. If
+          every candidate is infeasible, the planner prioritizes keeping the car on the road for the
+          next step. It then minimizes the combined road and traffic penalty and breaks ties by
+          score.
+        </Text>
+        <Text as="p" display="block" type="body">
           The planner uses the mapped lane count along the route. It favors staying right when clear
           and starts moving back before a lane ends. The planner predicts traffic five seconds ahead
           at its current speed along the route or across the intersection. The ego executes the
@@ -79,7 +89,7 @@ export default function HighwayAbout() {
         defaultIsOpen={false}
         className="highway-details"
       >
-        <Text as="p" type="body">
+        <Text as="p" display="block" type="body">
           Each column shows one contribution to the score. Higher dots indicate more progress or
           lower penalties. Penalty columns use a logarithmic scale to show small differences near
           zero. Dots show candidate values and can group nearby values. Orange markers at the sides
@@ -95,12 +105,12 @@ export default function HighwayAbout() {
             />
           ))}
         </List>
-        <Text as="p" type="body">
+        <Text as="p" display="block" type="body">
           Boundary and traffic penalties are summed across the rollout.
         </Text>
       </Collapsible>
       <Collapsible trigger="About the actors" defaultIsOpen={false} className="highway-details">
-        <Text as="p" type="body">
+        <Text as="p" display="block" type="body">
           Traffic cars follow the Intelligent Driver Model, adjusting acceleration for their desired
           speed, following gap, and relative speed to the car ahead. The first freeway stretch
           starts with a clear passing lane. On the return, two slow cars drive side by side. Cross

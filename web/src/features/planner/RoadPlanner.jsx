@@ -592,6 +592,11 @@ function Simulation({ bank, running }) {
                 className="highway-visibility-toggle"
                 value="cubic"
                 label="Frenet cubic"
+              />{' '}
+              <ToggleButton
+                className="highway-visibility-toggle"
+                value="quintic"
+                label="Skewed quintic"
               />
             </ToggleButtonGroup>
             <strong>Layers</strong>

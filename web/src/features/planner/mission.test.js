@@ -270,7 +270,7 @@ test('the mapped freeway planner overtakes slow traffic and lines up for the ram
   assert.equal(state.plan.baselines.length, 1);
 });
 
-test('both planners reach every lane from the middle of a clear carriageway', () => {
+test('all planners reach every lane from the middle of a clear carriageway', () => {
   const road = stockholmRoute;
   for (const [x, count] of [
     [100, 3],
@@ -278,7 +278,7 @@ test('both planners reach every lane from the middle of a clear carriageway', ()
     [5000, 2],
   ]) {
     const ego = { x, y: (-(count - 1) * laneWidth) / 2, heading: 0, speed: road.limitAt(x) };
-    for (const planner of ['legendre', 'cubic']) {
+    for (const planner of ['legendre', 'cubic', 'quintic']) {
       const { paths } = planHighway(bank, ego, [], road, undefined, planner);
       for (let lane = 0; lane < count; lane++) {
         assert.ok(

@@ -770,6 +770,10 @@ test('switches the live planner without resetting the mission', async ({ page })
   await expect(cubic).toHaveAttribute('aria-pressed', 'true');
   await expect(progress).not.toHaveText(before);
   await expect(page.locator('.highway-panel')).toHaveAttribute('data-planner', 'cubic');
+  const quintic = page.getByRole('button', { name: 'Skewed quintic' });
+  await quintic.click();
+  await expect(quintic).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.highway-panel')).toHaveAttribute('data-planner', 'quintic');
   await original.click();
   await expect(original).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.highway-panel')).toHaveAttribute('data-planner', 'legendre');
