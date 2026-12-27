@@ -38,6 +38,8 @@ export default function useMissionPlayback(bank, running, draw) {
   const [initial, setInitial] = useState(initialFrame);
   const [state, setState] = useState(initial);
   const [failed, setFailed] = useState(false);
+  const plannerRef = useRef('legendre');
+  const [planner, updatePlanner] = useState('legendre');
   const canvas = useRef(null);
   const paint = useRef(null);
   const playback = useRef(null);
@@ -199,12 +201,20 @@ export default function useMissionPlayback(bank, running, draw) {
     };
     worker.postMessage({
       bank,
+      planner: plannerRef.current,
       leg: initial.leg,
       mission: initial.road.mission,
       trip: initial.road.trip,
     });
     return () => worker.terminate();
   }, [initial, bank]);
+
+  function setPlanner(value) {
+    if (!value) return;
+    plannerRef.current = value;
+    updatePlanner(value);
+    playback.current.worker.postMessage({ planner: value });
+  }
 
   useLayoutEffect(() => {
     camera.current = controls.camera;
@@ -257,5 +267,5 @@ export default function useMissionPlayback(bank, running, draw) {
     setInitial(frame);
     setState(frame);
   }
-  return { state, canvas, jump, failed, controls };
+  return { state, canvas, jump, failed, controls, planner, setPlanner };
 }

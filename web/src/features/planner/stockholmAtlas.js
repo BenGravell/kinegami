@@ -1,5 +1,5 @@
 import roofs from './atlas/roofs.json' with { type: 'json' };
-import { city, cityCrossings as crossings } from './city.js';
+import { city, cityCorners, cityCrossings as crossings } from './city.js';
 import { worldPose } from './mission.js';
 
 const assets = import.meta.glob('./atlas/**/*.webp', { eager: true, import: 'default' });
@@ -97,8 +97,8 @@ export function createAtlas(repaint) {
     roads(ctx, { scale }) {
       if (!streets) {
         streets = new Map();
-        for (const { points, kind } of city.streets) {
-          const width = kind === 'motorway' ? 14 : kind === 'service' ? 4 : 7;
+        for (const { points, kind, width: patchWidth } of [...city.streets, ...cityCorners]) {
+          const width = patchWidth ?? (kind === 'motorway' ? 14 : kind === 'service' ? 4 : 7);
           if (!streets.has(width)) streets.set(width, new Path2D());
           const path = streets.get(width);
           path.moveTo(...points[0]);

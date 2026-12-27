@@ -34,7 +34,7 @@ import {
 } from '../../visualization/trajectoryDrawing.js';
 import useMissionPlayback, { accelerationTrailSamples } from './useMissionPlayback.js';
 import { drawCrossings, drawLabels, drawRouteGuide } from './stockholmAtlas.js';
-import { city, cityBounds } from './city.js';
+import { city, cityBounds, visibleCorners } from './city.js';
 import { selectedTrajectory } from './missionFrame.js';
 import CostSwarm from './CostSwarm.jsx';
 import { speedLimit } from './roadPlanner.js';
@@ -243,6 +243,8 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
     return;
   }
   const streets = visibleStreets(city, camera, radius + 1 / scale);
+  streets.push(...visibleCorners(camera, radius));
+  streets.push(...visibleStreets({ streets: road.cutouts ?? [] }, camera, radius + 1 / scale));
   if (visibility.grid) drawWorldGrid(ctx, colors, camera, radius, scale);
 
   if (visibility.road) {
@@ -372,6 +374,8 @@ function Simulation({ bank, running }) {
     state,
     canvas,
     jump: jumpToLeg,
+    planner,
+    setPlanner,
     failed,
     controls,
   } = useMissionPlayback(bank, running, (ctx, colors, width, height, frame, atlas, intro, camera) =>
@@ -393,6 +397,7 @@ function Simulation({ bank, running }) {
   return (
     <section
       className={`highway-panel${metricsOpen ? ' metrics-open' : ''}`}
+      data-planner={state.planner}
       aria-label="Neighborhood driving simulation"
     >
       <header className="highway-controls">
@@ -568,6 +573,28 @@ function Simulation({ bank, running }) {
             className="highway-visibility-drawer"
             hidden={!visibilityOpen}
           >
+            <strong>Planner</strong>
+            <ToggleButtonGroup
+              className="highway-visibility-group"
+              label="Planner"
+              type="single"
+              orientation="vertical"
+              size="sm"
+              value={planner}
+              onChange={setPlanner}
+            >
+              <ToggleButton
+                className="highway-visibility-toggle"
+                value="legendre"
+                label="Legendre"
+              />
+              <ToggleButton
+                className="highway-visibility-toggle"
+                value="cubic"
+                label="Frenet cubic"
+              />
+            </ToggleButtonGroup>
+            <strong>Layers</strong>
             <ToggleButtonGroup
               className="highway-visibility-group"
               label="Scene visibility"

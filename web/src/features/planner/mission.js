@@ -1,3 +1,6 @@
+import { radiusCorners } from './roadGeometry.js';
+import { worldPose } from './worldPose.js';
+export { worldPose } from './worldPose.js';
 import stockholmMap from './stockholm.json' with { type: 'json' };
 import { carLength, carWidth, rearOverhang } from '../../visualization/carSprite.js';
 import {
@@ -14,6 +17,7 @@ const distance = ([x, y], [u, v]) => Math.hypot(x - u, y - v);
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 export function streetWidth(street) {
+  if (street.width) return street.width;
   if (street.lanes) return street.lanes * laneWidth;
   return street.kind === 'motorway' ? 3 * laneWidth : street.oneWay ? 4.8 : 2 * laneWidth;
 }
@@ -203,15 +207,7 @@ function buildRoute(
       append(b, edge.street);
       break;
     }
-    const incoming = Math.atan2(b[1] - nodes[edge.from][1], b[0] - nodes[edge.from][0]);
-    const outgoing = Math.atan2(nodes[next.to][1] - b[1], nodes[next.to][0] - b[0]);
-    const turn = Math.atan2(Math.sin(outgoing - incoming), Math.cos(outgoing - incoming));
-    // On Stockholm's narrow two-way streets, the right-lane offset puts a
-    // broadly rounded right turn outside the paved junction. A smaller
-    // setback keeps the car inside the intersection (map y increases south).
-    const tightRightTurn =
-      !isDavis && !edge.street.oneWay && !next.street.oneWay && turn > Math.PI / 3;
-    const r = Math.min(tightRightTurn ? 5 : 13, edge.length * 0.48, next.length * 0.48);
+    const r = Math.min(13, edge.length * 0.48, next.length * 0.48);
     const a = mix(b, nodes[edge.from], r / edge.length),
       c = mix(b, nodes[next.to], r / next.length);
     for (let j = 0; j <= 12; j++) {
@@ -287,12 +283,28 @@ function buildRoute(
     const window = offsets.slice(Math.max(0, i - 10), i + 11);
     samples[i].offset = window.reduce((sum, v) => sum + v, 0) / window.length;
   }
+  const cutouts = radiusCorners(samples).map(({ start, end, points }) => {
+    const xs = points.map((p) => p[0]),
+      ys = points.map((p) => p[1]);
+    return {
+      start,
+      end,
+      points,
+      name: legs.findLast((l) => l.s <= start)?.name,
+      kind: 'junction',
+      width: 4.8,
+      stripes: [],
+      bounds: {
+        left: Math.min(...xs) - 3,
+        right: Math.max(...xs) + 3,
+        top: Math.min(...ys) - 3,
+        bottom: Math.max(...ys) + 3,
+      },
+    };
+  });
   for (let i = length; i >= 0; i--) {
     const before = samples[Math.max(0, i - 4)],
       after = samples[Math.min(length, i + 4)];
-    const near = samples[Math.max(0, i - 2)];
-    const far = samples[Math.min(length, i + 2)];
-    samples[i].tangent = Math.atan2(far.y - near.y, far.x - near.x);
     const angle = after.heading - before.heading;
     const curvature = Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) / 8;
     samples[i].limit = Math.min(
@@ -303,7 +315,8 @@ function buildRoute(
   }
   return {
     straight: true,
-    streets,
+    streets: [...streets, ...cutouts],
+    cutouts,
     exit,
     merge,
     localEndpoints,
@@ -317,30 +330,13 @@ function buildRoute(
     crossings,
     secondStreet,
     edges,
-    overview: center
-      .filter(({ s }) => finishDistance === undefined || s <= finishDistance)
-      .map(({ point }) => point.join(','))
+    overview: samples
+      .slice(0, (finishDistance ?? length) + 1)
+      .map(({ x, y }) => x + ',' + y)
       .join(' '),
     limitAt: (x) => samples[Math.max(0, Math.min(length, Math.round(x)))].limit,
   };
 }
-export function worldPose(road, s, lateral = 0, yaw = 0, centered = false) {
-  const station = Math.max(0, Math.min(s, road.samples.length - 1));
-  const i = Math.min(road.samples.length - 2, Math.floor(station));
-  const a = road.samples[i],
-    b = road.samples[i + 1];
-  const t = station - i,
-    delta = b.tangent - a.tangent,
-    heading = a.tangent + t * Math.atan2(Math.sin(delta), Math.cos(delta));
-  const offset = centered ? lateral : lateral + a.offset + (b.offset - a.offset) * t;
-  const laneYaw = centered ? 0 : (a.laneYaw ?? 0) * (1 - t) + (b.laneYaw ?? 0) * t;
-  return {
-    x: a.x + t * (b.x - a.x) - offset * Math.sin(heading),
-    y: a.y + t * (b.y - a.y) + offset * Math.cos(heading),
-    heading: heading + laneYaw + yaw,
-  };
-}
-
 // Keep the exact map pose for rendering, and project onto the ego route for scoring.
 function projectActor(road, point, x) {
   for (let i = 0; i < 4; i++) {
@@ -565,6 +561,7 @@ function liveRoad(trip) {
   const { samples, legs, overview, length, freewayUntil, freewayLanes, freewayOffset } = trip;
   return {
     mission: 'custom',
+    cutouts: trip.cutouts ?? [],
     trip,
     straight: true,
     localEndpoints: true,
@@ -637,6 +634,10 @@ export function joinRoute(road, update) {
   for (let i = start; i < length; i += 3) overview.push(samples[i].x + ',' + samples[i].y);
   overview.push(samples[length].x + ',' + samples[length].y);
   return liveRoad({
+    cutouts: [
+      ...(road.cutouts ?? []).filter((c) => c.start < join),
+      ...(update.cutouts ?? []).map((c) => ({ ...c, start: c.start + join, end: c.end + join })),
+    ],
     start,
     samples,
     legs,
@@ -729,7 +730,7 @@ export function startMission(leg = 0, mission = 'stockholm', trip) {
   };
 }
 
-export function stepMission(bank, state, workspace) {
+export function stepMission(bank, state, workspace, planner) {
   const { road, time } = state;
   const x = state.ego.x;
   const ego = worldPose(road, x, state.ego.y);
@@ -752,7 +753,7 @@ export function stepMission(bank, state, workspace) {
   if (
     road.mission === 'stockholm' &&
     !charkStarted &&
-    charkCrossing - x <= 115 &&
+    charkCrossing - x <= 110 &&
     x < charkCrossing
   ) {
     charkStarted = true;
@@ -824,7 +825,7 @@ export function stepMission(bank, state, workspace) {
         distance: state.distance,
         collision: false,
       }
-    : stepHighway(bank, { ...state, road: activeRoad, traffic }, workspace);
+    : stepHighway(bank, { ...state, road: activeRoad, traffic }, workspace, planner);
   if (!state.complete && next.ego.x >= road.length) {
     next.ego = stopAtDestination(state.ego, next.ego, road.length);
     next.distance = road.length;

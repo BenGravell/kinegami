@@ -755,3 +755,23 @@ test('Stockholm touch gestures pan and pinch without selecting a road', async ({
   expect((await detail).ok()).toBe(true);
   await page.close();
 });
+
+test('switches the live planner without resetting the mission', async ({ page }) => {
+  await page.goto('/#highway');
+  await page.locator('.highway-visibility-trigger').click();
+  const cubic = page.getByRole('button', { name: 'Frenet cubic' });
+  const original = page.getByRole('button', { name: 'Legendre', exact: true });
+  await expect(original).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('.story-playback').click();
+  const progress = page.locator('.highway-distance .highway-kpi-copy strong').first();
+  await expect(progress).toContainText(/[1-9]/);
+  const before = await progress.textContent();
+  await cubic.click();
+  await expect(cubic).toHaveAttribute('aria-pressed', 'true');
+  await expect(progress).not.toHaveText(before);
+  await expect(page.locator('.highway-panel')).toHaveAttribute('data-planner', 'cubic');
+  await original.click();
+  await expect(original).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.highway-panel')).toHaveAttribute('data-planner', 'legendre');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});

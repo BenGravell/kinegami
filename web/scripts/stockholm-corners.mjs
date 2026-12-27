@@ -1,0 +1,88 @@
+import { writeFileSync } from 'node:fs';
+import map from '../src/features/planner/atlas/city/roads.json' with { type: 'json' };
+import { makeGraph, customRoute, streetWidth, worldPose } from '../src/features/planner/mission.js';
+import { roadCurvatureLimit } from '../src/features/planner/roadGeometry.js';
+
+// Independent check of both polyline turning angles and the interpolated
+// heading used by the simulation. Two-sample links are straight chords.
+function peakCurvature(road) {
+  let peak = 0;
+  for (const centered of [true, false]) {
+    let p = worldPose(road, 0, 0, 0, centered),
+      h;
+    for (let i = 1; i < road.samples.length; i++) {
+      const q = worldPose(road, i, 0, 0, centered);
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      const yaw = Math.atan2(q.y - p.y, q.x - p.x);
+      const dh = yaw - (h ?? yaw);
+      const dt = q.heading - p.heading;
+      peak = Math.max(
+        peak,
+        Math.abs(Math.atan2(Math.sin(dh), Math.cos(dh))) / d,
+        Math.abs(Math.atan2(Math.sin(dt), Math.cos(dt))) / d,
+      );
+      p = q;
+      h = yaw;
+    }
+  }
+  return peak;
+}
+
+function clearance([x, y], edge) {
+  const [a, b] = city.nodes[edge.from],
+    [u, v] = city.nodes[edge.to];
+  const t = Math.max(0, Math.min(1, ((x - a) * (u - a) + (y - b) * (v - b)) / edge.length ** 2));
+  return streetWidth(edge.street) / 2 - Math.hypot(x - a - t * (u - a), y - b - t * (v - b));
+}
+
+const city = makeGraph(map);
+const blocked = [],
+  patches = [];
+let turns = 0,
+  corrected = 0,
+  max = 0,
+  short = 0;
+for (const edges of city.graph)
+  for (const a of edges)
+    for (const b of city.graph[a.to]) {
+      if (a.from === b.to) continue;
+      turns++;
+      const nodes = [city.nodes[a.from], city.nodes[a.to], city.nodes[b.to]];
+      const road = customRoute({ nodes, segments: [a.street, b.street] });
+      if (road.samples.length < 3) short++;
+      const peak = peakCurvature(road);
+      if (!Number.isFinite(peak) || peak > roadCurvatureLimit) {
+        blocked.push([a.from, a.to, b.to]);
+        continue;
+      }
+      max = Math.max(max, peak);
+      if (road.cutouts.length) corrected++;
+      for (const { points } of road.cutouts) {
+        // Store only the missing inside pavement, in decimetres. Avoid widening
+        // parallel approaches or painting a shortcut across an entire block.
+        const gaps = points.map((p) => Math.max(clearance(p, a), clearance(p, b)));
+        const first = gaps.findIndex((d) => d < 1.45),
+          last = gaps.findLastIndex((d) => d < 1.45);
+        if (first < 0 || Math.min(...gaps) < -6) continue;
+        const line = points.slice(Math.max(0, first - 2), last + 3);
+        patches.push(
+          line
+            .filter((_, i) => i % 3 === 0 || i === line.length - 1)
+            .flatMap((p) => p.map((x) => Math.round(x * 10))),
+        );
+      }
+    }
+const summary = {
+  roads: city.streets.length,
+  turns,
+  short,
+  corrected,
+  blocked: blocked.length,
+  patches: patches.length,
+  max,
+};
+console.log(summary);
+writeFileSync(
+  new URL('../src/features/planner/atlas/city/corners.json', import.meta.url),
+  JSON.stringify({ summary, blocked, patches }) + '\n',
+);

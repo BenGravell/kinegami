@@ -1,3 +1,4 @@
+import { cubicCandidates } from './cubicPlanner.js';
 import { continuousSpeedCoefficients } from '../../model/continuousSpeed.js';
 import { rolloutCoefficients } from '../../model/rollout.js';
 import {
@@ -281,36 +282,12 @@ function limitCombinedCurvature(bank, coefficients) {
   return coefficients.map((value, i) => (i < 4 ? value : value * scale));
 }
 
-export function planHighway(bank, ego, traffic, road, workspace) {
+function actionCandidates(bank, ego, road, workspace, lanes) {
   const rows = continuousSpeedCoefficients(bank, ego.speed, 64);
-  const lanes = road?.samples
-    ? [0, -2, -4].slice(0, road.freewayAt(ego.x) ? road.freewayLanes : 1)
-    : [-1, 1];
   const baselines = lanes.map((lane) => ({
     lane,
     coefficients: roadFollowingCoefficients(bank, ego, lane, road),
   }));
-  const actors = traffic.map((car) => trafficPose(car, road));
-  const predictions = actors.map((car) =>
-    predictTraffic(car, bank.frames, bank.sample_rate_hz, road),
-  );
-  const bodyPredictions = predictions.map((points, index) => {
-    const headings = trajectoryHeadings(points, actors[index].heading);
-    return points.map(([x, y], i) => carBodyCenter(x, y, headings[i]));
-  });
-  for (const cross of crossingTraffic(road)) {
-    const poses = [];
-    for (let i = 0; i < bank.frames; i++) {
-      const time = cross.time + i / bank.sample_rate_hz;
-      if (time > cross.endTime) break;
-      poses.push(cross.at(time));
-    }
-    predictions.push(poses.map(({ x, y, world }) => [x, y, world]));
-    bodyPredictions.push(poses.map(({ x, y, heading }) => carBodyCenter(x, y, heading)));
-  }
-  const predictionCenters = bodyPredictions.map((prediction) =>
-    prediction.map(([x]) => roadCenter(x, road)),
-  );
   const cos = Math.cos(ego.heading);
   const sin = Math.sin(ego.heading);
   let slot = 0;
@@ -349,7 +326,38 @@ export function planHighway(bank, ego, traffic, road, workspace) {
       candidates.push({ ...makePath(limitCombinedCurvature(bank, coefficients)), lane });
     }
   }
-  const paths = candidates;
+  return { paths: candidates, baselines };
+}
+
+export function planHighway(bank, ego, traffic, road, workspace, planner = 'legendre') {
+  const lanes = road?.samples
+    ? [0, -2, -4].slice(0, road.freewayAt(ego.x) ? road.freewayLanes : 1)
+    : [-1, 1];
+  const { paths, baselines } =
+    planner === 'cubic'
+      ? cubicCandidates(bank, ego, road, lanes, { roadCenter, roadHeading, laneWidth, speedLimit })
+      : actionCandidates(bank, ego, road, workspace, lanes);
+  const actors = traffic.map((car) => trafficPose(car, road));
+  const predictions = actors.map((car) =>
+    predictTraffic(car, bank.frames, bank.sample_rate_hz, road),
+  );
+  const bodyPredictions = predictions.map((points, index) => {
+    const headings = trajectoryHeadings(points, actors[index].heading);
+    return points.map(([x, y], i) => carBodyCenter(x, y, headings[i]));
+  });
+  for (const cross of crossingTraffic(road)) {
+    const poses = [];
+    for (let i = 0; i < bank.frames; i++) {
+      const time = cross.time + i / bank.sample_rate_hz;
+      if (time > cross.endTime) break;
+      poses.push(cross.at(time));
+    }
+    predictions.push(poses.map(({ x, y, world }) => [x, y, world]));
+    bodyPredictions.push(poses.map(({ x, y, heading }) => carBodyCenter(x, y, heading)));
+  }
+  const predictionCenters = bodyPredictions.map((prediction) =>
+    prediction.map(([x]) => roadCenter(x, road)),
+  );
   const scorePath = (path) => {
     const { points } = path;
     let roadPenalty = 0;
@@ -482,9 +490,9 @@ export function randomHighway(random = Math.random) {
   };
 }
 
-export function stepHighway(bank, state, workspace) {
+export function stepHighway(bank, state, workspace, planner) {
   const { road } = state;
-  const plan = planHighway(bank, state.ego, state.traffic, road, workspace);
+  const plan = planHighway(bank, state.ego, state.traffic, road, workspace, planner);
   const { points, rollout } = plan.best;
   const [x, y] = points[1];
   const heading = state.ego.heading + rollout.headings[1];
