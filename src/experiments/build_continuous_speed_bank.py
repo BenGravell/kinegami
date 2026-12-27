@@ -3,6 +3,7 @@
 import numpy as np
 
 from src.corpus.columnar import read_catalog
+from src.corpus.corpus_manifest import WINDOW_STRIDE_S
 from src.experiments.rollout_metrics import evaluate
 from src.experiments.search_primitives import initial_position_direction, sample_windows
 from src.kinematics import _derivative_weights
@@ -13,7 +14,6 @@ KMEANS_ITERATIONS = 25
 KMEANS_RESTARTS = 3
 MINIMUM_DICTIONARY_SIZE = 16
 MINIMUM_SPEED_MPS = 1.0
-WINDOW_STRIDE_S = 1
 
 
 def _zero_action_x(speeds, frames, rate):

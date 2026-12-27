@@ -42,3 +42,27 @@ Packing new corpora stages typed batches in a temporary Parquet file. It then wr
 The group files record scenario, track, and start time alongside each trajectory. `--save-slice-map` retains the maintainers' [scenario-to-source-slice mapping](https://argoverse.s3.amazonaws.com/datasets/av2/motion-forecasting/av2_mf_train_scenario_to_slice.csv). Group source slices for train/test evaluation when possible. That map does not identify complete acquisition logs, so it does not prove log-independent validation. `--start-after` can partition S3 keys into distinct extraction jobs, but the current fitter accepts one store; combine stores with a validated merger or process the full split as one stream before claiming a full-data fit.
 
 AV2 is licensed [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Attribute `© 2021 Argo AI, LLC` and preserve the noncommercial, share-alike conditions for derived data.
+
+## Road-relative terminal-state corpus
+
+This optional training artifact uses the full AV2 Motion Forecasting **train** split. It is separate from the ego-only viewer release. The browser only needs the fitted dictionary at `web/src/features/planner/terminalStates.json`.
+
+**Refit from a local copy** with `python -m scripts.learn_terminal`. The only required input is `data/terminal/road-windows.parquet`. The optional `mise run terminal-corpus` task checks both local files against `scripts/terminal-release.json`. On a cache miss it requires the corresponding assets on GitHub under `terminal-v1`. Normal builds never run this task.
+
+**Rebuild from the raw source** only if changing extraction rules or reconstructing the artifact. With the corpus dependencies installed, run from the project root
+
+```sh
+python -m scripts.stream_terminal
+python -m scripts.pack_terminal
+python -m scripts.learn_terminal
+```
+
+The streamer lists the 199,908 distinct scenario IDs in the official training scenario-to-slice CSV. It reads AV, vehicle and bus tracks. It requires the complete 101-frame crop from 0.5 through 10.5 seconds and applies the same velocity and position quality checks as the main corpus. For scenarios with eligible tracks, it reads the matching lane map. Existing pilot downloads under `data/frenet` can satisfy the same requests. Other raw scenario and map files are processed in memory.
+
+Each eligible track yields six possible 51-frame windows, one per second starting at frames 5, 15, 25, 35, 45 and 55 of the original scenario. The terminal-state extractor works in world coordinates before projecting onto a directed lane and its unambiguous non-intersection successors. It retains forward-moving windows with near-parallel entry and exit, classified as lane keeping or a single shift to an adjacent lane. These are geometric labels. A shift may be a merge, an overtake or a change for another reason. Multiple overlapping windows can describe the same maneuver.
+
+The default job saves 256 scenarios per checkpoint in `data/terminal/part-*.parquet`. Repeat the command to resume. Each checkpoint records the digest of its source IDs and counts for all scenarios, eligible tracks, retained windows and shifts, including scenarios with no output. Use a fresh checkpoint directory if changing the extraction rules. The packer checks each expected batch against the source index and rejects inconsistent counts, duplicates, off-grid starts and non-finite samples. It writes `data/terminal/road-windows.parquet` and `road-windows.json` with aggregate counts and a SHA-256 digest. The packed file alone is sufficient to refit the model.
+
+Each row contains the original scenario, source slice, track ID and start frame, the change flag, terminal speed change (m/s), distance residual (m), fitted skew, and two 51-sample arrays (m). Along-track positions have constant-speed progress removed. Lateral positions are relative to the starting offset and mirrored to a common direction. One fifth of source slices by UUID prefix modulo five are reserved for evaluation. This keeps overlapping windows and related scenarios together. The source mapping does not guarantee independent acquisition logs.
+
+Derived AV2 data © 2021 Argo AI, LLC, under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).

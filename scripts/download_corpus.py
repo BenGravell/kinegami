@@ -1,5 +1,6 @@
 """Download the pinned AV2 corpus release and verify each file."""
 
+import argparse
 import hashlib
 import json
 import tempfile
@@ -7,12 +8,17 @@ from pathlib import Path
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
-MANIFEST = ROOT / "scripts" / "corpus-release.json"
 
 
 def main():
-    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
-    directory = ROOT / "data" / "corpus"
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--terminal", action="store_true", help="Fetch the optional planner corpus")
+    name = "terminal" if parser.parse_args().terminal else "corpus"
+    manifest = ROOT / "scripts" / f"{name}-release.json"
+    download(json.loads(manifest.read_text(encoding="utf-8")), ROOT / "data" / name)
+
+
+def download(manifest, directory):
     directory.mkdir(parents=True, exist_ok=True)
     for name, expected in manifest["files"].items():
         target = directory / name

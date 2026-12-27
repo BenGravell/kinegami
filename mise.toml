@@ -15,6 +15,10 @@ run = [
 description = "Download the pinned AV2 corpus"
 run = "uv run --locked --extra dev --extra corpus --extra cluster python scripts/download_corpus.py"
 
+[tasks.terminal-corpus]
+description = "Fetch the optional road-relative training windows and verify cached files"
+run = "uv run --locked --extra corpus --inexact python scripts/download_corpus.py --terminal"
+
 [tasks.dev]
 description = "Start the viewer dev server"
 run = "npm --prefix web run dev"

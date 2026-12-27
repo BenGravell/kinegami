@@ -87,26 +87,29 @@ At each tick, convert the inherited lateral velocity and acceleration into deriv
 
 Keep longitudinal time unwarped. Each learned pair selects a speed change and distance adjustment. With forward speed v, use terminal speed w = max(0, v + Δv) and distance 2.5(v + w) + residual. Terminal acceleration is zero in road coordinates. The road supplies target lane centers. Use one of three learned skews for lateral motion. This gives 36 combinations from 27 floats, or 108 bytes at float32 precision. The simulation also includes cruise, stop and speed-limit anchors.
 
-### Fit and evaluation
+### Full training split
 
-Run from the root with the local 1,000-scene map cache for fitting. The saved JSON is sufficient for the Node experiments.
+The original 1,000-scene pilot found 76 training shifts and 18 evaluation shifts. The full extraction applied the shared track-quality checks and six-window grid to all 199,908 AV2 training scenarios. It retained 433,255 quality-checked vehicle and bus tracks. The map and motion filters retained 455,377 road-relative windows from 84,825 scenarios, including 6,824 adjacent-lane shifts on 5,091 distinct scenario/track pairs. Overlapping windows can describe the same maneuver. These shifts are geometric proxies for lane changes. Passing intent is unknown.
 
-    python scripts/learn_terminal.py
+The source-slice split reserved 90,230 windows including 1,339 shifts for evaluation. The remaining 365,147 windows including 5,485 shifts supplied 12 longitudinal centers and three lateral skews. Fit each shift by least squares over a grid from −1 to 1. Use the 10th, 50th and 90th percentiles to retain early and late shifts.
+
+| Skew menu | Mean best lateral RMS | Mean best joint RMS | Time to pass, 20 m gap |
+| --- | ---: | ---: | ---: |
+| Zero | .471 m | .883 m | Over 8 s |
+| Hand-picked −.5, 0, .5 | .333 m | .802 m | 5.1 s |
+| Cluster centers −.480, .099, .643 | .335 m | .803 m | 4.9 s |
+| Training percentiles −.50, .14, .72 | .336 m | .803 m | 3.9 s |
+
+The errors are best achievable over the candidate set on the 1,339 held-out shift windows. They assume a 3.4 m lane and zero initial acceleration and lateral velocity. All three multi-skew sets performed similarly. The percentile choice retained the existing four-second passing behavior at a cost of about 3 mm in mean lateral error compared with hand-picked values. This scenario informed the model choice.
+
+For initial gaps of 20 through 45 m at 5 m intervals, passes took 3.9, 3.9, 4.5, 5.1, 5.7 and 6.3 seconds. With an adjacent vehicle initially alongside at 18 m/s, the 20 m crossing moved from 1.6 to 3.0 seconds. No collisions occurred in these short runs.
+
+See [data sources](data_sources.md#road-relative-terminal-state-corpus) for extraction and verification. To refit from the local packed Parquet and evaluate the simulator, run
+
+    python -m scripts.learn_terminal
     node scripts/explore_skew.mjs
     node scripts/explore_skew.mjs --blocked
     node scripts/explore_skew.mjs --mission
-
-The extractor follows unambiguous non-intersection lane successors and projects vehicle tracks into longitudinal and lateral coordinates. It takes overlapping five-second windows at one-second spacing and splits by scenario. Lane-change proxies require near-parallel entry and exit, a 2.6–4.4 m shift and an adjacent lane at the endpoint. They are not verified passes. Fit skew by least squares over a grid from −1 to 1. Cluster the reconstructed longitudinal curves and lateral shapes independently. Training used 4,679 windows including 76 shifts. The small test set and exploratory model selection limit generalization.
-
-| Skew menu | Mean best lateral RMS | Mean best joint RMS |
-| --- | ---: | ---: |
-| Zero | .533 m | 1.123 m |
-| Hand-picked −.5, 0, .5 | .383 m | 1.033 m |
-| Learned −.516, .140, .737 | .364 m | 1.021 m |
-
-These are oracle reconstruction errors over 18 held-out shift windows, using a nominal 3.4 m lane and zero initial acceleration and lateral velocity. The learned menu has three times as many options as zero. The equal-size control shows the incremental benefit of fitting. Forward and lateral errors are measured in road coordinates.
-
-In the same straight passing setup as above, the learned menu completed passes in 3.8, 3.9, 4.5, 5.1, 5.7 and 6.3 seconds for gaps of 20 through 45 m. With zero skew those times were 7.0, 6.0, 5.5, 5.1, 5.7 and 6.3 seconds. With a second vehicle initially alongside at 18 m/s, the 20 m crossing moved from 1.6 to 3.0 seconds. No collisions occurred in these short runs. With the adjacent lane occupied, the initial winner stayed in its own lane. The original prototype assigned a skew to this straight path. The integrated planner collapses equivalent straight paths to one choice.
 
 ### Stockholm integration
 
@@ -114,4 +117,4 @@ The simulator reads the saved dictionary from web/src/features/planner/terminalS
 
 When no quintic passes the physical, traffic and road checks, the existing cubic planner retries the tick. Its normal emergency behavior remains available. The next quintic starts with zero acceleration in road coordinates after a fallback or switch from another planner.
 
-A complete default Stockholm run took 4,661 steps with eight passes, four cubic retries and zero collisions. This is a deterministic simulation check on one itinerary. The pilot cache used for fitting is optional for running the application and is separate from the pinned ego corpus.
+The full-split dictionary completed the default Stockholm itinerary in 4,652 steps with eight passes, one cubic retry and zero collisions. This is a deterministic check on one itinerary. The viewer needs only the dictionary.

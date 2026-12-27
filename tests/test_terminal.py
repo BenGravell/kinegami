@@ -1,0 +1,109 @@
+"""Check map pairing, the common AV2 grid and completeness before fitting."""
+
+import hashlib
+import io
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from scripts import stream_terminal
+from scripts.download_corpus import download
+from scripts.learn_terminal import SHAPES, U, road_windows
+from scripts.pack_terminal import pack
+from scripts.stream_terminal import eligible, shard
+
+
+def sample(missing=False):
+    ticks = np.arange(110)
+    if missing:
+        ticks[53] = 52
+    speed = np.full(110, 10.0)
+    speed[[0, 109]] = 0
+    table = pa.table(
+        dict(
+            track_id=["car"] * 110,
+            object_type=["vehicle"] * 110,
+            timestep=ticks,
+            position_x=np.arange(110, dtype=float),
+            position_y=np.zeros(110),
+            velocity_x=speed,
+            velocity_y=np.zeros(110),
+            scenario_id=["example"] * 110,
+        )
+    )
+    sink = pa.BufferOutputStream()
+    pq.write_table(table, sink)
+    return sink.getvalue()
+
+
+def lane(k):
+    return dict(
+        id=k,
+        lane_type="VEHICLE",
+        is_intersection=False,
+        successors=[],
+        left_neighbor_id=1 if k == 0 else None,
+        right_neighbor_id=None if k == 0 else 0,
+        centerline=[dict(x=x, y=3.4 * k) for x in range(120)],
+    )
+
+
+class TerminalTests(unittest.TestCase):
+    def test_verified_cache_skips_network_and_failed_refresh_preserves_local_file(self):
+        manifest = {"tag": "terminal-v1", "files": {"windows": hashlib.sha256(b"ok").hexdigest()}}
+        with tempfile.TemporaryDirectory() as tmp, patch("scripts.download_corpus.urlopen") as get:
+            path = Path(tmp) / "windows"
+            get.return_value = io.BytesIO(b"ok")
+            download(manifest, path.parent)
+            download(manifest, path.parent)
+            get.assert_called_once()
+            path.write_bytes(b"old")
+            get.return_value = io.BytesIO(b"incomplete")
+            with self.assertRaisesRegex(ValueError, "Checksum mismatch"):
+                download(manifest, path.parent)
+            self.assertEqual(path.read_bytes(), b"old")
+
+    def test_exact_cropped_grid(self):
+        tracks = eligible(sample(), "example")
+        self.assertEqual(len(tracks), 1)
+        self.assertEqual(eligible(sample(True), "example"), [])
+        rows = list(road_windows({"lane_segments": {"0": lane(0)}}, tracks))
+        self.assertEqual([r[1] for r in rows], [5, 15, 25, 35, 45, 55])
+        for row in rows:
+            self.assertEqual(row[2], 0)
+            np.testing.assert_allclose(row[-2], 0, atol=1e-10)
+            self.assertEqual(len(row[-1]), 51)
+
+    def test_shift_requires_adjacent_lane_and_recovers_skew(self):
+        tracks = eligible(sample(), "example")
+        _, xy, vel = tracks[0]
+        xy[:51, 1] = 3.4 * SHAPES[80]
+        xy[51:, 1] = 3.4
+        vel[:, 1] = np.gradient(xy[:, 1], 0.1)
+        raw = {"lane_segments": {"0": lane(0), "1": lane(1)}}
+        shift = next(road_windows(raw, tracks))
+        self.assertEqual(shift[2], 1)
+        self.assertAlmostEqual(shift[5], 0.6)
+        raw["lane_segments"]["0"]["left_neighbor_id"] = None
+        self.assertFalse(any(row[2] for row in road_windows(raw, tracks)))
+
+    def test_resume_and_reject_wrong_index(self):
+        pairs = [("example", "source")]
+        row = ("example", "source", "car", 5, False, 0, 0, 0, U, U)
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(stream_terminal, "ROOT", Path(tmp)),
+            patch.object(stream_terminal, "scenario", return_value=(1, [row])) as fetch,
+        ):
+            self.assertEqual(shard((0, pairs, 1)), [1, 1, 1, 0])
+            self.assertEqual(shard((0, pairs, 1)), [1, 1, 1, 0])
+            fetch.assert_called_once()
+            self.assertEqual(pack(pairs, Path(tmp))["windows"], 1)
+            with self.assertRaises(ValueError):
+                pack([("example", "other")], Path(tmp))
+            self.assertEqual(pq.read_table(Path(tmp) / "road-windows.parquet").num_rows, 1)

@@ -1,4 +1,4 @@
-"""Learn fixed-five-second road-relative proposals from the local AV2 map pilot."""
+"""Learn fixed-five-second road-relative proposals from map-matched AV2 training windows."""
 
 import json
 from pathlib import Path
@@ -6,7 +6,10 @@ from pathlib import Path
 import numpy as np
 import pyarrow.parquet as pq
 
-ROOT = Path("data/frenet")
+from src.corpus.corpus_manifest import AV2_FIRST_FRAME, AV2_FRAMES, WINDOW_STRIDE_S
+
+ROOT = Path("data/terminal")
+STARTS = range(0, AV2_FRAMES - 51 + 1, 10 * WINDOW_STRIDE_S)
 U = np.linspace(0, 1, 51)
 SKEWS = np.linspace(-1, 1, 101)
 R = np.exp(SKEWS[:, None])
@@ -28,9 +31,8 @@ def project(xy, line):
     return s, d, unit[i]
 
 
-def windows(path):
-    key = path.stem.removeprefix("scenario_")
-    raw = json.loads((ROOT / f"log_map_archive_{key}.json").read_bytes())
+def road_windows(raw, tracks):
+    """Project prequalified world-frame tracks, without reflecting their headings."""
     lanes = {
         lane["id"]: lane
         for lane in raw["lane_segments"].values()
@@ -43,29 +45,12 @@ def windows(path):
     }
     keys = np.repeat(list(lines), [len(line) for line in lines.values()])
     cloud = np.vstack(list(lines.values()))
-    table = pq.read_table(
-        path,
-        columns=[
-            "track_id",
-            "object_type",
-            "timestep",
-            "position_x",
-            "position_y",
-            "velocity_x",
-            "velocity_y",
-        ],
-    )
-    ids, kinds, ticks, x, y, vx, vy = [c.to_numpy() for c in table.columns]
-    order = np.lexsort((ticks, ids))
-    holdout = int(key[:8], 16) % 5 == 0
-    for ix in np.split(order, np.flatnonzero(ids[order][1:] != ids[order][:-1]) + 1):
-        if len(ix) < 51 or kinds[ix[0]] != "vehicle":
-            continue
-        for start in range(0, len(ix) - 50, 10):
-            j = ix[start : start + 51]
-            if ticks[j[-1]] - ticks[j[0]] != 50 or np.hypot(vx[j[0]], vy[j[0]]) < 5:
+    for track_id, positions, velocity in tracks:
+        for start in STARTS:
+            xy = positions[start : start + 51]
+            vel = velocity[start : start + 51]
+            if np.linalg.norm(vel[0]) < 5:
                 continue
-            xy = np.column_stack([x[j], y[j]])
             k = keys[((cloud - xy[0]) ** 2).sum(axis=1).argmin()]
             chain = [k]
             while len(lanes[k]["successors"]) == 1:
@@ -85,7 +70,6 @@ def windows(path):
             s, d, tangent = project(xy, line)
             if np.min(np.diff(s)) <= 0 or abs(d[0]) > 0.65 or np.max(abs(d)) > 4.8:
                 continue
-            vel = np.column_stack([vx[j], vy[j]])
             forward = (vel * tangent).sum(axis=1)
             lateral = (vel * tangent[:, ::-1] * [-1, 1]).sum(axis=1)
             if (
@@ -113,15 +97,9 @@ def windows(path):
             residual = s[-1] - s[0] - 2.5 * (forward[-1] + forward[0])
             if abs(residual) > 10 or abs(dv) > 15:
                 continue
-            yield [
-                holdout,
-                change,
-                dv,
-                residual,
-                skew,
-                *list(s - s[0] - 5 * U * forward[0]),
-                *list((d - d[0]) * np.sign(shift)),
-            ]
+            yield track_id, start + AV2_FIRST_FRAME, change, dv, residual, skew, s - s[
+                0
+            ] - 5 * U * forward[0], (d - d[0]) * np.sign(shift)
 
 
 def decode(pairs):
@@ -135,59 +113,95 @@ def decode(pairs):
 
 def cluster(samples, count):
     # Deterministic farthest-first seeding followed by Lloyd updates.
-    features = decode(samples)
+    # For longitudinal profiles QR preserves all path distances in two coordinates.
+    if np.all(samples[:, 2] == 0):
+        basis = decode(np.eye(3)[:2])[:, :51]
+        features = samples[:, :2] @ np.linalg.qr(basis.T)[1].T
+    else:
+        features = decode(samples)[:, 51:]
+
+    def distances(center):
+        return ((features - center) ** 2).sum(axis=1)
+
     centers = [features.mean(axis=0)]
+    gap = distances(centers[0])
     for _ in range(count - 1):
-        gap = np.min([((features - c) ** 2).sum(axis=1) for c in centers], axis=0)
         centers.append(features[gap.argmax()])
+        np.minimum(gap, distances(centers[-1]), out=gap)
     for _ in range(25):
-        labels = np.argmin([((features - c) ** 2).sum(axis=1) for c in centers], axis=0)
+        labels = np.argmin([distances(c) for c in centers], axis=0)
         centers = [features[labels == i].mean(axis=0) for i in range(count)]
     return np.array([samples[labels == i].mean(axis=0) for i in range(count)])
 
 
-def learn(rows):
-    train = rows[rows[:, 0] == 0]
-    speeds = cluster(train[:, 2:5] * [1, 1, 0], 12)[:, :2].round(3)
-    shifts = train[train[:, 1] == 1, 4]
-    skews = np.sort(cluster(np.column_stack([0 * shifts, 0 * shifts, shifts]), 3)[:, 2]).round(3)
+def evaluate(actual, speeds, options, change):
+    candidates = decode(np.array([[dv, r, k] for dv, r in speeds for k in options]))
+    if not change:
+        candidates[:, 51:] = 0
+    errors = []
+    for start in range(0, len(actual), 1024):
+        test = actual[start : start + 1024]
+        error = (
+            ((test[:, None, :] - candidates) ** 2)
+            .reshape(len(test), len(candidates), 2, 51)
+            .mean(axis=-1)
+        )
+        errors.append(
+            np.sqrt(np.column_stack([error.sum(axis=2).min(axis=1), error[:, :, 1].min(axis=1)]))
+        )
+    return np.concatenate(errors).mean(axis=0).tolist()
+
+
+def learn(path):
+    table = pq.read_table(path)
+    # All overlapping tracks and scenarios in the same AV2 source slice stay together.
+    holdout = np.array([int(key[:8], 16) % 5 == 0 for key in table["slice_id"].to_pylist()])
+    change = table["change"].to_numpy()
+    samples = np.column_stack(
+        [table[n].to_numpy() for n in ("delta_v", "residual", "skew")]
+    ).astype(float)
+    train = samples[~holdout]
+    speeds = cluster(train * [1, 1, 0], 12)[:, :2].round(3)
+    shifts = samples[~holdout & change, 2]
+    centers = np.sort(cluster(np.column_stack([0 * shifts, 0 * shifts, shifts]), 3)[:, 2]).round(3)
+    # Keep both tails available to the scorer, including assertive shifts.
+    skews = np.quantile(shifts, [0.1, 0.5, 0.9]).round(3)
     result = {"longitudinal": speeds.tolist(), "skew": skews.tolist()}
-    print("training windows", len(train), "shifts", len(shifts), "skews", skews)
-    for change in (0, 1):
-        test = rows[(rows[:, 0] == 1) & (rows[:, 1] == change), 5:]
-        for options in ([[0], [-0.5, 0, 0.5], skews] if change else [[0]]):
-            candidates = decode(np.array([[dv, r, k] for dv, r in speeds for k in options]))
-            if not change:
-                candidates[:, 51:] = 0
-            error = (
-                ((test[:, None, :] - candidates) ** 2)
-                .reshape(len(test), len(candidates), 2, 51)
-                .mean(axis=-1)
-            )
-            print(
-                len(test),
-                options,
-                "mean best joint and lateral RMS (m)",
-                np.sqrt(error.sum(axis=2).min(axis=1)).mean(),
-                np.sqrt(error[:, :, 1].min(axis=1)).mean(),
-            )
-    return result
+    metrics = {
+        "train": len(train),
+        "train_shifts": len(shifts),
+        "test": int(holdout.sum()),
+        "test_shifts": int((holdout & change).sum()),
+    }
+    test = table.filter(holdout)
+    actual = np.column_stack(
+        [test[n].combine_chunks().values.to_numpy().reshape(-1, 51) for n in ("along", "across")]
+    )
+    moving = change[holdout]
+    metrics["keeping"] = evaluate(actual[~moving], speeds, [0], False)
+    for name, options in [
+        ("neutral", [0]),
+        ("manual", [-0.5, 0, 0.5]),
+        ("centers", centers),
+        ("learned", skews),
+    ]:
+        metrics[name] = evaluate(actual[moving], speeds, options, True)
+    return result, metrics
 
 
 if __name__ == "__main__":
-    import sys
+    import argparse
 
-    cache = ROOT / "fixed_skew_windows.npy"
-    if "--cached" in sys.argv:
-        rows = np.load(cache)
-    else:
-        files = sorted(ROOT.glob("scenario_*.parquet"))
-        if not files:
-            raise SystemExit("Local AV2 map pilot required in data/frenet")
-        rows = np.array([row for path in files for row in windows(path)])
-        np.save(cache, rows)
-    bank = learn(rows)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--corpus", type=Path, default=ROOT / "road-windows.parquet")
+    parser.add_argument(
+        "--output", type=Path, default=Path("web/src/features/planner/terminalStates.json")
+    )
+    args = parser.parse_args()
+    bank, metrics = learn(args.corpus)
+    print(json.dumps(metrics, indent=2))
+    print(bank)
     pairs = ",\n".join("    " + json.dumps(pair, allow_nan=False) for pair in bank["longitudinal"])
     skew = json.dumps(bank["skew"], allow_nan=False)
-    output = Path("web/src/features/planner/terminalStates.json")
+    output = args.output
     output.write_text(f'{{\n  "longitudinal": [\n{pairs}\n  ],\n  "skew": {skew}\n}}\n')
