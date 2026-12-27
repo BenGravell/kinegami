@@ -51,13 +51,24 @@ export function trafficCollisionCost(longitudinal, lateral) {
   const distance = Math.max(Math.abs(longitudinal) / 8, Math.abs(lateral) / 2.3);
   return 50000 * Math.max(0, 1 - distance) ** 2;
 }
+function sampleAt(road, station) {
+  const { samples } = road;
+  return samples[Math.max(0, Math.min(samples.length - 1, Math.round(station)))];
+}
+
+function boundaryOffset(sample, offset) {
+  if (!sample) return Math.abs(offset);
+  return Math.max(offset, -(sample.lanes - 1) * laneWidth - offset);
+}
+
 // The route origin shifts toward the ramp while through lanes stay on the main road.
 function freewayY(x, lane, road) {
   x = Math.min(x, road.samples.length - 1);
   const i = Math.min(Math.floor(x), road.samples.length - 2);
   const a = road.samples[i].offset;
   const offset = a + (road.samples[i + 1].offset - a) * (x - i);
-  return road.freewayOffset + (lane * laneWidth) / 2 - offset;
+  const span = (road.samples[i].lanes - 1) * laneWidth;
+  return Math.max(-span, (lane * laneWidth + span) / 2 - offset);
 }
 
 // A route can include mapped pavement beyond the ego's destination.
@@ -331,7 +342,7 @@ function actionCandidates(bank, ego, road, workspace, lanes) {
 
 export function planHighway(bank, ego, traffic, road, workspace, planner = 'legendre') {
   const lanes = road?.samples
-    ? [0, -2, -4].slice(0, road.freewayAt(ego.x) ? road.freewayLanes : 1)
+    ? Array.from({ length: sampleAt(road, ego.x).lanes }, (_, i) => 0 - 2 * i)
     : [-1, 1];
   const { paths, baselines } =
     planner === 'cubic'
@@ -364,6 +375,7 @@ export function planHighway(bank, ego, traffic, road, workspace, planner = 'lege
     let trafficPenalty = 0;
     let roadInfeasible = false;
     let trafficInfeasible = false;
+    let nextStepOnRoad = true;
     for (let i = 0; i < points.length; i++) {
       const [rearX, rearY] = points[i];
       const heading = ego.heading + path.rollout.headings[i];
@@ -371,17 +383,17 @@ export function planHighway(bank, ego, traffic, road, workspace, planner = 'lege
       const y = rearY + carCenterOffset * Math.sin(heading);
       const center = roadCenter(x, road);
       const offset = y - center;
-      const freeway = road?.freewayAt?.(x);
-      const boundaryOffset = freeway
-        ? Math.max(offset, -2 * road.freewayOffset - offset)
-        : Math.abs(offset);
-      roadInfeasible ||= boundaryOffset > (road?.samples ? 0.9 : roadHalfWidth - 1);
+      const sample = road?.samples && sampleAt(road, x);
+      const outside = boundaryOffset(sample, offset);
+      roadInfeasible ||= outside > (road?.samples ? 0.9 : roadHalfWidth - 1);
       if (!roadInfeasible && road?.onPavement && !road.onPavement(rearX, rearY, heading)) {
         roadInfeasible = true;
         roadPenalty += 25000;
       }
-      if (freeway) {
-        const outside = Math.max(0, boundaryOffset - 0.45);
+      if (i === 1) nextStepOnRoad = !roadInfeasible;
+      if (sample?.lanes > 1) {
+        const closingLane = Math.max(0, -offset - sample.laneSpan);
+        roadPenalty += 10 * closingLane ** 2;
         const laneError = offset - laneWidth * Math.round(offset / laneWidth);
         // Penalize sharp lateral accelerations, especially on two-lane moves.
         if (i > 0 && i + 1 < points.length) {
@@ -391,7 +403,9 @@ export function planHighway(bank, ego, traffic, road, workspace, planner = 'lege
         }
         // Prefer a centred, right-hand lane once there is room to return.
         roadPenalty +=
-          25000 * outside ** 2 + 0.055 * laneError ** 2 + (0.026 * Math.abs(offset)) / laneWidth;
+          25000 * Math.max(0, outside - 0.45) ** 2 +
+          0.055 * laneError ** 2 +
+          (0.026 * Math.abs(offset)) / laneWidth;
       } else {
         roadPenalty +=
           25000 * Math.max(0, Math.abs(offset) - (road?.samples ? 0.45 : roadHalfWidth - 1.5)) ** 2;
@@ -411,7 +425,7 @@ export function planHighway(bank, ego, traffic, road, workspace, planner = 'lege
         trafficPenalty += trafficCollisionCost(longitudinal, lateral);
         // Prefer overtaking on the left when approaching a slower car.
         if (
-          freeway &&
+          sample?.lanes > 1 &&
           lateral < -2.3 &&
           traffic[actor]?.x > ego.x &&
           path.rollout.speeds[i] > traffic[actor].speed
@@ -432,6 +446,7 @@ export function planHighway(bank, ego, traffic, road, workspace, planner = 'lege
         0,
       );
     path.costTerms = { progress, roadPenalty, trafficPenalty, speedLimitPenalty };
+    path.nextStepOnRoad = nextStepOnRoad;
     path.roadInfeasible = roadInfeasible;
     path.trafficInfeasible = trafficInfeasible;
     path.safetyFeasible = !roadInfeasible && !trafficInfeasible;
@@ -446,6 +461,10 @@ export function planHighway(bank, ego, traffic, road, workspace, planner = 'lege
     // When every path is infeasible, minimize safety penalties and break ties by score.
     const safetyCost = (path) => path.costTerms.roadPenalty + path.costTerms.trafficPenalty;
     best = paths.reduce((current, path) => {
+      // A predicted violation later in the horizon should never displace a
+      // safe first step with one that immediately leaves the road.
+      if (road?.samples && path.nextStepOnRoad !== current.nextStepOnRoad)
+        return path.nextStepOnRoad ? path : current;
       const difference = safetyCost(path) - safetyCost(current);
       return difference < 0 || (difference === 0 && path.score > current.score) ? path : current;
     });
@@ -534,9 +553,7 @@ export function stepHighway(bank, state, workspace, planner) {
       collisions.push({ x: bodyX, y: bodyY, type: 'cross traffic' });
   }
   const offset = bodyY - roadCenter(bodyX, road);
-  const outside = road?.freewayAt?.(bodyX)
-    ? Math.max(offset, -2 * road.freewayOffset - offset)
-    : Math.abs(offset);
+  const outside = boundaryOffset(road?.samples && sampleAt(road, bodyX), offset);
   if (
     outside > (road?.samples ? 0.9 : roadHalfWidth - 1) ||
     road?.onPavement?.(x, y, heading) === false

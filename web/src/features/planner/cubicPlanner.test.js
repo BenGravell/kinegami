@@ -74,6 +74,17 @@ test('a stopped car cannot pivot to reach a lateral target', () => {
   near(next.ego.speed, 0);
 });
 
+test('a stopped car can pull away along its heading between lane targets', () => {
+  const { road } = startMission(6);
+  const ego = { x: 2958, y: -0.28, speed: 0, heading: 0.01 };
+  const { best } = planHighway(bank, ego, [], road, undefined, 'cubic');
+  assert.ok(best.safetyFeasible);
+  assert.ok(best.points[1][0] > ego.x);
+  const start = worldPose(road, ego.x, ego.y, ego.heading);
+  const next = worldPose(road, ...best.points[1]);
+  near(Math.atan2(next.y - start.y, next.x - start.x), start.heading, 1e-4);
+});
+
 test('synthetic bends run without a learned bank or fallback', () => {
   const next = stepHighway(bank, initialHighway(), [], 'cubic');
   assert.ok(next.ego.x > 0);

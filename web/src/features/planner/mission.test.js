@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stockholmRoute, worldPose, startMission, stepMission, streetWidth } from './mission.js';
-import { crossingTraffic, laneWidth } from './roadPlanner.js';
+import { crossingTraffic, laneWidth, planHighway } from './roadPlanner.js';
 import stockholmMap from './stockholm.json' with { type: 'json' };
 import { carLength, carWidth, rearOverhang } from '../../visualization/carSprite.js';
 const bank = JSON.parse(
@@ -210,7 +210,7 @@ test('Stockholm neighborhood traffic forms queues, yields to crossing cars and f
   assert.ok(state.ego.x >= end, 'ego resumes through the neighborhood');
 });
 
-test('both exit routes stay in the right lane until the ramp diverges', () => {
+test('the approach stays in the right lane and clears the narrowing ramp entrance', () => {
   for (const road of [stockholmRoute]) {
     let previous = 0;
     for (let d = -70; d <= 100; d++) {
@@ -220,9 +220,10 @@ test('both exit routes stay in the right lane until the ramp diverges', () => {
       const lateral =
         (ego.y - rightLane.y) * Math.cos(rightLane.heading) -
         (ego.x - rightLane.x) * Math.sin(rightLane.heading);
-      assert.ok(lateral >= -0.1, `${road.mission}: moved left at ${d} m`);
+      assert.ok(road.onPavement(s, 0, 0), `ramp approach clips the curb at ${d} m`);
+      assert.ok(lateral >= -laneWidth / 2, `left the right lane at ${d} m`);
       assert.ok(lateral >= previous - 0.1, `${road.mission}: moved back toward the highway`);
-      if (d <= -15) assert.ok(Math.abs(lateral) < 0.1);
+      if (d <= -20) assert.ok(Math.abs(lateral) < 0.1);
       previous = lateral;
     }
     assert.ok(previous > laneWidth);
@@ -267,4 +268,38 @@ test('the mapped freeway planner overtakes slow traffic and lines up for the ram
   assert.ok(state.distance >= state.road.exit);
   assert.ok(Math.abs(state.ego.y) < 0.45);
   assert.equal(state.plan.baselines.length, 1);
+});
+
+test('both planners reach every lane from the middle of a clear carriageway', () => {
+  const road = stockholmRoute;
+  for (const [x, count] of [
+    [100, 3],
+    [2100, 2],
+    [5000, 2],
+  ]) {
+    const ego = { x, y: (-(count - 1) * laneWidth) / 2, heading: 0, speed: road.limitAt(x) };
+    for (const planner of ['legendre', 'cubic']) {
+      const { paths } = planHighway(bank, ego, [], road, undefined, planner);
+      for (let lane = 0; lane < count; lane++) {
+        assert.ok(
+          paths.some(
+            ({ points, safetyFeasible }) =>
+              safetyFeasible && Math.abs(points.at(-1)[1] + lane * laneWidth) < 0.5,
+          ),
+          `${planner} missed lane ${lane} at ${x} m`,
+        );
+      }
+      assert.ok(paths.every(({ lane }) => lane === null || lane >= -2 * (count - 1)));
+    }
+  }
+  const { baselines } = planHighway(
+    bank,
+    { x: 4460, y: -laneWidth, heading: 0, speed: 17 },
+    [],
+    road,
+  );
+  assert.deepEqual(
+    baselines.map(({ lane }) => lane),
+    [0, -2, -4, -6],
+  );
 });

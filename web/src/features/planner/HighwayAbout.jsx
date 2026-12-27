@@ -64,14 +64,14 @@ export default function HighwayAbout() {
           The planner rolls out actions from a speed-dependent action dictionary around a baseline
           for each available lane, including mirrored steering and braking options. It selects the
           highest-scoring path that passes both road and traffic checks. If every candidate is
-          infeasible, the planner chooses the path with the lowest combined road and traffic penalty
-          and breaks ties by score.
+          infeasible, the planner prioritizes keeping the car on the road for the next step. It then
+          minimizes the combined road and traffic penalty and breaks ties by score.
         </Text>
         <Text as="p" type="body">
-          On the freeway, the planner compares three lanes. It favors staying right when clear and
-          must return to the exit lane before the ramp. The planner predicts traffic five seconds
-          ahead at its current speed along the route or across the intersection. The ego executes
-          the first step of its selected path and replans.
+          The planner uses the mapped lane count along the route. It favors staying right when clear
+          and starts moving back before a lane ends. The planner predicts traffic five seconds ahead
+          at its current speed along the route or across the intersection. The ego executes the
+          first step of its selected path and replans.
         </Text>
       </Collapsible>
       <Collapsible

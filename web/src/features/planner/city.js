@@ -1,12 +1,9 @@
 import corners from './atlas/city/corners.json' with { type: 'json' };
 import map from './atlas/city/roads.json' with { type: 'json' };
 import { tightCorner } from './roadGeometry.js';
-import { customRoute, makeGraph, streetWidth } from './mission.js';
-
-const [x, y, radius] = map.bounds;
-export const cityBounds = { x, y, radius };
-export const city = makeGraph(map);
-export const cityCrossings = map.crossings;
+import { customRoute } from './mission.js';
+import { city, cityBounds, streetWidth } from './cityMap.js';
+export { city, cityBounds, cityCorners, cityCrossings, visibleCorners } from './cityMap.js';
 
 // Generated from all directed transitions by scripts/stockholm-corners.mjs.
 // Only split the A* search state by incoming edge at restricted junctions.
@@ -18,40 +15,6 @@ for (const [from, via, to] of corners.blocked) {
   turns.get(from).add(to);
 }
 const nodeId = (key) => key % city.nodes.length;
-
-// Index pavement separately from the routable graph. A cutout must never
-// become a new road or a snap target, particularly at grade separations.
-export const cityCorners = [];
-const tiles = new Map();
-const tile = (x) => Math.floor(x / 128);
-for (const line of corners.patches) {
-  const xs = [],
-    ys = [];
-  for (let i = 0; i < line.length; i += 2) {
-    xs.push(line[i] / 10);
-    ys.push(line[i + 1] / 10);
-  }
-  const minX = tile(Math.min(...xs) - 2),
-    maxX = tile(Math.max(...xs) + 2);
-  const minY = tile(Math.min(...ys) - 2),
-    maxY = tile(Math.max(...ys) + 2);
-  const patch = { points: xs.map((x, i) => [x, ys[i]]), width: 3.4, stripes: [] };
-  cityCorners.push(patch);
-  for (let x = minX; x <= maxX; x++)
-    for (let y = minY; y <= maxY; y++) {
-      const key = x * 10000 + y;
-      if (!tiles.has(key)) tiles.set(key, []);
-      tiles.get(key).push(patch);
-    }
-}
-export function visibleCorners({ x, y }, radius) {
-  const result = new Set();
-  for (let i = tile(x - radius); i <= tile(x + radius); i++)
-    for (let j = tile(y - radius); j <= tile(y + radius); j++) {
-      for (const p of tiles.get(i * 10000 + j) ?? []) result.add(p);
-    }
-  return result;
-}
 
 // Project onto a segment, not a junction. At overpasses prefer the vehicle's
 // current bearing when finding the departure road.
@@ -175,11 +138,11 @@ export function routeTrip(start, end, heading, allowTurnaround = false, excluded
   for (let id = goal; id !== origin;) {
     const {
       from,
-      street: { kind, name, oneWay },
+      street: { kind, name, oneWay, lanes },
     } = previous.get(id);
     if (costs.get(id) > costs.get(from)) {
       nodes.push(point(from));
-      segments.push({ kind, name, oneWay });
+      segments.push({ kind, name, oneWay, lanes });
     }
     id = from;
   }

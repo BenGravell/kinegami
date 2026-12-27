@@ -50,12 +50,14 @@ test('partial one-way segments take a detour in reverse and can finish a short d
   assert.equal(a.a, b.a);
   const trip = routeTrip(a, b);
   assert.deepEqual(trip.nodes, [a.point, b.point]);
+  assert.equal(trip.segments[0].lanes, 3);
   assert.ok(routeTrip(b, a).segments.length > 1);
   assert.equal(routeTrip(a, a), null);
   const bank = JSON.parse(
     readFileSync(new URL('../../../../data/models/continuous-speed-bank.json', import.meta.url)),
   );
   let state = startMission(0, 'custom', trip);
+  assert.equal(state.road.samples[0].lanes, 3);
   for (let i = 0; i < 30 && !state.complete; i++) state = stepMission(bank, state);
   assert.ok(state.complete);
   assert.ok(!state.collision);
@@ -90,6 +92,7 @@ test('live reroutes preserve the car, camera lookahead, traffic and clock across
         size: trip.size,
         viewBox: trip.viewBox,
       });
+      assert.equal(redirected.road.samples[join].lanes, samples[0].lanes);
       const after = missionFrame(redirected);
       assert.deepEqual(after.car, before.car);
       assert.deepEqual(after.ego, before.ego);

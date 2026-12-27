@@ -153,11 +153,29 @@ export function cubicCandidates(bank, ego, road, lanes, geometry) {
         const ds = (T * (ego.speed + v)) / 2 + residual;
         if (ds < 0) continue;
         for (const offset of [-0.35, 0, 0.35]) connect(target(ds, center + offset), v, lane);
+        if (mapped && residual === 0 && Math.abs(center - ego.y) > 0.5)
+          connect(target(ds, (ego.y + center) / 2), v, lane);
       }
     }
     if (!speeds.includes(ego.speed)) connect(target(T * ego.speed, center), ego.speed, lane);
     if (low === 0 && !speeds.includes(0)) connect(target((T * ego.speed) / 2, center), 0, lane);
   }
-  if (!paths.length) connect(start, 0, null, true);
+  // From rest the initial acceleration must align with the wheels. A nearby
+  // lane target can require an impossible pivot, even on a straight road.
+  if (mapped && ego.speed < 1) {
+    const speed = 1.5;
+    const distance = (T * (ego.speed + speed)) / 2;
+    connect(
+      {
+        x: start.x + distance * Math.cos(start.heading),
+        y: start.y + distance * Math.sin(start.heading),
+        heading: start.heading,
+      },
+      speed,
+      null,
+    );
+  }
+  // A five-second cubic can miss a short stop. Keep immediate braking available.
+  if (mapped || !paths.length) connect(start, 0, null, true);
   return { paths, baselines: [] };
 }
