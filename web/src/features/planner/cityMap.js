@@ -1,6 +1,9 @@
+import { prepareStreets } from './streetProfiles.js';
 import corners from './atlas/city/corners.json' with { type: 'json' };
 import map from './atlas/city/roads.json' with { type: 'json' };
+import nvdb from './atlas/city/nvdb.json' with { type: 'json' };
 import { laneWidth } from './roadPlanner.js';
+import { carWidth } from '../../visualization/carSprite.js';
 
 const distance = ([x, y], [u, v]) => Math.hypot(x - u, y - v);
 
@@ -10,14 +13,29 @@ export function streetWidth(street) {
   return street.kind === 'motorway' ? 3 * laneWidth : street.oneWay ? 4.8 : 2 * laneWidth;
 }
 
-export function makeGraph({ nodes, ways }) {
+export function makeGraph({ nodes, ways, widths }, overlay) {
   const graph = nodes.map(() => []);
-  const streets = ways.map(([highway, name, oneWay, ids, lanes]) => {
+  const streets = ways.map(([highway, name, oneWay, ids, osmLanes], index) => {
     // Stockholm's divided trunk roads use the same lane model as motorways.
     const kind =
       highway === 'trunk' ? 'motorway' : highway === 'trunk_link' ? 'motorway_link' : highway;
     const points = ids.map((id) => nodes[id]);
+    const lanes = osmLanes ?? overlay?.lanes[index];
     const street = { kind, name, oneWay, points, lanes };
+    // Width measures the whole pavement, including possible shoulders.
+    // Keep the travel lanes independent and reject widths that cannot fit them.
+    const count = lanes ?? (kind === 'motorway' ? 3 : oneWay ? 1 : 2);
+    const minimum = (count - 1) * laneWidth + carWidth;
+    for (const [source, width] of [
+      ['NVDB', overlay?.widths[index]],
+      ['OSM', widths?.[index]],
+    ]) {
+      if (width >= minimum && width <= count * laneWidth + 2 * laneWidth) {
+        street.width = width;
+        street.widthSource = source;
+        break;
+      }
+    }
     const margin = (streetWidth(street) + 0.55) / 2;
     const xs = points.map(([x]) => x);
     const ys = points.map(([, y]) => y);
@@ -34,21 +52,9 @@ export function makeGraph({ nodes, ways }) {
       graph[a].push({ from: a, to: b, length, street });
       if (!oneWay) graph[b].push({ from: b, to: a, length, street });
     }
-    // Older maps use three lanes per carriageway.
-    if (kind === 'motorway') {
-      const count = lanes ?? 3;
-      street.stripes = Array.from({ length: count - 1 }, (_, lane) =>
-        points.map(([x, y], i) => {
-          const a = points[Math.max(0, i - 1)],
-            b = points[Math.min(points.length - 1, i + 1)];
-          const angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
-          const offset = (lane + 1 - count / 2) * laneWidth;
-          return [x - offset * Math.sin(angle), y + offset * Math.cos(angle)];
-        }),
-      );
-    } else street.stripes = oneWay ? [] : [points];
     return street;
   });
+  prepareStreets(streets, ways, nodes, streetWidth, laneWidth);
 
   // Dijkstra between ordered waypoints. Shared OSM nodes connect streets, while
   // geometric crossings alone (such as the freeway overpass) do not.
@@ -83,7 +89,7 @@ export function makeGraph({ nodes, ways }) {
 }
 const [x, y, radius] = map.bounds;
 export const cityBounds = { x, y, radius };
-export const city = makeGraph(map);
+export const city = makeGraph(map, nvdb);
 export const cityCrossings = map.crossings;
 
 // Index pavement separately from the routable graph. A cutout must never

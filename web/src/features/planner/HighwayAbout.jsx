@@ -33,9 +33,11 @@ export default function HighwayAbout() {
         </Text>
         <Text as="p" display="block" type="body">
           The circular map spans 11.5 km and extends roughly 1.5 km or more beyond the ring road.
-          The proposed eastern link defines the map extent only. Tunnels appear as cutaways.
-          Building outlines, trees and paths come from OpenStreetMap. Roof details, shadows and
-          parking stripes are illustrated. The ground texture uses a color-adjusted crop of the{' '}
+          The proposed eastern link defines the map extent only. Tunnels appear as cutaways. Road
+          widths use <a href="https://www.nvdb.se/">Trafikverket NVDB</a> and OpenStreetMap where
+          available. Other roads use estimated widths. Lane spacing is modeled separately. Building
+          outlines, trees and paths come from OpenStreetMap. Roof details, shadows and parking
+          stripes are illustrated. The ground texture uses a color-adjusted crop of the{' '}
           <a href="https://esa-worldcover.org/en/data-access">
             ESA WorldCover 2021 Sentinel-2 composite
           </a>{' '}

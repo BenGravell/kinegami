@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import nvdb from './atlas/city/nvdb.json' with { type: 'json' };
+import { makeGraph, streetWidth } from './cityMap.js';
 import { city, cityBounds, routeTrip, snapRoad } from './city.js';
 import { missionFrame } from './missionFrame.js';
 import {
@@ -12,6 +15,36 @@ import {
   stockholmRoute,
   worldPose,
 } from './mission.js';
+
+test('NVDB indices match the Stockholm export and all roads have usable widths', () => {
+  const raw = readFileSync(new URL('./atlas/city/roads.json', import.meta.url), 'utf8');
+  assert.equal(createHash('sha256').update(raw.replaceAll('\r\n', '\n')).digest('hex'), nvdb.atlas);
+  const ways = JSON.parse(raw).ways;
+  for (const [i, street] of city.streets.entries()) {
+    assert.ok(streetWidth(street) > 0);
+    if (street.widthSource === 'NVDB') assert.equal(street.width, nvdb.widths[i]);
+    if (nvdb.lanes[i]) {
+      assert.ok(ways[i][2] && !ways[i][4]);
+      assert.equal(street.lanes, nvdb.lanes[i]);
+    }
+  }
+  assert.ok(city.streets.some((s) => s.widthSource === 'NVDB' && s.name === 'Hammarbytunneln'));
+});
+
+test('widths fall back to OSM then nominal pavement when the lane layout cannot fit', () => {
+  const map = {
+    nodes: [
+      [0, 0],
+      [20, 0],
+    ],
+    ways: [['motorway', '', 1, [0, 1], 3]],
+    widths: { 0: 10.8 },
+  };
+  const overlay = { widths: { 0: 5 }, lanes: {} };
+  assert.equal(streetWidth(makeGraph(map, overlay).streets[0]), 10.8);
+  map.widths[0] = 4;
+  assert.equal(streetWidth(makeGraph(map, overlay).streets[0]), 3 * 3.4);
+});
 
 test('Stockholm circular coverage has imagery and routable streets in every direction', () => {
   const { x, y, radius } = cityBounds;

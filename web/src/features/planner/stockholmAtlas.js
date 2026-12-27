@@ -1,3 +1,5 @@
+import { surfacePath } from './streetProfiles.js';
+import { streetWidth } from './cityMap.js';
 import roofs from './atlas/roofs.json' with { type: 'json' };
 import { city, cityCorners, cityCrossings as crossings } from './city.js';
 import { worldPose } from './mission.js';
@@ -94,11 +96,12 @@ export function createAtlas(repaint) {
     return feathered.get(image);
   }
   return {
-    roads(ctx, { scale }) {
+    roads(ctx, { scale, x, y, radius }) {
       if (!streets) {
         streets = new Map();
-        for (const { points, kind, width: patchWidth } of [...city.streets, ...cityCorners]) {
-          const width = patchWidth ?? (kind === 'motorway' ? 14 : kind === 'service' ? 4 : 7);
+        for (const street of [...city.streets, ...cityCorners]) {
+          const { points } = street;
+          const width = streetWidth(street);
           if (!streets.has(width)) streets.set(width, new Path2D());
           const path = streets.get(width);
           path.moveTo(...points[0]);
@@ -108,8 +111,20 @@ export function createAtlas(repaint) {
       ctx.lineJoin = ctx.lineCap = 'round';
       for (const [width, path] of streets) {
         ctx.strokeStyle = 'white';
-        ctx.lineWidth = Math.max(width, (width === 14 ? 1.8 : 0.68) / scale);
+        ctx.lineWidth = Math.max(width, 0.68 / scale);
         ctx.stroke(path);
+      }
+      ctx.fillStyle = 'white';
+      for (const street of city.streets) {
+        if (!street.surface) continue;
+        const b = street.bounds;
+        if (
+          b.left <= x + radius &&
+          b.right >= x - radius &&
+          b.top <= y + radius &&
+          b.bottom >= y - radius
+        )
+          ctx.fill(surfacePath(street));
       }
     },
     draw(ctx, camera) {

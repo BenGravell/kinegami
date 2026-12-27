@@ -119,8 +119,10 @@ When no quintic passes the physical, traffic and road checks, the existing cubic
 
 ### Lateral sampling
 
-The planner divides each 3.4 m gap between lane centers into ten equal intervals. It samples each divider once and adds targets 34 and 68 cm beyond the outer centers on both sides. A one-lane road gets five lateral targets, a two-lane road gets 15 and a three-lane road gets 25. The usual road, traffic and motion checks still apply.
+The planner targets a maximum spacing of 35 cm. It divides each half-lane into equal intervals, rounding the interval count up so every divider appears once. With 3.4 m lanes this gives ten 34 cm steps between centers. Beyond each outer center the 1.8 m ego has (3.4 − 1.8) / 2 = 0.8 m available. Three equal steps reach that limit. One, two and three lanes get 7, 17 and 27 targets respectively. The body-center boundary check allows 1 mm as the heading settles. The mapped pavement check still tests all four corners and can reject edge targets.
+
+The Stockholm atlas uses a nominal lane width. In the source OpenStreetMap extract, 813 of 15,580 exported road segments had a `width` tag (3.84% by length). Only 94 had both `width` and `lanes`. None had `width:lanes`. The [Stockholm atlas](stockholm-nvdb.md) retains numeric OSM widths as a fallback for NVDB pavement widths.
 
 At lane centers, all 12 learned speed profiles pair with all three skews. At intermediate and outer targets, each learned profile uses one skew, rotating across adjacent targets. Cruise, speed-limit and stop proposals keep all three skews everywhere. When the car is already settled on the target, all three timings describe the same lateral path, so the planner evaluates it once.
 
-The dense grid completed the default Stockholm itinerary in 4,651 steps with eight passes, no cubic retries and zero collisions. The center-only baseline took 4,652 steps with eight passes, one retry and zero collisions. This is a deterministic check on one itinerary.
+The full-width grid with tapered NVDB and OSM pavement widths completed the default Stockholm itinerary in 4,647 steps with eight passes, no cubic retries and zero collisions. The center-only baseline took 4,652 steps with eight passes, one retry and zero collisions. This is a deterministic check on one itinerary.

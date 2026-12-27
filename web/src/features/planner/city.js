@@ -1,3 +1,4 @@
+import { radiusAt } from './streetProfiles.js';
 import corners from './atlas/city/corners.json' with { type: 'json' };
 import map from './atlas/city/roads.json' with { type: 'json' };
 import { tightCorner } from './roadGeometry.js';
@@ -42,7 +43,7 @@ export function snapRoad({ x, y, heading }, tolerance = 0) {
       const t = Math.max(0, Math.min(1, ((x - u) * dx + (y - v) * dy) / (length * length)));
       const point = [u + t * dx, v + t * dy];
       const distance = Math.hypot(point[0] - x, point[1] - y);
-      if (distance > tolerance + streetWidth(street) / 2) continue;
+      if (distance > tolerance + radiusAt(street, i, t, streetWidth(street) / 2)) continue;
       const cosine = heading === undefined ? 1 : Math.cos(heading - Math.atan2(dy, dx));
       const score = distance + 5 * (1 - (street.oneWay ? cosine : Math.abs(cosine)));
       if (!best || score < best.score) best = { a, b, t, point, length, street, score };

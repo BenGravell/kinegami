@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs';
-import map from '../src/features/planner/atlas/city/roads.json' with { type: 'json' };
-import { makeGraph, customRoute, streetWidth, worldPose } from '../src/features/planner/mission.js';
+import { city } from '../src/features/planner/cityMap.js';
+import { radiusAt } from '../src/features/planner/streetProfiles.js';
+import { customRoute, streetWidth, worldPose } from '../src/features/planner/mission.js';
 import { roadCurvatureLimit } from '../src/features/planner/roadGeometry.js';
 
 // Independent check of both polyline turning angles and the interpolated
@@ -32,10 +33,18 @@ function clearance([x, y], edge) {
   const [a, b] = city.nodes[edge.from],
     [u, v] = city.nodes[edge.to];
   const t = Math.max(0, Math.min(1, ((x - a) * (u - a) + (y - b) * (v - b)) / edge.length ** 2));
-  return streetWidth(edge.street) / 2 - Math.hypot(x - a - t * (u - a), y - b - t * (v - b));
+  const points = edge.street.points;
+  const from = city.nodes[edge.from],
+    to = city.nodes[edge.to];
+  const index = points.findIndex(
+    (point, i) =>
+      (point === to && points[i - 1] === from) || (point === from && points[i - 1] === to),
+  );
+  const forward = points[index] === to;
+  const radius = radiusAt(edge.street, index, forward ? t : 1 - t, streetWidth(edge.street) / 2);
+  return radius - Math.hypot(x - a - t * (u - a), y - b - t * (v - b));
 }
 
-const city = makeGraph(map);
 const blocked = [],
   patches = [];
 let turns = 0,

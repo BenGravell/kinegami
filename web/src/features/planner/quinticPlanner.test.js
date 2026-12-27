@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { axis } from './quinticAxis.js';
-import { initialHighway, planHighway, stepHighway } from './roadPlanner.js';
+import { initialHighway, laneWidth, planHighway, stepHighway } from './roadPlanner.js';
+import { carWidth } from '../../visualization/carSprite.js';
 import { startMission, worldPose } from './mission.js';
 import dictionary from './terminalStates.json' with { type: 'json' };
 
@@ -106,22 +107,36 @@ test('every gap includes both centers, the divider and intermediate offsets with
     if (!targets.has(d)) targets.set(d, []);
     targets.get(d).push(path);
   }
-  assert.equal(targets.size, 15);
-  for (let i = -7; i <= 7; i++) {
-    const group = targets.get(i * 34);
+  assert.equal(targets.size, 17);
+  for (const [d, group] of targets) {
     assert.ok(
-      group?.some((path) => path.safetyFeasible),
-      `missing target ${i * 34} cm`,
+      group.some((path) => path.safetyFeasible),
+      `no feasible target at ${d} cm`,
     );
     const cruise = group.filter((path) => Math.abs(path.rollout.speeds.at(-1) - ego.speed) < 1e-6);
     assert.deepEqual(
       cruise.map((path) => path.skew),
-      i === 5 ? [0] : dictionary.skew,
+      d === 170 ? [0] : dictionary.skew,
     );
     const speeds = new Set(group.map((path) => path.rollout.speeds.at(-1).toFixed(3)));
     for (const [dv] of dictionary.longitudinal) assert.ok(speeds.has((ego.speed + dv).toFixed(3)));
   }
+  checkGrid(paths, -laneWidth / 2, laneWidth / 2);
 });
+
+function checkGrid(paths, left, right) {
+  const clearance = (laneWidth - carWidth) / 2;
+  const values = [...new Set(paths.map((path) => +path.points.at(-1)[1].toFixed(7)))].sort(
+    (a, b) => a - b,
+  );
+  const expected = [];
+  for (let i = 3; i > 0; i--) expected.push(left - (clearance * i) / 3);
+  for (let i = 0; i <= Math.round((right - left) / laneWidth) * 10; i++)
+    expected.push(left + (laneWidth * i) / 10);
+  for (let i = 1; i <= 3; i++) expected.push(right + (clearance * i) / 3);
+  assert.equal(values.length, expected.length);
+  values.forEach((value, i) => near(value, expected[i]));
+}
 
 test('mapped single and multi-lane roads get a continuous grid with valid lane labels', () => {
   const { road } = startMission();
@@ -139,6 +154,11 @@ test('mapped single and multi-lane roads get a continuous grid with valid lane l
       assert.ok(Math.abs(d - path.lane * 1.7) <= 1.7 + 1e-6);
       if (path.safetyFeasible) targets.add(Math.round(d * 100));
     }
-    for (let i = -10 * (count - 1) - 2; i <= 2; i++) assert.ok(targets.has(i * 34));
+    checkGrid(paths, -(count - 1) * laneWidth, 0);
+    for (let i = -10 * (count - 1); i <= 0; i++) assert.ok(targets.has(i * 34));
+    for (const d of [27, 53]) {
+      assert.ok(targets.has(d));
+      assert.ok(targets.has(-340 * (count - 1) - d));
+    }
   }
 });

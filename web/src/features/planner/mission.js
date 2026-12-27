@@ -1,3 +1,4 @@
+import { blendWeight } from './streetProfiles.js';
 import { city, cityCorners, makeGraph, streetWidth } from './cityMap.js';
 export { makeGraph, streetWidth } from './cityMap.js';
 import { radiusCorners } from './roadGeometry.js';
@@ -31,20 +32,23 @@ export function visibleStreets(road, { x, y }, radius) {
 }
 
 // Index the rounded street strokes by tile so each corner only checks nearby segments.
-function pavementIndex(streets) {
+export function pavementIndex(streets) {
   const tiles = new Map();
   const tile = (value) => Math.floor(value / 16);
   const key = (x, y) => x * 10000 + y;
   for (const street of streets) {
-    const radius = streetWidth(street) / 2;
-    for (let i = 1; i < street.points.length; i++) {
-      const [x, y] = street.points[i - 1];
-      const [u, v] = street.points[i];
+    const points = street.surface ?? street.points;
+    const base = streetWidth(street) / 2;
+    for (let i = 1; i < points.length; i++) {
+      const [x, y, r = base] = points[i - 1];
+      const [u, v, end = base] = points[i];
+      const radius = Math.max(r, end);
       const dx = u - x;
       const dy = v - y;
       const lengthSquared = dx * dx + dy * dy;
       if (!lengthSquared) continue;
-      const segment = { x, y, dx, dy, lengthSquared, radiusSquared: radius ** 2 };
+      const dr = end - r;
+      const segment = { x, y, dx, dy, r, dr, den: lengthSquared - dr * dr };
       for (let a = tile(Math.min(x, u) - radius); a <= tile(Math.max(x, u) + radius); a++) {
         for (let b = tile(Math.min(y, v) - radius); b <= tile(Math.max(y, v) + radius); b++) {
           const id = key(a, b);
@@ -58,11 +62,12 @@ function pavementIndex(streets) {
     const segments = tiles.get(key(tile(x), tile(y)));
     if (!segments) return false;
     for (const segment of segments) {
-      const { dx, dy, lengthSquared, radiusSquared } = segment;
+      const { dx, dy, r, dr, den } = segment;
       const a = x - segment.x;
       const b = y - segment.y;
-      const t = Math.max(0, Math.min(1, (a * dx + b * dy) / lengthSquared));
-      if ((a - t * dx) ** 2 + (b - t * dy) ** 2 <= radiusSquared) return true;
+      // Minimize squared distance minus squared interpolated radius.
+      const t = Math.max(0, Math.min(1, (a * dx + b * dy + r * dr) / den));
+      if ((a - t * dx) ** 2 + (b - t * dy) ** 2 <= (r + t * dr) ** 2) return true;
     }
     return false;
   }
@@ -185,8 +190,14 @@ function buildRoute(
       b = center[k];
     const [x, y] = mix(a.point, b.point, (s - a.s) / (b.s - a.s));
     const heading = Math.atan2(b.point[1] - a.point[1], b.point[0] - a.point[0]);
-    const { kind, oneWay } = b.street;
-    const lanes = oneWay ? (b.street.lanes ?? (kind === 'motorway' ? 3 : 1)) : 1;
+    // The new street starts at the midpoint of the rounded junction.
+    // Switching at the previous chord would shift K1 ahead of its divider.
+    // On an exit, commit to the ramp on the approach chord so the last
+    // pre-exit plan cannot still choose a through lane.
+    const enteringRamp = b.street.kind.endsWith('_link') && !a.street.kind.endsWith('_link');
+    const street = enteringRamp || s === b.s ? b.street : a.street;
+    const { kind, oneWay } = street;
+    const lanes = oneWay ? (street.lanes ?? (kind === 'motorway' ? 3 : 1)) : 1;
     const limit =
       kind === 'motorway'
         ? 20
@@ -226,8 +237,12 @@ function buildRoute(
   // Blend right-hand lane offsets where divided and undivided roads meet.
   const offsets = samples.map((p) => p.offset);
   for (let i = 0; i < samples.length; i++) {
-    const window = offsets.slice(Math.max(0, i - 10), i + 11);
-    samples[i].offset = window.reduce((sum, v) => sum + v, 0) / window.length;
+    for (let j = 1; blendWeight(j - 0.5) > 0; j++) {
+      const weight = blendWeight(j - 0.5);
+      if (i >= j) samples[i].offset += (offsets[i - j] - offsets[i - j + 1]) * weight;
+      if (i + j < samples.length)
+        samples[i].offset += (offsets[i + j] - offsets[i + j - 1]) * weight;
+    }
   }
   setLaneSpan(samples);
   const cutouts = radiusCorners(samples).map(({ start, end, points }) => {

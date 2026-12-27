@@ -1,3 +1,4 @@
+import { surfacePath } from './streetProfiles.js';
 import { useEffect, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
@@ -39,6 +40,12 @@ import { selectedTrajectory } from './missionFrame.js';
 import CostSwarm from './CostSwarm.jsx';
 import { speedLimit } from './roadPlanner.js';
 import { missions, streetWidth, visibleStreets, worldPose } from './mission.js';
+
+function drawSurface(ctx, street, color, extra = 0) {
+  if (!street.surface) return strokePath(ctx, street.points, color, streetWidth(street) + extra);
+  ctx.fillStyle = color;
+  ctx.fill(surfacePath(street, extra / 2));
+}
 
 function predictionRibbon(points, heading) {
   if (!points.length) return [];
@@ -250,22 +257,16 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
   if (visibility.road) {
     if (visibility.city) {
       for (const street of streets) {
-        strokePath(
-          ctx,
-          street.points,
-          street.kind === 'motorway' ? '#adadad' : '#f5f5f5',
-          streetWidth(street) + 3,
-        );
+        drawSurface(ctx, street, street.kind === 'motorway' ? '#adadad' : '#f5f5f5', 3);
       }
     }
     for (const border of [true, false]) {
       for (const street of streets) {
-        const width = streetWidth(street);
-        strokePath(
+        drawSurface(
           ctx,
-          street.points,
+          street,
           border ? (visibility.city ? '#a6a6a6' : colors.border) : colors.surface,
-          width + (border ? 0.55 : 0),
+          border ? 0.55 : 0,
         );
       }
     }

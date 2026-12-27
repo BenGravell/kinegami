@@ -153,7 +153,7 @@ for poly in polys:
         for hole in poly.interiors:
             add("island", list(hole.coords))
 nodes = {}
-ways: list[tuple[str, str, int, list[int], int | None]] = []
+ways: list[tuple[str, str, int, list[int], int | None, float | None]] = []
 crossings = set()
 for k, t, pts in map(json.loads, cache.open(encoding="utf8")):
     if k == "lake" or not pts:
@@ -205,6 +205,10 @@ for k, t, pts in map(json.loads, cache.open(encoding="utf8")):
             direction != "no" and (h == "motorway" or t.get("junction") == "roundabout")
         )
         lanes = t.get("lanes", "")
+        try:
+            width = float(t.get("width", "").removesuffix("m").strip())
+        except ValueError:
+            width = None
         # Split ways at the circumference. Preserve boundary stubs on two-way
         # roads without connecting separate excursions outside the map.
         runs = []
@@ -243,6 +247,7 @@ for k, t, pts in map(json.loads, cache.open(encoding="utf8")):
                     int(one),
                     part,
                     int(lanes) if lanes.isdigit() and 0 < int(lanes) <= 6 and one else None,
+                    width,
                 )
             )
     elif t.get("location") == "underground" or t.get("tunnel") == "yes":
@@ -272,7 +277,7 @@ for k, t, pts in map(json.loads, cache.open(encoding="utf8")):
 # Only draw roads reachable from the demo and with a way back for subsequent trips.
 def reachable(reverse):
     graph = {n: [] for n in nodes}
-    for _, _, one, ids, _ in ways:
+    for _, _, one, ids, _, _ in ways:
         for a, b in zip(ids, ids[1:], strict=False):
             if reverse:
                 a, b = b, a
@@ -292,12 +297,15 @@ def reachable(reverse):
 connected = reachable(False) & reachable(True)
 idx = {n: i for i, n in enumerate(n for n in nodes if n in connected)}
 roads = []
+widths = {}
 marks = []
-for h, name, one, ids, lanes in ways:
+for h, name, one, ids, lanes, width in ways:
     run = []
     for j, n in enumerate(ids + [None]):
         if n not in idx:
             if len(run) > 1:
+                if width and 2 <= width <= 40:
+                    widths[len(roads)] = width
                 roads.append([h, name, one, run] + ([lanes] if lanes else []))
             run = []
             continue
@@ -314,6 +322,7 @@ data = dict(
     attribution="© OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright",
     nodes=[nodes[n] for n in idx],
     ways=roads,
+    widths=widths,
 )
 (out / "roads.json").write_text(
     json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf8"

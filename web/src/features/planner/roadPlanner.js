@@ -12,6 +12,9 @@ import { trajectoryHeadings } from '../../visualization/trajectoryPose.js';
 
 export const laneWidth = 3.4;
 export const roadHalfWidth = laneWidth;
+const outerClearance = (laneWidth - carWidth) / 2;
+// The body center leads the rear axle slightly as the heading settles at the edge.
+const boundaryTolerance = 0.001;
 export const speedLimit = 20;
 // Five seconds at the speed limit, with clearance for the vehicle's footprint.
 export const trafficRecycleDistance = 5 * speedLimit + 20;
@@ -58,7 +61,7 @@ function sampleAt(road, station) {
 }
 
 function boundaryOffset(sample, offset) {
-  if (!sample) return Math.abs(offset);
+  if (!sample) return Math.abs(offset) - laneWidth / 2;
   return Math.max(offset, -(sample.lanes - 1) * laneWidth - offset);
 }
 
@@ -345,7 +348,7 @@ export function planHighway(bank, ego, traffic, road, workspace, planner = 'lege
   const lanes = road?.samples
     ? Array.from({ length: sampleAt(road, ego.x).lanes }, (_, i) => 0 - 2 * i)
     : [-1, 1];
-  const geometry = { roadCenter, roadHeading, laneWidth, speedLimit };
+  const geometry = { roadCenter, roadHeading, laneWidth, outerClearance, speedLimit };
   const { paths, baselines } =
     planner === 'quintic'
       ? { paths: quinticCandidates(bank, ego, road, lanes, geometry), baselines: [] }
@@ -389,7 +392,7 @@ export function planHighway(bank, ego, traffic, road, workspace, planner = 'lege
       const offset = y - center;
       const sample = road?.samples && sampleAt(road, x);
       const outside = boundaryOffset(sample, offset);
-      roadInfeasible ||= outside > (road?.samples ? 0.9 : roadHalfWidth - 1);
+      roadInfeasible ||= outside > outerClearance + boundaryTolerance;
       if (!roadInfeasible && road?.onPavement && !road.onPavement(rearX, rearY, heading)) {
         roadInfeasible = true;
         roadPenalty += 25000;
@@ -561,10 +564,7 @@ export function stepHighway(bank, state, workspace, planner) {
   }
   const offset = bodyY - roadCenter(bodyX, road);
   const outside = boundaryOffset(road?.samples && sampleAt(road, bodyX), offset);
-  if (
-    outside > (road?.samples ? 0.9 : roadHalfWidth - 1) ||
-    road?.onPavement?.(x, y, heading) === false
-  ) {
+  if (outside > outerClearance + boundaryTolerance || road?.onPavement?.(x, y, heading) === false) {
     collisions.push({
       x: bodyX,
       y: roadCenter(bodyX, road) + Math.sign(offset) * roadHalfWidth,

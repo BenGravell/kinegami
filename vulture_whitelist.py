@@ -1,3 +1,5 @@
+from xml.etree.ElementTree import Element
+
 from src.primitives import (
     ActionBasis,
     continuous_speed_coefficients,
@@ -8,3 +10,6 @@ from src.primitives import (
 ActionBasis.from_record  # noqa: B018
 speed_conditioned_coefficients  # noqa: B018
 continuous_speed_coefficients  # noqa: B018
+
+# ElementTree serializes the NVDB query's EXCLUDE field in tostring().
+Element.text  # noqa: B018

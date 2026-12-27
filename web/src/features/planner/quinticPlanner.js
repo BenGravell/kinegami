@@ -6,20 +6,27 @@ import terminalStates from './terminalStates.json' with { type: 'json' };
 const angle = (v) => Math.atan2(Math.sin(v), Math.cos(v));
 
 // Keep exact lane centers first for score ties. Fill each gap once, including
-// the divider, and leave room for small adjustments beyond the outside centers.
-function* lateralTargets(lanes, width) {
-  const divisions = 10;
-  const half = divisions / 2;
+// the divider, and divide the usable outer margins evenly as well.
+function* lateralTargets(lanes, { laneWidth: width, outerClearance }) {
+  const targetSpacing = 0.35;
+  const half = Math.ceil(width / 2 / targetSpacing);
+  const step = width / (2 * half);
   for (const lane of lanes) yield { lane, target: (lane * width) / 2, offset: 0 };
   const low = Math.min(...lanes);
   const high = Math.max(...lanes);
   for (const lane of lanes) {
     // The lower-numbered lane owns the shared midpoint.
-    const first = lane === low ? -2 : 1 - half;
-    const last = lane === high ? 2 : half;
+    const first = lane === low ? 0 : 1 - half;
+    const last = lane === high ? 0 : half;
     for (let offset = first; offset <= last; offset++) {
-      if (offset) yield { lane, target: (lane / 2 + offset / divisions) * width, offset };
+      if (offset) yield { lane, target: (lane * width) / 2 + offset * step, offset };
     }
+  }
+  const outerSteps = Math.ceil(outerClearance / targetSpacing);
+  for (let i = 1; i <= outerSteps; i++) {
+    const shift = (i * outerClearance) / outerSteps;
+    yield { lane: low, target: (low * width) / 2 - shift, offset: -i };
+    yield { lane: high, target: (high * width) / 2 + shift, offset: i };
   }
 }
 
@@ -74,7 +81,7 @@ export function quinticCandidates(bank, ego, road, lanes, geometry) {
     if (samples.every((p, i) => p.v >= -1e-7 && (!i || p.p >= samples[i - 1].p - 1e-7)))
       longitudinal.push({ samples, profile: index - anchors.length });
   }
-  for (const { lane, target, offset } of lateralTargets(lanes, geometry.laneWidth)) {
+  for (const { lane, target, offset } of lateralTargets(lanes, geometry)) {
     const settled =
       Math.abs(target - d0) < 1e-6 &&
       Math.abs(lateral) < 1e-6 &&
