@@ -398,11 +398,6 @@ for index, features in enumerate(tiles):
         inner = Polygon(p).buffer(-5)
         if inner.geom_type == "Polygon" and not inner.is_empty:
             d.line(list(inner.exterior.coords), "#c2c2c2", 2)
-            a, b, c, e = inner.bounds
-            for u in range(int(a) + 12, int(c), 38):
-                v = int((b + e) / 2)
-                if contains_xy(inner, u, v):
-                    d.rectangle((u - 5, v - 2, u + 5, v + 2), "#fafafa", "#b9b9b9")
     trees = [p[0] for p in layers.get("tree", [])]
     for p in layers.get("wood", []):
         if len(p) < 3:

@@ -244,15 +244,6 @@ def bake(layers, image, vector=False):
             inner = poly.buffer(-4)
             if inner.geom_type == "Polygon" and not inner.is_empty:
                 d.line(list(inner.exterior.coords), "#c2c2c2", 1)
-                a, b = max(zip(p, p[1:], strict=False), key=lambda pair: math.dist(*pair))
-                angle = math.atan2(b[1] - a[1], b[0] - a[0])
-                u, v = math.cos(angle), math.sin(angle)
-                x, y = poly.centroid.coords[0]
-                for i in range(-int(poly.length), int(poly.length), 36):
-                    c, e = x - v * i, y + u * i
-                    if inner.contains(Point(c, e)):
-                        d.line((c - u * 5, e - v * 5, c + u * 5, e + v * 5), "#b9b9b9", 5)
-                        d.line((c - u * 5, e - v * 5, c + u * 5, e + v * 5), "#fcfcfc", 3)
     trees = pixels(layers["trees"])
     for p in layers["wood"]:
         if len(p) < 3:

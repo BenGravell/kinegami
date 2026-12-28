@@ -266,7 +266,10 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
   if (visibility.grid) drawWorldGrid(ctx, colors, camera, radius, scale);
 
   if (visibility.road) {
+    // Bring the pavement to full opacity before the grey border becomes
+    // prominent. Fading both together makes the road grey at mid-zoom.
     for (const border of [true, false]) {
+      ctx.globalAlpha = border ? detail : blend(detail, 0, 0.1);
       for (const street of streets) {
         drawSurface(
           ctx,
@@ -277,6 +280,7 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
       }
     }
   }
+  ctx.globalAlpha = detail;
   if (visibility.markings) {
     ctx.setLineDash([2, 2]);
     for (const street of streets) {

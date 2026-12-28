@@ -59,10 +59,6 @@ class VectorTile:
             raise ValueError(f"Unsupported line joint {joint}")
         self.path(points, None, fill, width)
 
-    def rectangle(self, bounds, *style):
-        a, b, c, d = bounds
-        self.polygon([(a, b), (c, b), (c, d), (a, d)], *style)
-
     def ellipse(self, bounds, fill, outline=None, width=1):
         a, b, c, d = map(round, bounds)
         self.commands.append([a, b, c, d, fill, outline, width])
