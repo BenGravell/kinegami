@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { prepareCanvas } from '../../visualization/useSceneCanvas.js';
 import { sceneColors } from '../../visualization/trajectoryDrawing.js';
 import { candidateCostColors } from './candidateCostColors.js';
-import { createAtlas } from './stockholmAtlas.js';
+import { createMap } from './engines/index.js';
 import { joinRoute, startMission, worldPose } from './mission.js';
 import { interpolateFrame, missionFrame, shortenFrame } from './missionFrame.js';
 
@@ -139,7 +139,7 @@ export default function useMissionPlayback(bank, running, draw) {
 
   useLayoutEffect(() => {
     const surface = canvas.current;
-    const atlas = createAtlas(() => paint.current?.());
+    const map = createMap(surface, () => paint.current?.());
     const resize = () => {
       const width = surface.clientWidth,
         height = surface.clientHeight;
@@ -154,7 +154,7 @@ export default function useMissionPlayback(bank, running, draw) {
           width,
           height,
           frame,
-          atlas,
+          map,
           playback.current.intro,
           camera.current(frame, width, height, playback.current.intro),
         );
@@ -165,7 +165,7 @@ export default function useMissionPlayback(bank, running, draw) {
     observer.observe(surface);
     return () => {
       observer.disconnect();
-      atlas.dispose();
+      map.dispose();
     };
   }, []);
 

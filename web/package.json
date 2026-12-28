@@ -23,6 +23,7 @@
     "hyparquet": "1.33.2",
     "jszip": "^3.10.2",
     "lucide-react": "^1.82.0",
+    "pixi.js": "8.24.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

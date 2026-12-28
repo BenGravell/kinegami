@@ -4,7 +4,7 @@ test('planner stays on a single page with no space reserved for the closed drawe
   page,
 }) => {
   await page.goto('/#highway');
-  const canvas = page.locator('.highway-figure canvas');
+  const canvas = page.locator('.highway-figure > canvas');
   const drawer = page.locator('#scene-visibility-panel');
   const trigger = page.locator('.highway-visibility-trigger');
   await expect(canvas).toBeVisible();
@@ -62,7 +62,7 @@ test('Stockholm opens on the route and follows the car using local tiles', async
 test('planner layers repaint independently while paused and after resizing', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 850 });
   await page.goto('/#highway');
-  const canvas = page.locator('.highway-figure canvas');
+  const canvas = page.locator('.highway-figure > canvas');
   await expect(canvas).toBeVisible();
   const play = page.locator('.story-playback');
   await play.click();
@@ -74,8 +74,25 @@ test('planner layers repaint independently while paused and after resizing', asy
   const drawer = page.locator('.highway-visibility-drawer');
   const trigger = page.locator('.highway-visibility-trigger');
   await trigger.click();
-  const image = () => canvas.evaluate((surface) => surface.toDataURL());
-  const original = await image();
+  // Capture the Pixi map and its live overlays together, excluding the controls.
+  await expect(canvas).toHaveAttribute('data-renderer', 'pixi');
+  const clip = await canvas.boundingBox();
+  const image = async () =>
+    (
+      await page.screenshot({
+        clip,
+        style: '.highway-figure > :not(canvas, [aria-hidden="true"]) { visibility: hidden }',
+      })
+    ).toString('base64');
+  // Wait for the paused view to finish loading its close-up textures.
+  let original = await image();
+  await expect
+    .poll(async () => {
+      const previous = original;
+      original = await image();
+      return previous === original;
+    })
+    .toBe(true);
   await expect(drawer.getByRole('button', { name: 'Candidate trajectories' })).toHaveAttribute(
     'aria-pressed',
     'false',
@@ -95,7 +112,7 @@ test('planner layers repaint independently while paused and after resizing', asy
     await toggle.click();
     expect((await image()) !== original, name).toBe(true);
     await toggle.click();
-    expect((await image()) === original, name).toBe(true);
+    await expect.poll(async () => (await image()) === original, { message: name }).toBe(true);
   }
   const infeasible = drawer.getByRole('button', { name: 'Infeasible trajectories', exact: true });
   const dots = page.locator('.highway-cost-dots');
@@ -373,7 +390,7 @@ test('mission completion celebrates at the top while the simulator keeps running
   const previous = map.getByRole('button', { name: 'Previous leg' });
   const reset = page.getByRole('button', { name: 'Reset mission' });
   const scene = page.locator('.highway-figure');
-  const canvas = scene.locator('canvas');
+  const canvas = scene.locator(':scope > canvas');
   await jump.selectOption({ label: '12. Nynäsvägen north · Hammarbyslussen' });
   await expect(next).toBeEnabled();
   await expect(reset).toHaveCount(0);
@@ -669,7 +686,7 @@ test('Stockholm reroutes from the car and keeps drag, wheel and follow separate 
   page,
 }) => {
   await page.goto('/#highway');
-  const canvas = page.locator('.highway-figure canvas');
+  const canvas = page.locator('.highway-figure > canvas');
   const button = (name) => page.getByRole('button', { name, exact: true });
   await button('Show all Stockholm').click();
   const b = await canvas.boundingBox();
@@ -727,7 +744,7 @@ test('Stockholm touch gestures pan and pinch without selecting a road', async ({
   await page.goto('/#highway');
   const all = page.getByRole('button', { name: 'Show all Stockholm' });
   await all.tap();
-  const canvas = page.locator('.highway-figure canvas');
+  const canvas = page.locator('.highway-figure > canvas');
   const b = await canvas.boundingBox();
   const x = b.x + b.width / 2,
     y = b.y + b.height / 2;

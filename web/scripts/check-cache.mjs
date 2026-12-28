@@ -39,7 +39,7 @@ try {
     if (r.status() >= 400) console.log(r.status(), r.url());
   });
   await page.goto(root + '#highway');
-  await page.locator('.highway-figure canvas').waitFor();
+  await page.locator('.highway-figure > canvas').waitFor();
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   const stores = ['assets', 'scenery'].map((name) => 'kinegami:' + root + ':' + name);
   const cached = (name) =>
@@ -73,7 +73,7 @@ try {
   console.log('First visit cached', saved.length, 'tiles');
   await context.setOffline(true);
   await page.reload();
-  await page.locator('.highway-figure canvas').waitFor({ timeout: 8000 });
+  await page.locator('.highway-figure > canvas').waitFor({ timeout: 8000 });
   assert(
     await page.evaluate(
       async (url) => (await fetch(url)).ok,

@@ -1,4 +1,3 @@
-import { surfacePath } from './streetProfiles.js';
 import { useEffect, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
@@ -27,12 +26,7 @@ import bankUrl from '../../../../data/models/continuous-speed-bank.json?url';
 import { loadStoryJson } from '../../story/preloadStory.js';
 import { carBodyCenter, carLength, carWidth } from '../../visualization/carSprite.js';
 import { trajectoryHeadings } from '../../visualization/trajectoryPose.js';
-import {
-  drawBackdrop,
-  drawVehicle,
-  drawWorldGrid,
-  strokePath,
-} from '../../visualization/trajectoryDrawing.js';
+import { drawVehicle, drawWorldGrid, strokePath } from '../../visualization/trajectoryDrawing.js';
 import useMissionPlayback, { accelerationTrailSamples } from './useMissionPlayback.js';
 import {
   drawCrossings,
@@ -40,18 +34,12 @@ import {
   drawRouteGuide,
   drawSmoothedReference,
 } from './stockholmAtlas.js';
-import { city, cityBounds, visibleCorners } from './city.js';
+import { city, cityBounds } from './city.js';
 import { blend } from './mapDetail.js';
 import { selectedTrajectory } from './missionFrame.js';
 import CostSwarm from './CostSwarm.jsx';
 import { speedLimit } from './roadPlanner.js';
-import { missions, streetWidth, visibleStreets } from './mission.js';
-
-function drawSurface(ctx, street, color, extra = 0) {
-  if (!street.surface) return strokePath(ctx, street.points, color, streetWidth(street) + extra);
-  ctx.fillStyle = color;
-  ctx.fill(surfacePath(street, extra / 2));
-}
+import { missions } from './mission.js';
 
 function predictionRibbon(points, heading) {
   if (!points.length) return [];
@@ -219,10 +207,12 @@ const sceneLayers = {
 
 const hiddenByDefault = new Set(['grid', 'candidates', 'infeasible', 'reference']);
 
-function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro, camera, horizon) {
+function drawPlanner(ctx, colors, width, height, state, visibility, map, intro, camera, horizon) {
   const { ego, road, actors, car, plan } = state;
   const { scale, radius, x, y, anchor, angle } = camera;
-  drawBackdrop(ctx, colors, width, height);
+  const detail = blend(scale, 0.65, 1.15) * (camera.manual ? 1 : blend(intro, 0.78, 0.88));
+  map.draw(camera, road, visibility, detail, colors);
+  ctx.clearRect(0, 0, width, height);
   ctx.save();
   ctx.translate(width / 2, anchor);
   ctx.rotate(angle);
@@ -232,13 +222,6 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
     ctx.beginPath();
     ctx.arc(cityBounds.x, cityBounds.y, cityBounds.radius, 0, Math.PI * 2);
     ctx.clip();
-  }
-  if (visibility.city) atlas.draw(ctx, camera);
-  const detail = blend(scale, 0.65, 1.15) * (camera.manual ? 1 : blend(intro, 0.78, 0.88));
-  if (visibility.road && detail < 1) {
-    ctx.globalAlpha = 1 - detail;
-    atlas.roads(ctx, camera);
-    ctx.globalAlpha = 1;
   }
   if (visibility.ego && detail < 1) {
     ctx.save();
@@ -259,36 +242,9 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
     if (visibility.city) drawLabels(ctx, camera, width, height, road, ego, colors);
     return;
   }
-  const streets = visibleStreets(city, camera, radius + 1 / scale);
-  streets.push(...visibleCorners(camera, radius));
-  streets.push(...visibleStreets({ streets: road.cutouts ?? [] }, camera, radius + 1 / scale));
   ctx.globalAlpha = detail;
   if (visibility.grid) drawWorldGrid(ctx, colors, camera, radius, scale);
-
-  if (visibility.road) {
-    // Bring the pavement to full opacity before the grey border becomes
-    // prominent. Fading both together makes the road grey at mid-zoom.
-    for (const border of [true, false]) {
-      ctx.globalAlpha = border ? detail : blend(detail, 0, 0.1);
-      for (const street of streets) {
-        drawSurface(
-          ctx,
-          street,
-          border ? (visibility.city ? '#a6a6a6' : colors.border) : colors.surface,
-          border ? 0.55 : 0,
-        );
-      }
-    }
-  }
-  ctx.globalAlpha = detail;
-  if (visibility.markings) {
-    ctx.setLineDash([2, 2]);
-    for (const street of streets) {
-      for (const stripe of street.stripes) strokePath(ctx, stripe, colors.secondary, 0.13, 0.65);
-    }
-    ctx.setLineDash([]);
-    if (visibility.city) drawCrossings(ctx, camera);
-  }
+  if (visibility.markings && visibility.city) drawCrossings(ctx, camera);
   ctx.globalAlpha = 1;
   if (visibility.guide) drawRouteGuide(ctx, road, ego.station, camera, colors);
   if (visibility.reference) drawSmoothedReference(ctx, road, ego, horizon, scale, colors);
@@ -391,7 +347,7 @@ function Simulation({ bank, running }) {
     setPlanner,
     failed,
     controls,
-  } = useMissionPlayback(bank, running, (ctx, colors, width, height, frame, atlas, intro, camera) =>
+  } = useMissionPlayback(bank, running, (ctx, colors, width, height, frame, map, intro, camera) =>
     drawPlanner(
       ctx,
       colors,
@@ -399,7 +355,7 @@ function Simulation({ bank, running }) {
       height,
       frame,
       visibility,
-      atlas,
+      map,
       intro,
       camera,
       (bank.frames - 1) / bank.sample_rate_hz,

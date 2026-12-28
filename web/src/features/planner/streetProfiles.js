@@ -257,6 +257,12 @@ export function surfacePath(street, padding = 0) {
   const cache = paths.get(street);
   if (cache.has(padding)) return cache.get(padding);
   const path = new Path2D();
+  traceSurface(path, street, padding);
+  cache.set(padding, path);
+  return path;
+}
+
+export function traceSurface(path, street, padding) {
   const p = street.surface;
   for (let i = 1; i < p.length; i++) {
     const [x, y, a] = p[i - 1],
@@ -273,6 +279,4 @@ export function surfacePath(street, padding = 0) {
     path.arc(x, y, a + padding, theta + alpha, theta - alpha + 2 * Math.PI);
     path.closePath();
   }
-  cache.set(padding, path);
-  return path;
 }
