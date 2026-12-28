@@ -34,7 +34,12 @@ import {
   strokePath,
 } from '../../visualization/trajectoryDrawing.js';
 import useMissionPlayback, { accelerationTrailSamples } from './useMissionPlayback.js';
-import { drawCrossings, drawLabels, drawRouteGuide } from './stockholmAtlas.js';
+import {
+  drawCrossings,
+  drawLabels,
+  drawRouteGuide,
+  drawSmoothedReference,
+} from './stockholmAtlas.js';
 import { city, cityBounds, visibleCorners } from './city.js';
 import { selectedTrajectory } from './missionFrame.js';
 import CostSwarm from './CostSwarm.jsx';
@@ -201,6 +206,7 @@ const sceneLayers = {
   selected: 'Planned trajectory',
   candidates: 'Candidate trajectories',
   infeasible: 'Infeasible trajectories',
+  reference: 'Smoothed reference',
   guide: 'Route guide',
   actors: 'Actors',
   predictions: 'Actor predictions',
@@ -210,7 +216,7 @@ const sceneLayers = {
   grid: 'Grid',
 };
 
-const hiddenByDefault = new Set(['grid', 'candidates', 'infeasible']);
+const hiddenByDefault = new Set(['grid', 'candidates', 'infeasible', 'reference']);
 
 function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro, camera) {
   const { ego, road, actors, car, plan } = state;
@@ -230,6 +236,7 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
   if (scale < 0.65 || (intro < 0.82 && !camera.manual)) {
     if (visibility.road) atlas.roads(ctx, camera);
     if (visibility.guide) drawRouteGuide(ctx, road, ego.station, camera, colors);
+    if (visibility.reference) drawSmoothedReference(ctx, road, scale, colors);
     if (visibility.ego) {
       ctx.beginPath();
       ctx.arc(car.x, car.y, 6 / scale, 0, 2 * Math.PI);
@@ -274,6 +281,7 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
     if (visibility.city) drawCrossings(ctx, camera);
   }
   if (visibility.guide) drawRouteGuide(ctx, road, ego.station, camera, colors);
+  if (visibility.reference) drawSmoothedReference(ctx, road, scale, colors);
   if (visibility.predictions) {
     for (const actor of actors) {
       if (!actor.prediction?.length) continue;

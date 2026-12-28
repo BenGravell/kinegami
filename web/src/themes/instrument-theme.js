@@ -20,6 +20,7 @@ export const themes = {
       '--color-text-secondary': '#525252',
       '--color-text-accent': '#EC4201',
       '--color-planned-trajectory': '#FF6800',
+      '--color-smoothed-reference': 'hsl(140 50% 40%)',
       '--color-story-action': '#C43800',
       '--color-fit-linear': '#26596A',
       '--color-fit-complex': '#903B5F',

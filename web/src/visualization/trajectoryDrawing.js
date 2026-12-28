@@ -30,6 +30,7 @@ export function sceneColors(canvas) {
     border: color('border'),
     accent: color('text-accent'),
     plannedTrajectory: color('planned-trajectory'),
+    smoothedReference: color('smoothed-reference'),
   };
 }
 

@@ -3,6 +3,7 @@ import { streetWidth } from './cityMap.js';
 import roofs from './atlas/roofs.json' with { type: 'json' };
 import { city, cityCorners, cityCrossings as crossings } from './city.js';
 import { worldPose } from './mission.js';
+import { referenceLine } from './frenetReference.js';
 
 const assets = import.meta.glob('./atlas/**/*.webp', { eager: true, import: 'default' });
 const tileSize = 384;
@@ -262,6 +263,26 @@ export function drawCrossings(ctx, { x, y, radius }) {
     for (let i = -3; i <= 3; i++) ctx.fillRect(-1.5, i * 0.82 - 0.2, 3, 0.4);
     ctx.restore();
   }
+  ctx.restore();
+}
+
+const referencePaths = new WeakMap();
+export function drawSmoothedReference(ctx, road, scale, colors) {
+  let path = referencePaths.get(road);
+  if (!path) {
+    const line = referenceLine(road);
+    path = new Path2D();
+    for (let s = road.trip?.start ?? 0; s <= road.length; s++) {
+      const { x, y } = line(s);
+      path.lineTo(x, y);
+    }
+    referencePaths.set(road, path);
+  }
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = colors.smoothedReference;
+  ctx.lineWidth = 2 / scale;
+  ctx.stroke(path);
   ctx.restore();
 }
 

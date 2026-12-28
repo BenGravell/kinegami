@@ -86,6 +86,7 @@ test('planner layers repaint independently while paused and after resizing', asy
     'Candidate trajectories',
     'Road',
     'Lane markings',
+    'Smoothed reference',
     'Route guide',
   ]) {
     const toggle = drawer.getByRole('button', { name, exact: true });
@@ -763,6 +764,8 @@ test('switches the live planner without resetting the mission', async ({ page })
   const cubic = page.getByRole('button', { name: 'Frenet cubic' });
   const original = page.getByRole('button', { name: 'Legendre', exact: true });
   await expect(original).toHaveAttribute('aria-pressed', 'true');
+  const reference = page.getByRole('button', { name: 'Smoothed reference' });
+  await reference.click();
   await page.locator('.story-playback').click();
   const progress = page.locator('.highway-distance .highway-kpi-copy strong').first();
   await expect(progress).toContainText(/[1-9]/);
@@ -771,12 +774,15 @@ test('switches the live planner without resetting the mission', async ({ page })
   await expect(cubic).toHaveAttribute('aria-pressed', 'true');
   await expect(progress).not.toHaveText(before);
   await expect(page.locator('.highway-panel')).toHaveAttribute('data-planner', 'cubic');
+  await expect(reference).toHaveAttribute('aria-pressed', 'true');
   const quintic = page.getByRole('button', { name: 'Skewed quintic' });
   await quintic.click();
   await expect(quintic).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.highway-panel')).toHaveAttribute('data-planner', 'quintic');
+  await expect(reference).toHaveAttribute('aria-pressed', 'true');
   await original.click();
   await expect(original).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.highway-panel')).toHaveAttribute('data-planner', 'legendre');
+  await expect(reference).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
