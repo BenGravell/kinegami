@@ -1,4 +1,5 @@
 import { cityBounds } from './cityMap.js';
+import { blend } from './mapDetail.js';
 
 // Each level doubles the resolution. The coarsest sheet covers the whole
 // city, and the finer levels are split so only visible tiles need decoding.
@@ -25,14 +26,7 @@ export function roadTile(level, i, j) {
   };
 }
 
-export function drawRoadTiles(ctx, camera, get) {
-  const { x, y, scale, radius } = camera;
-  // Choose the closest resolution on a logarithmic scale. A finer level
-  // would also make the minimum-width streets too faint when scaled down.
-  const level = Math.min(
-    roadLevels.length - 1,
-    Math.max(0, Math.round(Math.log2(scale / roadLevels[0].scale))),
-  );
+function visibleTiles({ x, y, radius }, level, get) {
   const { count } = roadLevels[level];
   const size = roadSize / count;
   const tiles = [];
@@ -46,15 +40,13 @@ export function drawRoadTiles(ctx, camera, get) {
         tile.y + size < y - radius
       )
         continue;
-      tiles.push({ ...tile, image: get(tile.name) });
+      tiles.push({ ...tile, ...get(tile.name) });
     }
   }
-  // Keep the entire network visible while the next resolution loads.
-  if (level && tiles.some((tile) => !tile.image)) {
-    const tile = roadTile(0, 0, 0);
-    tiles.length = 0;
-    tiles.push({ ...tile, image: get(tile.name) });
-  }
+  return tiles;
+}
+
+function paint(ctx, tiles) {
   for (const tile of tiles) {
     if (!tile.image) continue;
     // Sample the gutters for filtering, with only a half-pixel overlap
@@ -75,4 +67,55 @@ export function drawRoadTiles(ctx, camera, get) {
       size,
     );
   }
+}
+
+export function createRoadTiles(get) {
+  let buffer;
+  return function drawRoadTiles(ctx, camera) {
+    // Interpolate on the logarithmic zoom axis, so each doubling of scale
+    // takes the same fraction of a zoom gesture to blend.
+    const zoom = Math.max(0, Math.log2(camera.scale / roadLevels[0].scale));
+    const level = Math.min(Math.floor(zoom), roadLevels.length - 1);
+    const next = level + 1;
+    const mix = next < roadLevels.length ? blend(zoom - level, 0.2, 0.8) : 0;
+    let low = visibleTiles(camera, level, get);
+    let high = mix ? visibleTiles(camera, next, get) : [];
+    const opacity = (tiles) => Math.min(1, ...tiles.map((tile) => tile.opacity ?? 0));
+    let fine = mix * opacity(high);
+    const coarse = opacity(low);
+    if (level && coarse < 1) {
+      // A direct jump to a new scale can skip the previous resolution.
+      const fallback = visibleTiles(camera, 0, get);
+      if (opacity(fallback) && !fine) {
+        high = low;
+        low = fallback;
+        fine = coarse;
+      } else if (!coarse) {
+        low = fallback;
+      }
+    }
+    if (!fine || fine === 1) {
+      paint(ctx, fine ? high : low);
+      return;
+    }
+    // Add the weighted masks on a transparent surface. Drawing each mask at
+    // half opacity over the map would dim even identical roads at the midpoint.
+    buffer ??= document.createElement('canvas').getContext('2d');
+    const { width, height } = ctx.canvas;
+    if (buffer.canvas.width !== width) buffer.canvas.width = width;
+    if (buffer.canvas.height !== height) buffer.canvas.height = height;
+    buffer.resetTransform();
+    buffer.clearRect(0, 0, width, height);
+    buffer.setTransform(ctx.getTransform());
+    buffer.globalCompositeOperation = 'source-over';
+    buffer.globalAlpha = 1 - fine;
+    paint(buffer, low);
+    buffer.globalCompositeOperation = 'lighter';
+    buffer.globalAlpha = fine;
+    paint(buffer, high);
+    ctx.save();
+    ctx.resetTransform();
+    ctx.drawImage(buffer.canvas, 0, 0);
+    ctx.restore();
+  };
 }

@@ -41,6 +41,7 @@ import {
   drawSmoothedReference,
 } from './stockholmAtlas.js';
 import { city, cityBounds, visibleCorners } from './city.js';
+import { blend } from './mapDetail.js';
 import { selectedTrajectory } from './missionFrame.js';
 import CostSwarm from './CostSwarm.jsx';
 import { speedLimit } from './roadPlanner.js';
@@ -233,19 +234,27 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
     ctx.clip();
   }
   if (visibility.city) atlas.draw(ctx, camera);
-  if (scale < 0.65 || (intro < 0.82 && !camera.manual)) {
-    if (visibility.road) atlas.roads(ctx, camera);
+  const detail = blend(scale, 0.65, 1.15) * (camera.manual ? 1 : blend(intro, 0.78, 0.88));
+  if (visibility.road && detail < 1) {
+    ctx.globalAlpha = 1 - detail;
+    atlas.roads(ctx, camera);
+    ctx.globalAlpha = 1;
+  }
+  if (visibility.ego && detail < 1) {
+    ctx.save();
+    ctx.globalAlpha = 1 - detail;
+    ctx.beginPath();
+    ctx.arc(car.x, car.y, 6 / scale, 0, 2 * Math.PI);
+    ctx.fillStyle = colors.ink;
+    ctx.fill();
+    ctx.lineWidth = 2 / scale;
+    ctx.strokeStyle = colors.surface;
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (!detail) {
     if (visibility.guide) drawRouteGuide(ctx, road, ego.station, camera, colors);
     if (visibility.reference) drawSmoothedReference(ctx, road, ego, horizon, scale, colors);
-    if (visibility.ego) {
-      ctx.beginPath();
-      ctx.arc(car.x, car.y, 6 / scale, 0, 2 * Math.PI);
-      ctx.fillStyle = colors.ink;
-      ctx.fill();
-      ctx.lineWidth = 2 / scale;
-      ctx.strokeStyle = colors.surface;
-      ctx.stroke();
-    }
     ctx.restore();
     if (visibility.city) drawLabels(ctx, camera, width, height, road, ego, colors);
     return;
@@ -253,6 +262,7 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
   const streets = visibleStreets(city, camera, radius + 1 / scale);
   streets.push(...visibleCorners(camera, radius));
   streets.push(...visibleStreets({ streets: road.cutouts ?? [] }, camera, radius + 1 / scale));
+  ctx.globalAlpha = detail;
   if (visibility.grid) drawWorldGrid(ctx, colors, camera, radius, scale);
 
   if (visibility.road) {
@@ -275,8 +285,10 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
     ctx.setLineDash([]);
     if (visibility.city) drawCrossings(ctx, camera);
   }
+  ctx.globalAlpha = 1;
   if (visibility.guide) drawRouteGuide(ctx, road, ego.station, camera, colors);
   if (visibility.reference) drawSmoothedReference(ctx, road, ego, horizon, scale, colors);
+  ctx.globalAlpha = detail;
   if (visibility.predictions) {
     for (const actor of actors) {
       if (!actor.prediction?.length) continue;
