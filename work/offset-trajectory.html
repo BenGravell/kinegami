@@ -1,0 +1,79 @@
+<section id="offset-trajectory">
+  <div style="font-weight:600">Five-second trajectory on a straight road</div>
+  <div class="text-small text-muted">Initial offset −1.7 m · Yaw +10° · Speed 10 m/s · Lateral scale ×8</div>
+  <canvas style="width:100%;display:block" role="img" aria-label="The road tangent runs through the projection of the start. The X axis runs parallel through the car. The path initially rises toward the road center, crosses it and returns to the starting lane."></canvas>
+  <label style="display:flex;align-items:center;gap:12px">
+    <span>Time</span>
+    <input type="range" min="0" max="50" value="25" style="flex:1;min-width:0;accent-color:var(--viz-series-3)">
+    <output style="min-width:5ch;text-align:right"></output>
+  </label>
+</section>
+<script type="module">
+const root = document.getElementById("offset-trajectory");
+const canvas = root.querySelector("canvas");
+const ctx = canvas.getContext("2d");
+const time = root.querySelector("input");
+const points = [[0,-1.7],[0.98529,-1.52647],[1.97335,-1.35363],[2.96675,-1.1822],[3.96778,-1.0129],[4.97851,-0.84648],[6.00078,-0.68367],[7.03622,-0.52525],[8.08624,-0.37198],[9.15203,-0.22461],[10.23464,-0.08394],[11.33488,0.0493],[12.45341,0.17433],[13.59073,0.29042],[14.74717,0.39684],[15.92292,0.49289],[17.11801,0.5779],[18.33237,0.65124],[19.56578,0.71232],[20.81791,0.7606],[22.08834,0.79561],[23.37654,0.81694],[24.68189,0.82427],[26.00369,0.81737],[27.34118,0.79611],[28.69354,0.76047],[30.05987,0.71056],[31.43926,0.64664],[32.83073,0.5691],[34.23331,0.4785],[35.64598,0.37559],[37.06772,0.26129],[38.49751,0.13671],[39.93434,0.00319],[41.37722,-0.13776],[42.82517,-0.28438],[44.27725,-0.43475],[45.73258,-0.5867],[47.19029,-0.73793],[48.64962,-0.88598],[50.10984,-1.02828],[51.57032,-1.16222],[53.03049,-1.28522],[54.48991,-1.39485],[55.94821,-1.48896],[57.40516,-1.56586],[58.86062,-1.62456],[60.31461,-1.66503],[61.76726,-1.68861],[63.21887,-1.69844],[64.66989,-1.7]];
+function draw(){
+  const width = root.clientWidth, scale = (width-86)/66;
+  const height = Math.round(160+54.4*scale), ratio = devicePixelRatio || 1;
+  canvas.width = width*ratio;
+  canvas.height = height*ratio;
+  canvas.style.height = height+"px";
+  ctx.scale(ratio,ratio);
+  const css = getComputedStyle(root);
+  const color = key=>css.getPropertyValue("--"+key).trim();
+  const ink=color("foreground"), muted=color("muted-foreground");
+  const blue=color("viz-series-1"), orange=color("viz-series-2"), green=color("viz-series-3");
+  const left=48, center=54+27.2*scale, startY=center+13.6*scale;
+  const screen=([x,y])=>[left+x*scale,center-8*y*scale];
+  const i=+time.value, [x,y]=screen(points[i]);
+  root.querySelector("output").textContent=(i/10).toFixed(1)+" s";
+  function line(coords,stroke,weight=1,dash=[]){
+    ctx.beginPath();
+    coords.forEach(([a,b],n)=>n?ctx.lineTo(a,b):ctx.moveTo(a,b));
+    ctx.strokeStyle=stroke;ctx.lineWidth=weight;ctx.setLineDash(dash);ctx.stroke();
+  }
+  function label(text,a,b,fill,align="left"){
+    ctx.font="500 13px system-ui";ctx.fillStyle=fill;ctx.textAlign=align;ctx.fillText(text,a,b);
+  }
+  function dot(a,b,fill,r){
+    ctx.beginPath();ctx.arc(a,b,r,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill();
+  }
+  const right=width-10;
+  ctx.fillStyle=color("muted");
+  ctx.fillRect(10,54,width-20,54.4*scale);
+  for(const a of [54,height-106]) line([[10,a],[right,a]],color("border"),1.4);
+  line([[10,center],[right,center]],muted,1.4,[6,5]);
+  line([[left,startY],[right,startY]],blue,1.5);
+  line([[right-8,startY-4],[right,startY],[right-8,startY+4]],blue,1.5);
+  line([[left,startY],[left,30]],orange,1.6);
+  line([[left-4,38],[left,30],[left+4,38]],orange,1.6);
+  label("Y",left,21,orange,"center");
+  label("Road tangent",right,center-8,muted,"right");
+  label("X",right-2,startY+18,blue,"right");
+  dot(left,center,muted,3.8);
+  line([[left,y],[x,y]],orange,1.6,[4,4]);
+  line([[x,startY],[x,y]],blue,1.6,[4,4]);
+  line(points.map(screen),green,2.7);
+  const length=Math.min(75,width*0.18);
+  const angle=Math.atan(8*Math.tan(Math.PI/18));
+  const ax=left+length*Math.cos(angle),ay=startY-length*Math.sin(angle);
+  line([[left,startY],[ax,ay]],ink,1.8);
+  line([[ax-7*Math.cos(angle-.46),ay+7*Math.sin(angle-.46)],[ax,ay],[ax-7*Math.cos(angle+.46),ay+7*Math.sin(angle+.46)]],ink,1.8);
+  label("Yaw +10°",ax+7,ay-8,ink);
+  dot(left,startY,ink,4);
+  const [endX,endY]=screen(points[50]);
+  dot(endX,endY,green,4);
+  label("Start",left,startY+20,ink,"center");
+  label("End",endX,startY+20,ink,"center");
+  dot(x,y,color("background"),7.5);dot(x,y,green,5.5);
+  const [forward,offset]=points[i];
+  label("X(t) = "+forward.toFixed(2)+" m",12,height-55,blue);
+  label("Y(t) = "+(offset+1.7).toFixed(2)+" m",right,height-55,orange,"right");
+  label("Road offset "+(offset>=0?"+":"")+offset.toFixed(2)+" m",12,height-22,ink);
+}
+time.addEventListener("input",draw);
+new ResizeObserver(draw).observe(root);
+draw();
+</script>

@@ -68,11 +68,12 @@ export default function HighwayAbout() {
         </Text>
         <Text as="p" display="block" type="body">
           Skewed quintic chooses a finishing position and speed along the road in Frenet
-          coordinates. It fits a five-second Cartesian curve from the rear axle to that target. The
-          planner uses 12 learned speed and distance pairs and three timings for lane changes. It
-          carries the curve’s acceleration into the next plan and retries with the cubic grid if no
-          path passes the checks. At low speed, it uses the vehicle limits, road speed limit and
-          available lane width to choose two speeds for pulling away along the current heading.
+          coordinates. It fits separate five-second curves for progress and lateral offset along a
+          smoothed road reference. The planner uses 12 learned speed and distance pairs and three
+          timings for lane changes. It carries the curve’s acceleration into the next plan and
+          retries with the cubic grid if no path passes the checks. At low speed, it uses the
+          vehicle limits, road speed limit and available lane width to choose two speeds for pulling
+          away along the current heading.
         </Text>
         <Text as="p" display="block" type="body">
           Each planner selects the highest-scoring path that passes both road and traffic checks. If

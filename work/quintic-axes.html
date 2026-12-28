@@ -1,0 +1,89 @@
+<section id="quintic-axes">
+  <div style="font-weight:600">Fixed axes at the car’s starting position</div>
+  <canvas style="width:100%;display:block" role="img" aria-label="Top view. The X axis is tangent to the road at the start. Y is perpendicular. A point on the curved trajectory projects onto both axes."></canvas>
+  <label style="display:flex;align-items:center;gap:12px">
+    <span>Time</span>
+    <input type="range" min="0" max="5" step=".05" value="4.25" style="flex:1;min-width:0;accent-color:var(--viz-series-3)">
+    <output style="min-width:5ch;text-align:right"></output>
+  </label>
+</section>
+<script type="module">
+const root = document.getElementById("quintic-axes");
+const canvas = root.querySelector("canvas");
+const time = root.querySelector("input");
+const ctx = canvas.getContext("2d");
+const radius = 110, turn = 60/radius;
+const endX = radius*Math.sin(turn), endY = radius*(1-Math.cos(turn));
+function axis(t,end,v,w,k){
+  const r = Math.exp(k), u = t/5, z = r*u/(1+(r-1)*u);
+  const b = 5*v/r, c = b*(r-1)/r;
+  const d = end-b-c, e = 5*w*r-b-2*c, h = 5*w*r*(r-1)-c;
+  return b*z+c*z*z+(10*d-4*e+h)*z**3+(-15*d+7*e-2*h)*z**4+(6*d-3*e+h)*z**5;
+}
+const path = t=>[axis(t,endX,12,12*Math.cos(turn),0),axis(t,endY,0,12*Math.sin(turn),0.14)];
+function draw(){
+  const w = root.clientWidth, scale = (w-94)/66, height = Math.round(145+22*scale);
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = w*ratio;
+  canvas.height = height*ratio;
+  canvas.style.height = height+"px";
+  ctx.scale(ratio,ratio);
+  const css = getComputedStyle(root);
+  const color = key=>css.getPropertyValue("--"+key).trim();
+  const ink = color("foreground"), muted = color("muted-foreground");
+  const blue = color("viz-series-1"), orange = color("viz-series-2"), route = color("viz-series-3");
+  const x0 = 38, y0 = height-62;
+  const screen = ([x,y])=>[x0+x*scale,y0-y*scale];
+  const t = +time.value;
+  root.querySelector("output").textContent = t.toFixed(2)+" s";
+  const [x,y] = screen(path(t));
+  const [ex,ey] = screen([endX,endY]);
+  function line(points,stroke,width=1,dash=[]){
+    ctx.beginPath();
+    points.forEach(([a,b],i)=>i?ctx.lineTo(a,b):ctx.moveTo(a,b));
+    ctx.strokeStyle=stroke;
+    ctx.lineWidth=width;
+    ctx.setLineDash(dash);
+    ctx.stroke();
+  }
+  function label(text,a,b,fill,align="left"){
+    ctx.textAlign=align;
+    ctx.fillStyle=fill;
+    ctx.font="500 13px system-ui";
+    ctx.fillText(text,a,b);
+  }
+  function dot(a,b,fill,r){
+    ctx.beginPath();ctx.arc(a,b,r,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill();
+  }
+  const road = Array.from({length:141},(_,i)=>{
+    const a=(i-8)/220;
+    return screen([radius*Math.sin(a),radius*(1-Math.cos(a))]);
+  });
+  line(road,color("border"),3.4*scale);
+  line(road,muted,1,[5,5]);
+  line([[x0,y0],[w-15,y0]],blue,1.6);
+  line([[w-23,y0-4],[w-15,y0],[w-23,y0+4]],blue,1.6);
+  line([[x0,y0],[x0,31]],orange,1.6);
+  line([[x0-4,39],[x0,31],[x0+4,39]],orange,1.6);
+  label("Y · lateral",12,20,orange);
+  label("X · forward",w-15,y0+39,blue,"right");
+  line([[x0,y],[x,y]],orange,1.6,[4,4]);
+  line([[x,y0],[x,y]],blue,1.6,[4,4]);
+  line(Array.from({length:101},(_,i)=>screen(path(i/20))),route,2.7);
+  dot(ex,ey,route,4);
+  label("End",ex,ey-14,ink,"center");
+  label("Start",x0,y0+22,ink,"center");
+  dot(x0,y0,ink,4);
+  dot(x,y,color("background"),7);
+  dot(x,y,route,5);
+  if(y0-y>25) label("Y(t)",x0-8,y+4,orange,"right");
+  if(x-x0>38) label("X(t)",x,y0+19,blue,"center");
+  if(t>0.6 && t<4.7) label("P(t)",x-9,y-15,route,"right");
+  const [forward,side] = path(t);
+  label("X(t) = "+forward.toFixed(1)+" m",12,height-10,blue);
+  label("Y(t) = "+side.toFixed(1)+" m",w-12,height-10,orange,"right");
+}
+time.addEventListener("input",draw);
+new ResizeObserver(draw).observe(root);
+draw();
+</script>

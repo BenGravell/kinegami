@@ -1,4 +1,15 @@
 export const vehicleCurvatureLimit = 0.2;
+
+// Invert the midpoint speed and heading update used by model/rollout.js.
+export function intervalAction(speed, nextSpeed, turn, hz) {
+  const mean = (speed + nextSpeed) / 2;
+  const curvature = mean > 0 ? (turn * hz) / mean : 0;
+  return {
+    acceleration: (nextSpeed - speed) * hz,
+    curvature,
+    lateralAcceleration: mean * mean * curvature,
+  };
+}
 export const vehicleLimits = {
   braking: 6,
   acceleration: 3,

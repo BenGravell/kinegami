@@ -113,6 +113,10 @@ See [data sources](data_sources.md#road-relative-terminal-state-corpus) for extr
 
 ### Stockholm integration
 
+The skewed quintic planner fits station and signed normal offset on a smooth lane reference. Only the offset uses skew. At each metre it filters the mapped lane positions (including ramp offsets) with a Gaussian-weighted quadratic fit using a 4 m standard deviation and 16 m radius. A cubic B-spline supplies continuous position, tangent and curvature. The filter compensates for the spline's smoothing of broad bends.
+
+The planner projects the rear axle onto this reference at every replan. It accounts for changing station scale and rotation of the tangent when converting velocity and acceleration between road and world coordinates. It projects the generated world positions back onto the original map for clearance, traffic and progress checks. Each interval's speed change gives its longitudinal acceleration. Heading change divided by midpoint travel gives curvature. The physical checks, comfort penalty and playback use lateral acceleration equal to curvature times squared midpoint speed.
+
 The simulator reads the saved dictionary from web/src/features/planner/terminalStates.json. The two columns in each longitudinal row are speed change (m/s) and distance adjustment (m). The planner measures the local length of the offset lane in world coordinates before advancing map station. It checks speed changes and world heading changes at 10 Hz. These sampled checks do not prove continuous-time feasibility. The inherited derivatives are exact in the two polynomial coordinates. Map interpolation, route changes and fallback can introduce discontinuities in world acceleration.
 
 When no quintic passes the physical, traffic and road checks, the existing cubic planner retries the tick. Its normal emergency behavior remains available. The next quintic starts with zero acceleration in road coordinates after a fallback or switch from another planner.

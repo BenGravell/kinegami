@@ -67,7 +67,7 @@ test('passing uses early skew with a clear lane and waits for a car alongside', 
   }
 });
 
-test('a circular road supplies Frenet targets for a Cartesian quintic', () => {
+test('a Frenet cruise follows an offset circular lane and carries centripetal acceleration', () => {
   const road = {
     straight: true,
     limitAt: () => 10,
@@ -79,34 +79,86 @@ test('a circular road supplies Frenet targets for a Cartesian quintic', () => {
       lanes: 1,
     })),
   };
-  const ego = { x: 5, y: 0, heading: 0, speed: 10 };
+  const ego = { x: 25, y: 0, heading: 0, speed: 10 };
   const { paths } = planHighway(bank, ego, [], road, [], 'quintic');
-  const path = paths.find(
-    (p) =>
-      p.quintic &&
-      p.terminal.lateral === 0 &&
-      p.terminal.speed === 10 &&
-      p.terminal.distance === 50,
+  const cruise = paths.filter(
+    (p) => p.quintic && p.terminal.lateral === 0 && p.terminal.speed === 10,
   );
-  assert.ok(path);
-  const start = worldPose(road, 5);
-  const end = worldPose(road, ego.x + path.terminal.distance, path.terminal.lateral);
-  const [x, y] = path.worldPoints.at(-1);
-  near(x, end.x);
-  near(y, end.y);
-  near(path.rollout.speeds.at(-1), 10);
-  near(start.heading + path.rollout.headings.at(-1), end.heading);
-  // A zero-skew Cartesian quintic is invariant under rotation of the basis.
-  const X = axis(start.x, 10 * Math.cos(start.heading), 0, end.x, 10 * Math.cos(end.heading));
-  const Y = axis(start.y, 10 * Math.sin(start.heading), 0, end.y, 10 * Math.sin(end.heading));
-  for (const [i, [px, py]] of path.worldPoints.entries()) {
-    const t = i / bank.sample_rate_hz;
-    near(px, X(t).p);
-    near(py, Y(t).p);
-    near(path.rollout.speeds[i], Math.hypot(X(t).v, Y(t).v));
+  assert.ok(cruise.length);
+  for (const path of cruise) {
+    near(path.terminal.distance, 50);
+    // The lane runs 3 m inside the 40 m reference circle.
+    for (const [i, [x, y]] of path.worldPoints.entries()) {
+      near(Math.hypot(x, 40 - y), 37, 0.002);
+      near(path.rollout.speeds[i], 10, 0.002);
+    }
+    near(path.points.at(-1)[0], 25 + (50 * 40) / 37, 0.002);
+    near(Math.hypot(path.quintic.x, path.quintic.y), 100 / 37, 0.003);
+    near(path.rollout.headings.at(-1), 50 / 37, 0.001);
+    // Constant offset still requires steering and incurs the comfort cost.
+    const { actions, speeds, headings } = path.rollout;
+    assert.equal(actions.length, bank.frames - 1);
+    let penalty = 0;
+    for (const [i, action] of actions.entries()) {
+      const mean = (speeds[i] + speeds[i + 1]) / 2;
+      near(speeds[i] + action.acceleration / bank.sample_rate_hz, speeds[i + 1]);
+      near(headings[i] + (mean * action.curvature) / bank.sample_rate_hz, headings[i + 1]);
+      near(action.lateralAcceleration, mean ** 2 * action.curvature);
+      near(action.lateralAcceleration, 100 / 37, 0.003);
+      penalty += 0.08 * (action.lateralAcceleration - 2.5) ** 2;
+    }
+    near(path.costTerms.roadPenalty, penalty);
   }
-  near(path.quintic.x, X(0.1).a);
-  near(path.quintic.y, Y(0.1).a);
+});
+
+test('a bend at station zero retains its curvature across skew timings', () => {
+  const radius = 150;
+  const road = {
+    straight: true,
+    samples: Array.from({ length: 101 }, (_, s) => ({
+      x: radius * Math.sin(s / radius),
+      y: radius * (1 - Math.cos(s / radius)),
+      tangent: s / radius,
+      offset: 0,
+      lanes: 1,
+    })),
+  };
+  const ego = { x: 0, y: 0, speed: 12, heading: 0, quintic: { x: 0, y: 144 / radius } };
+  const { paths } = planHighway(bank, ego, [], road, [], 'quintic');
+  const cruise = paths.filter(
+    (p) => p.quintic && p.terminal.lateral === 0 && Math.abs(p.terminal.speed - 12) < 1e-6,
+  );
+  assert.ok(cruise.length);
+  for (const path of cruise) {
+    for (const [, d] of path.points) near(d, 0, 0.002);
+  }
+});
+
+test('mapped lane noise is smoothed for motion and retained for road checks', () => {
+  const road = {
+    straight: true,
+    limitAt: () => 10,
+    samples: Array.from({ length: 130 }, (_, x) => ({
+      x,
+      y: 0.18 * Math.sin((Math.PI * x) / 3),
+      tangent: 0,
+      offset: 0,
+      lanes: 2,
+      laneSpan: laneWidth,
+    })),
+  };
+  const ego = { x: 30, y: 0, heading: 0, speed: 10 };
+  const { paths } = planHighway(bank, ego, [], road, [], 'quintic');
+  const path = paths.find((p) => p.quintic && p.terminal.lateral === 0 && p.terminal.speed === 10);
+  assert.ok(path?.safetyFeasible);
+  assert.ok(path.costTerms.roadPenalty < 1);
+  for (const [i, [x, y]] of path.worldPoints.entries()) {
+    near(y, 0, 0.005);
+    const [station, d] = path.points[i];
+    near(station, x, 1e-5);
+    near(worldPose(road, station, d).y, y, 1e-5);
+  }
+  assert.ok(path.points.some(([, d]) => Math.abs(d) > 0.15));
 });
 
 test('synthetic bends advance, and an off-center stopped car can use the cubic restart', () => {
@@ -131,30 +183,15 @@ test('a stopped car can restart on a bend without turning in place', () => {
   const [slow, fast] = next.plan.paths.map((path) => path.terminal);
   assert.equal(next.plan.paths.length, 2);
   near(slow.speed, fast.speed / 2);
-  assert.ok(fast.speed < Math.sqrt(vehicleLimits.lateral / vehicleLimits.curvature));
-  assert.ok(fast.lateral <= laneTrackingMargin);
-  assert.ok(fast.lateral > laneTrackingMargin - 0.01);
-  const { distance, lateral: target, speed } = best.terminal;
-  const end = worldPose(road, station + distance, target);
-  const c = Math.cos(ego.heading);
-  const s = Math.sin(ego.heading);
-  const dx = end.x - ego.x;
-  const dy = end.y - ego.y;
-  const X = axis(
-    0,
-    0,
-    (2 * speed) / duration,
-    dx * c + dy * s,
-    speed * Math.cos(end.heading - ego.heading),
-  );
-  const Y = axis(0, 0, 0, dy * c - dx * s, speed * Math.sin(end.heading - ego.heading));
-  // The transverse displacement starts at fourth order in time.
-  near(dy * c - dx * s, 0.4 * duration * speed * Math.sin(end.heading - ego.heading));
-  const x = X(0.1);
-  const y = Y(0.1);
-  near(next.ego.x, ego.x + x.p * c - y.p * s);
-  near(next.ego.y, ego.y + x.p * s + y.p * c);
-  near(next.ego.heading, ego.heading + Math.atan2(y.v, x.v));
+  assert.ok(fast.speed <= Math.sqrt(vehicleLimits.lateral / vehicleLimits.curvature));
+  for (const path of next.plan.paths) {
+    assert.ok(Math.abs(path.terminal.lateral) <= laneTrackingMargin);
+    const [x, y] = path.worldPoints[1];
+    near(Math.atan2(y - ego.y, x - ego.x), ego.heading, 0.001);
+    near(path.rollout.headings[1], 0, 0.001);
+    near(path.rollout.speeds.at(-1), path.terminal.speed);
+    assert.ok(path.points[1][0] > station);
+  }
 });
 
 test('pull-away samples respect the road limit and the tightest steering radius', () => {
@@ -215,7 +252,7 @@ test('every gap includes both centers, the divider and intermediate offsets with
 
 function checkGrid(paths, left, right) {
   const clearance = (laneWidth - carWidth) / 2;
-  const values = [...new Set(paths.map((path) => +path.points.at(-1)[1].toFixed(7)))].sort(
+  const values = [...new Set(paths.map((path) => +path.terminal.lateral.toFixed(7)))].sort(
     (a, b) => a - b,
   );
   const expected = [];
@@ -239,7 +276,7 @@ test('mapped single and multi-lane roads get a continuous grid with valid lane l
     for (const path of paths) {
       assert.ok(path.quintic);
       assert.ok(path.lane <= 0 && path.lane >= -2 * (count - 1));
-      const d = path.points.at(-1)[1];
+      const d = path.terminal.lateral;
       assert.ok(Math.abs(d - path.lane * 1.7) <= 1.7 + 1e-6);
       if (path.safetyFeasible) targets.add(Math.round(d * 100));
     }

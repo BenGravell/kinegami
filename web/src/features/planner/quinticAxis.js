@@ -1,4 +1,4 @@
-// Five seconds along a fixed Cartesian axis. The terminal velocity is w and acceleration is zero.
+// Five seconds along one coordinate. The terminal velocity is w and acceleration is zero.
 // k is the log ratio of early to late progress odds. k=0 gives ordinary time.
 export const duration = 5;
 

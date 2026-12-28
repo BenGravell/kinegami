@@ -1,0 +1,34 @@
+<section id="lateral-skew">
+  <div style="font-weight:600">Lateral displacement during a 3.4 m lane change</div>
+  <div class="text-small text-muted">Dots mark the lane divider at 1.7 m. The dashed curve shows zero skew.</div>
+  <div id="lateral-curves" data-visualize-await-ready></div>
+</section>
+<script type="module">
+import * as Plot from "https://persistent.oaistatic.com/plugins/visualize/charts/1.13.7/plot.js"
+const host = document.getElementById("lateral-curves");
+const timings = [
+  {k:0.72, name:"Early · +0.72"},
+  {k:0.14, name:"Middle · +0.14"},
+  {k:-0.5, name:"Late · −0.50"},
+  {k:0, name:"Zero skew"}
+];
+const curves = timings.flatMap(({k,name})=>Array.from({length:201},(_,i)=>{
+  const u = i/200;
+  const z = Math.exp(k)*u/(1+Math.expm1(k)*u);
+  return {name,t:5*u,d:3.4*z**3*(10-15*z+6*z*z)};
+}));
+const crossings = timings.map(({k,name})=>({name,t:5/(1+Math.exp(k)),d:1.7}));
+Plot.mount(host,{
+  height:380,marginLeft:58,marginRight:22,marginTop:18,marginBottom:46,
+  x:{label:"Time (s)",domain:[0,5],ticks:6},
+  y:{label:"Lateral displacement (m)",domain:[-0.1,3.55],grid:true},
+  color:{domain:timings.map(d=>d.name),range:["var(--viz-series-1)","var(--viz-series-2)","var(--viz-series-3)","var(--muted-foreground)"],legend:true},
+  marks:[
+    Plot.ruleY([1.7],{stroke:"var(--muted-foreground)",strokeOpacity:0.45}),
+    Plot.lineY(curves.filter(d=>d.name==="Zero skew"),{x:"t",y:"d",stroke:"name",strokeDasharray:"5 4",strokeWidth:1.6,tip:true}),
+    Plot.lineY(curves.filter(d=>d.name!=="Zero skew"),{x:"t",y:"d",stroke:"name",strokeWidth:2.6,tip:true}),
+    Plot.dot(crossings,{x:"t",y:"d",fill:"name",r:4.5,stroke:"var(--background)",tip:true}),
+    Plot.text(crossings.filter(d=>d.name!=="Zero skew"),{x:"t",y:"d",text:d=>d.t.toFixed(2)+" s",dy:20,fill:"name",fontSize:12,fontWeight:600,stroke:"var(--background)",strokeWidth:4})
+  ]
+});
+</script>

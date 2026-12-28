@@ -1,4 +1,4 @@
-import { laneTrackingMargin } from './roadGeometry.js';
+import { intervalAction, laneTrackingMargin } from './roadGeometry.js';
 import { projectRoute, worldPose } from './worldPose.js';
 import { quinticCandidates } from './quinticPlanner.js';
 import { cubicCandidates } from './cubicPlanner.js';
@@ -367,6 +367,12 @@ function actionCandidates(bank, ego, road, workspace, lanes) {
   return { paths: candidates, baselines };
 }
 
+function actionAt({ actions, speeds, headings }, i, hz) {
+  if (actions) return actions[i];
+  const turn = headings[i + 1] - headings[i];
+  return intervalAction(speeds[i], speeds[i + 1], Math.atan2(Math.sin(turn), Math.cos(turn)), hz);
+}
+
 export function planHighway(bank, ego, traffic, road, workspace, planner = 'legendre') {
   // Accept a route-relative starting pose for standalone planner calls.
   if (road?.samples && ego.station === undefined) {
@@ -434,16 +440,14 @@ export function planHighway(bank, ego, traffic, road, workspace, planner = 'lege
         roadPenalty += 25000;
       }
       if (i === 1) nextStepOnRoad = !roadInfeasible;
+      if (i > 0 && (path.quintic || sample?.lanes > 1)) {
+        const action = actionAt(path.rollout, i - 1, bank.sample_rate_hz);
+        roadPenalty += 0.08 * Math.max(0, Math.abs(action.lateralAcceleration) - 2.5) ** 2;
+      }
       if (sample?.lanes > 1) {
         const closingLane = Math.max(0, -offset - sample.laneSpan);
         roadPenalty += 10 * closingLane ** 2;
         const laneError = offset - laneWidth * Math.round(offset / laneWidth);
-        // Penalize sharp lateral accelerations, especially on two-lane moves.
-        if (i > 0 && i + 1 < points.length) {
-          const acceleration =
-            (points[i + 1][1] - 2 * points[i][1] + points[i - 1][1]) * bank.sample_rate_hz ** 2;
-          roadPenalty += 0.08 * Math.max(0, Math.abs(acceleration) - 2.5) ** 2;
-        }
         // Prefer a centred, right-hand lane once there is room to return.
         roadPenalty +=
           25000 * Math.max(0, outside - 0.45) ** 2 +
@@ -569,6 +573,7 @@ export function stepHighway(bank, state, workspace, planner) {
   const heading = state.ego.heading + turn;
   const dt = 1 / bank.sample_rate_hz;
   const speed = rollout.speeds[1];
+  const action = actionAt(rollout, 0, bank.sample_rate_hz);
   const ego = {
     x,
     y,
@@ -576,8 +581,8 @@ export function stepHighway(bank, state, workspace, planner) {
     speed,
     ...(road?.samples && { station, lateral }),
     ...(plan.best.quintic && { quintic: plan.best.quintic }),
-    longitudinalAcceleration: (speed - state.ego.speed) / dt,
-    lateralAcceleration: (((state.ego.speed + speed) / 2) * turn) / dt,
+    longitudinalAcceleration: action.acceleration,
+    lateralAcceleration: action.lateralAcceleration,
   };
   const traffic = stepTraffic(state.traffic, dt, state.ego, road);
   for (const [index, car] of traffic.entries()) {
