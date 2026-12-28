@@ -47,10 +47,12 @@ test('Stockholm opens on the route and follows the car using local tiles', async
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const overview = page.waitForResponse(/atlas\/overview\.webp$/);
+  const vectors = page.waitForResponse(/atlas\/detail\/\d-\d\.vec(?:\?|$)/);
   const detail = page.waitForResponse(/atlas\/\d-\d\.webp$/);
   await page.goto('/#highway');
   expect((await overview).ok()).toBe(true);
   expect((await detail).ok()).toBe(true);
+  expect((await vectors).ok()).toBe(true);
   const distance = page.locator('.highway-distance .highway-kpi-copy strong').first();
   await expect(distance).not.toHaveText('0 m', { timeout: 10000 });
   await page.getByRole('button', { name: 'Pause', exact: true }).click();

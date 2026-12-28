@@ -1,6 +1,7 @@
 """Bake the Stockholm Canvas basemap. Run from repo root with Pillow, rasterio, shapely, numpy.
+Append --vectors to generate the driving-scale vector tiles instead.
 
-python scripts/stockholm_map.py west.osm east.osm
+python -m scripts.stockholm_map west.osm east.osm
 Use OSM API map extracts (lon,lat bounds 18.045,59.288,18.066,59.310 and
 18.064,59.287,18.097,59.313). The optional --rgb cache holds the ESA crop.
 Map coordinates match stockholm.json. Keep OSM and ESA credits in HighwayAbout.
@@ -170,9 +171,18 @@ def write_details(layers):
         (OUT / f"{name}.json").write_text("[\n  " + ",\n  ".join(map(json.dumps, rows)) + "\n]\n")
 
 
-def bake(layers, image):
+def bake(layers, image, vector=False):
     rng = random.Random(75)
-    d = ImageDraw.Draw(image)
+    detail = None
+    if vector:
+        from scripts.stockholm_vectors import ROOT, VectorTile
+
+        ROOT.mkdir(exist_ok=True)
+        image.resize((384, 384), Image.Resampling.BOX).save(ROOT / "local.webp", lossless=True)
+        detail = VectorTile(SIZE)
+        d = detail
+    else:
+        d = ImageDraw.Draw(image)
     for name, color, edge in [
         ("green", "#cdd9b9", "#bbc9ac"),
         ("wood", "#b6cba8", "#a7bda0"),
@@ -262,6 +272,9 @@ def bake(layers, image):
             (x - r, y - r, x + r, y + r), rng.choice(["#97b487", "#a5bd90", "#b2c796"]), "#7a9973"
         )
         d.ellipse((x - r * 0.75, y - r * 0.75, x + r * 0.35, y + r * 0.35), "#c1d3a4")
+    if detail is not None:
+        detail.split(6)
+        return
     # Lossless WebP keeps grey pixels neutral beside green and blue features.
     OUT.mkdir(exist_ok=True)
     image.resize((1024, 1024), Image.Resampling.BOX).save(OUT / "overview.webp", lossless=True)
@@ -278,5 +291,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("osm", type=Path, nargs="+")
     parser.add_argument("--rgb", type=Path)
+    parser.add_argument("--vectors", action="store_true")
     args = parser.parse_args()
-    bake(features(args.osm), satellite(args.rgb))
+    bake(features(args.osm), satellite(args.rgb), args.vectors)

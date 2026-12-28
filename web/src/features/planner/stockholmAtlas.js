@@ -1,3 +1,4 @@
+import { createScenery } from './stockholmScenery.js';
 import { surfacePath } from './streetProfiles.js';
 import { streetWidth } from './cityMap.js';
 import roofs from './atlas/roofs.json' with { type: 'json' };
@@ -66,6 +67,7 @@ function featherEdges(image, size, edges) {
 
 // One low-resolution sheet covers the flight in and fills in while detail decodes.
 export function createAtlas(repaint) {
+  const scenery = createScenery(repaint);
   const tiles = new Map();
   const feathered = new WeakMap();
   const outlines = new Map();
@@ -139,6 +141,7 @@ export function createAtlas(repaint) {
       const citySheet = !local && get('city/overview');
       if (citySheet) ctx.drawImage(citySheet, -3840, -8960, 13056, 13056);
       if (!local && scale >= 0.7 && radius < 700) {
+        const visible = [];
         for (
           let j = Math.floor((y - radius + 8960) / 768);
           j <= Math.floor((y + radius + 8960) / 768);
@@ -149,10 +152,14 @@ export function createAtlas(repaint) {
             i <= Math.floor((x + radius + 3840) / 768);
             i++
           ) {
-            const tile = get('city/' + i + '-' + j);
+            const name = 'city/' + i + '-' + j;
+            const tile = get(name);
             if (tile) ctx.drawImage(tile, i * 768 - 3842, j * 768 - 8962, 772, 772);
+            visible.push([name, i * 768 - 3840, j * 768 - 8960]);
           }
         }
+        // Finish the raster pass first so tile gutters never cover crisp paths.
+        scenery.draw(ctx, camera, visible, 768);
       }
       if (
         x + radius < left ||
@@ -169,6 +176,7 @@ export function createAtlas(repaint) {
       ]);
       if (sheet) ctx.drawImage(sheet, left, top, sheetSize, sheetSize);
       if (scale < 0.7 || radius > 375) return;
+      const visible = [];
       for (let j = 0; j < 6; j++)
         for (let i = 0; i < 6; i++) {
           const u = left + i * tileSize,
@@ -185,10 +193,13 @@ export function createAtlas(repaint) {
           if (i === 5) edges.push([-1, 0]);
           if (j === 0) edges.push([0, 1]);
           if (j === 5) edges.push([0, -1]);
-          const tile = get(i + '-' + j, edges);
+          const name = i + '-' + j;
+          const tile = get(name, edges);
           // Two pixels of bleed on each side avoid seams during rotation.
           if (tile) ctx.drawImage(tile, u - 2 / 3, v - 2 / 3, tileSize + 4 / 3, tileSize + 4 / 3);
+          visible.push([name, u, v]);
         }
+      scenery.draw(ctx, camera, visible, tileSize);
       if (scale > 2) {
         ctx.save();
         ctx.lineJoin = 'round';
@@ -222,6 +233,7 @@ export function createAtlas(repaint) {
       }
     },
     dispose() {
+      scenery.dispose();
       for (const image of tiles.values()) image.onload = null;
     },
   };

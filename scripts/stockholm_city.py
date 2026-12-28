@@ -1,4 +1,5 @@
 """Build the city atlas with osmium, shapely, rasterio, numpy and Pillow.
+Append --vectors to generate the driving-scale vector tiles instead.
 
 python -m scripts.stockholm_city .tools/city.osm.pbf
 Source https://download.bbbike.org/osm/bbbike/Stockholm/Stockholm.osm.pbf
@@ -18,6 +19,9 @@ from shapely import LineString, Point, Polygon, box, contains_xy, prepare
 from shapely.ops import linemerge, polygonize
 
 from scripts.stockholm_map import ESA, OUT
+from scripts.stockholm_vectors import ROOT, VectorTile
+
+vector = "--vectors" in sys.argv
 
 LEFT, TOP, SIZE = -3840, -8960, 13056
 FRAME = box(LEFT, TOP, LEFT + SIZE, TOP + SIZE)
@@ -324,13 +328,17 @@ data = dict(
     ways=roads,
     widths=widths,
 )
-(out / "roads.json").write_text(
-    json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf8"
-)
+if not vector:
+    (out / "roads.json").write_text(
+        json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf8"
+    )
 print(len(nodes), len(idx), len(roads), flush=True)
 
 if "--roads-only" in sys.argv:
     sys.exit()
+if vector:
+    ROOT.mkdir(exist_ok=True)
+    base.save(ROOT / "ground.webp", lossless=True)
 overview = Image.new("RGB", (N * 192, N * 192))
 for index, features in enumerate(tiles):
     i, j = index % N, index // N
@@ -352,7 +360,7 @@ for index, features in enumerate(tiles):
         .crop((12, 12, size + 12, size + 12))
         .convert("RGB")
     )
-    d = ImageDraw.Draw(image)
+    d = VectorTile(size) if vector else ImageDraw.Draw(image)
     layers = {}
     for layer, p in features:
         layers.setdefault(layer, []).append(
@@ -418,10 +426,14 @@ for index, features in enumerate(tiles):
             (u - r, v - r, u + r, v + r), rng.choice(["#97b487", "#a5bd90", "#b2c796"]), "#7a9973"
         )
         d.ellipse((u - r * 0.75, v - r * 0.75, u + r * 0.35, v + r * 0.35), "#c1d3a4")
+    if isinstance(d, VectorTile):
+        d.save(f"city/{i}-{j}")
+        continue
     overview.paste(
         image.crop((6, 6, size - 6, size - 6)).resize((192, 192), Image.Resampling.BOX),
         (192 * i, 192 * j),
     )
     image.save(target, quality=84, method=2)
     print(index, end=" ", flush=True)
-overview.save(out / "overview.webp", quality=90)
+if not vector:
+    overview.save(out / "overview.webp", quality=90)

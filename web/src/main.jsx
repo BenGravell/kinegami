@@ -40,3 +40,29 @@ async function mountStory() {
 }
 
 mountStory();
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  const workers = navigator.serviceWorker;
+  const firstVisit = !workers.controller;
+  workers
+    .register('./sw.js', { updateViaCache: 'none' })
+    .then(async () => {
+      if (!firstVisit) return;
+      const registration = await workers.ready;
+      const claimed = performance.now();
+      const remember = (entries) => {
+        const urls = entries
+          .filter((entry) => entry.startTime <= claimed && !entry.workerStart)
+          .map((entry) => entry.name);
+        if (urls.length) registration.active?.postMessage({ type: 'cache-loaded-assets', urls });
+      };
+      // Buffered entries cover the initial scripts. Also catch downloads already
+      // in flight when the worker took control, such as the planner chunk.
+      const observer = new PerformanceObserver((list) => remember(list.getEntries()));
+      observer.observe({ type: 'resource', buffered: true });
+      setTimeout(() => observer.disconnect(), 60000);
+    })
+    .catch(() => {
+      // The app also works with ordinary HTTP caching when storage is disabled.
+    });
+}
