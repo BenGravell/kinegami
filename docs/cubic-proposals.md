@@ -85,24 +85,25 @@ This multiplies the odds u / (1 - u) by r. The map is smooth and increasing with
 
 At each tick, convert the inherited lateral velocity and acceleration into derivatives with respect to z before solving the quintic. For a physical trajectory d = P(z), P' = d' / z' and P'' = (d'' − P' z'') / (z')². Carry the selected curve's exact derivatives at 0.1 s. The resulting trajectory is rational in physical time. A quintic in real time has no spare coefficient once all six boundary conditions are fixed.
 
-Keep longitudinal time unwarped. Each learned pair selects a speed change and distance adjustment. With forward speed v, use terminal speed w = max(0, v + Δv) and distance 2.5(v + w) + residual. Terminal acceleration is zero in road coordinates. The road supplies target lane centers. Use one of three learned skews for lateral motion. This gives 36 combinations from 27 floats, or 108 bytes at float32 precision. The simulation also includes cruise, stop and speed-limit anchors.
+Keep longitudinal time unwarped. Each learned pair selects a speed change and distance adjustment. With forward speed v, use terminal speed w = max(0, v + Δv) and distance 2.5(v + w) + residual. Terminal acceleration is zero in road coordinates. The road supplies target lane centers. Use one of three skew values for lateral motion. This gives 36 combinations from 27 floats, or 108 bytes at float32 precision. The simulation also includes cruise, stop and speed-limit anchors.
 
 ### Full training split
 
 The original 1,000-scene pilot found 76 training shifts and 18 evaluation shifts. The full extraction applied the shared track-quality checks and six-window grid to all 199,908 AV2 training scenarios. It retained 433,255 quality-checked vehicle and bus tracks. The map and motion filters retained 455,377 road-relative windows from 84,825 scenarios, including 6,824 adjacent-lane shifts on 5,091 distinct scenario/track pairs. Overlapping windows can describe the same maneuver. These shifts are geometric proxies for lane changes. Passing intent is unknown.
 
-The source-slice split reserved 90,230 windows including 1,339 shifts for evaluation. The remaining 365,147 windows including 5,485 shifts supplied 12 longitudinal centers and three lateral skews. Fit each shift by least squares over a grid from −1 to 1. Use the 10th, 50th and 90th percentiles to retain early and late shifts.
+The source-slice split reserved 90,230 windows including 1,339 shifts for evaluation. The remaining 365,147 windows including 5,485 shifts supplied 12 longitudinal centers and two lateral skews. Fit each shift by least squares over a grid from −1 to 1. Use the 25th and 75th percentiles alongside zero skew.
 
 | Skew menu | Mean best lateral RMS | Mean best joint RMS | Time to pass, 20 m gap |
 | --- | ---: | ---: | ---: |
 | Zero | .471 m | .883 m | Over 8 s |
-| Hand-picked −.5, 0, .5 | .333 m | .802 m | 5.1 s |
-| Cluster centers −.480, .099, .643 | .335 m | .803 m | 4.9 s |
+| Hand-picked −.5, 0, .5 | .333 m | .802 m | 4.8 s |
+| Cluster centers −.480, .099, .643 | .335 m | .803 m | — |
 | Training percentiles −.50, .14, .72 | .336 m | .803 m | 3.9 s |
+| Quartiles and zero −.22, 0, .46 | .360 m | .819 m | 5.1 s |
 
-The errors are best achievable over the candidate set on the 1,339 held-out shift windows. They assume a 3.4 m lane and zero initial acceleration and lateral velocity. All three multi-skew sets performed similarly. The percentile choice retained the existing four-second passing behavior at a cost of about 3 mm in mean lateral error compared with hand-picked values. This scenario informed the model choice.
+The errors are best achievable over the candidate set on the 1,339 held-out shift windows. They assume a 3.4 m lane and zero initial acceleration and lateral velocity. The quartile menu reduces the timing extremes at a cost of 2.4 cm in mean lateral error compared with the previous percentiles.
 
-For initial gaps of 20 through 45 m at 5 m intervals, passes took 3.9, 3.9, 4.5, 5.1, 5.7 and 6.3 seconds. With an adjacent vehicle initially alongside at 18 m/s, the 20 m crossing moved from 1.6 to 3.0 seconds. No collisions occurred in these short runs.
+For initial gaps of 20 through 45 m at 5 m intervals, passes took 5.1, 4.1, 4.5, 5.1, 5.7 and 6.3 seconds. With an adjacent vehicle initially alongside at 18 m/s, the 20 m crossing moved from 2.1 to 3.2 seconds. No collisions occurred in these short runs.
 
 See [data sources](data_sources.md#road-relative-terminal-state-corpus) for extraction and verification. To refit from the local packed Parquet and evaluate the simulator, run
 
@@ -113,13 +114,17 @@ See [data sources](data_sources.md#road-relative-terminal-state-corpus) for extr
 
 ### Stockholm integration
 
-The skewed quintic planner fits station and signed normal offset on a smooth lane reference. Only the offset uses skew. At each metre it filters the mapped lane positions (including ramp offsets) with a Gaussian-weighted quadratic fit using a 4 m standard deviation and 16 m radius. A cubic B-spline supplies continuous position, tangent and curvature. The filter compensates for the spline's smoothing of broad bends.
+The skewed quintic planner fits station and signed normal offset on a smooth lane reference. Only the offset uses skew. At each metre it filters the mapped lane positions (including ramp offsets) with a Gaussian-weighted quadratic fit using a 4 m standard deviation on local streets and 10 m on fast roads. Each kernel extends four standard deviations in both directions. The weight of the wider kernel rises linearly from zero at 11 m/s to one at 20 m/s based on the mapped speed limit. A triangular average over 20 m on each side smooths the transition between kernels. A cubic B-spline supplies continuous position, tangent and curvature. The filter compensates for the spline's smoothing of broad bends.
 
 The planner projects the rear axle onto this reference at every replan. It accounts for changing station scale and rotation of the tangent when converting velocity and acceleration between road and world coordinates. It projects the generated world positions back onto the original map for clearance, traffic and progress checks. Each interval's speed change gives its longitudinal acceleration. Heading change divided by midpoint travel gives curvature. The physical checks, comfort penalty and playback use lateral acceleration equal to curvature times squared midpoint speed.
 
-The simulator reads the saved dictionary from web/src/features/planner/terminalStates.json. The two columns in each longitudinal row are speed change (m/s) and distance adjustment (m). The planner measures the local length of the offset lane in world coordinates before advancing map station. It checks speed changes and world heading changes at 10 Hz. These sampled checks do not prove continuous-time feasibility. The inherited derivatives are exact in the two polynomial coordinates. Map interpolation, route changes and fallback can introduce discontinuities in world acceleration.
+The simulator reads the saved dictionary from web/src/features/planner/terminalStates.json. The two columns in each longitudinal row are speed change (m/s) and distance adjustment (m). The planner measures the local length of the offset lane in world coordinates before advancing map station. It checks speed changes and world heading changes at 10 Hz. These sampled checks do not prove continuous-time feasibility. The inherited derivatives are exact in the two polynomial coordinates. Map interpolation, route changes and switching to constant acceleration can introduce discontinuities in world acceleration.
 
-When no quintic passes the physical, traffic and road checks, the existing cubic planner retries the tick. Its normal emergency behavior remains available. The next quintic starts with zero acceleration in road coordinates after a fallback or switch from another planner.
+Every tick also samples constant longitudinal acceleration at +0.5, +1, +2 and +3 m/s², coasting and braking at 0.5, 1, 2, 3, 4.5 and 6 m/s² for every lane center. All use the same physical travel distance r = v₀t + at²/2. For braking, t is capped at v₀/|a|. Once stopped the car holds its pose. At rest coasting and the six braking levels collapse to one hold.
+
+Steering follows the smoothed road with a heading error that depends on distance travelled. Write L = max(5 m, 1.5 s × initial speed), u = r/L and θ₀ for the initial heading error. All acceleration levels steer toward a lane center a signed distance Δd away, using θ = [θ₀ + (Δd/L − θ₀)u] exp(−u). This is the critically damped response under the small-angle approximation for lateral motion. The rollout integrates the actual sine and cosine of θ. A car can start moving toward an open lane without steering in place.
+
+The planner selects the highest-scoring feasible path across quintics and constant accelerations. If the physical checks reject every candidate, it generates a straight emergency stop. If all paths fail the road or traffic checks, the shared scorer prioritizes the next step staying on the road and minimizes road and traffic penalties.
 
 ### Lateral sampling
 

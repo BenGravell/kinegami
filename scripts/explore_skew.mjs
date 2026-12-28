@@ -5,13 +5,13 @@ import { startMission, stepMission } from '../web/src/features/planner/mission.j
 const model = { frames: 51, sample_rate_hz: 10 };
 if (process.argv.includes('--mission')) {
   let state = startMission(),
-    retries = 0,
+    emergencyStops = 0,
     collisions = 0,
     steps = 0;
   const start = performance.now();
   while (!state.complete && steps < 9000) {
     state = stepMission(model, state, [], 'quintic');
-    if (!state.plan.best.quintic) retries++;
+    if (state.plan.best.emergency) emergencyStops++;
     if (state.collision) collisions++;
     steps++;
   }
@@ -19,7 +19,7 @@ if (process.argv.includes('--mission')) {
     complete: state.complete,
     steps,
     passes: state.passes,
-    retries,
+    emergencyStops,
     collisions,
     msPerStep: (performance.now() - start) / steps,
   });

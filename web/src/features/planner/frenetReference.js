@@ -7,11 +7,21 @@ const references = new WeakMap();
 // Gaussian-weighted local quadratic smoothing preserves broad bends
 // while attenuating short-wavelength survey noise. Include the spline's
 // own variance (1/3 sample) in the second-moment correction.
-const weights = Array.from({ length: 33 }, (_, i) => Math.exp(-0.5 * ((i - 16) / 4) ** 2));
-const moment = (n) => weights.reduce((sum, w, i) => sum + w * (i - 16) ** n, 0);
-const ratio = (moment(2) + moment(0) / 3) / (moment(4) + moment(2) / 3);
-const norm = moment(0) - ratio * moment(2);
-const kernel = weights.map((w, i) => (w * (1 - ratio * (i - 16) ** 2)) / norm);
+function smoothingKernel(sigma) {
+  const radius = 4 * sigma;
+  const weights = Array.from({ length: 2 * radius + 1 }, (_, i) =>
+    Math.exp(-0.5 * ((i - radius) / sigma) ** 2),
+  );
+  const moment = (n) => weights.reduce((sum, w, i) => sum + w * (i - radius) ** n, 0);
+  const ratio = (moment(2) + moment(0) / 3) / (moment(4) + moment(2) / 3);
+  const norm = moment(0) - ratio * moment(2);
+  return weights.map((w, i) => (w * (1 - ratio * (i - radius) ** 2)) / norm);
+}
+
+const local = smoothingKernel(4);
+const highway = smoothingKernel(10);
+const radius = (highway.length - 1) / 2;
+const inset = (highway.length - local.length) / 2;
 
 function mappedLine(road) {
   const raw = road.samples.map((_, i) => worldPose(road, i));
@@ -34,14 +44,27 @@ function mappedLine(road) {
   const stride = Math.max(1, Math.min(4, Math.floor(last / 2)));
   const before = padding(raw, 0, stride);
   const after = padding(raw, last, -stride);
+  // Curvature changes produce jerk proportional to speed cubed. Blend in
+  // the longer filter from 11 to 20 m/s. Average the blend over nearby
+  // stations so a speed-limit change doesn't introduce a new steering kink.
+  const blend = road.samples.map((sample, i) => {
+    const speed = sample.limit ?? road.limitAt?.(i) ?? 11;
+    return Math.max(0, Math.min(1, (speed - 11) / 9));
+  });
   const controls = raw.map((_, i) => {
+    let mix = 0;
+    for (let k = -20; k <= 20; k++) {
+      mix += (21 - Math.abs(k)) * blend[Math.max(0, Math.min(last, i + k))];
+    }
+    mix /= 21 ** 2;
     let x = 0,
       y = 0;
-    for (let j = 0; j < kernel.length; j++) {
-      const index = i + j - 16;
+    for (let j = 0; j < highway.length; j++) {
+      const index = i + j - radius;
       const p = raw[index] ?? (index < 0 ? before(index) : after(index));
-      x += p.x * kernel[j];
-      y += p.y * kernel[j];
+      const weight = mix * highway[j] + (1 - mix) * (local[j - inset] ?? 0);
+      x += p.x * weight;
+      y += p.y * weight;
     }
     return { x, y };
   });

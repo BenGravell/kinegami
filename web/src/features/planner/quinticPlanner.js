@@ -1,10 +1,73 @@
 import { projectRoute } from './worldPose.js';
 import { referenceLine, projectStart, frameMotion } from './frenetReference.js';
 import { axis, duration } from './quinticAxis.js';
-import { intervalAction, laneTrackingMargin, vehicleLimits as limits } from './roadGeometry.js';
+import { intervalAction, vehicleLimits as limits } from './roadGeometry.js';
 import terminalStates from './terminalStates.json' with { type: 'json' };
 
 const angle = (v) => Math.atan2(Math.sin(v), Math.cos(v));
+const accelerationLevels = [
+  0.5,
+  1,
+  2,
+  limits.acceleration,
+  0,
+  -0.5,
+  -1,
+  -2,
+  -3,
+  -4.5,
+  -limits.braking,
+];
+
+// Follow the reference at constant acceleration. Relax heading error with distance
+// travelled, so steering never has to finish a lateral move at zero speed.
+function constantAccelerationCurve(line, start, speed, yaw, acceleration, target) {
+  const stopTime = acceleration < 0 ? -speed / acceleration : Infinity;
+  const alignmentLength = Math.max(5, speed * 1.5);
+  // Critically damped lateral tracking in distance, using d' ≈ heading error.
+  const correction = (target - start.d) / alignmentLength - yaw;
+  let station = start.q;
+  let lateral = start.d;
+  let distance = 0;
+  function direction(q, d, travel) {
+    const frame = line(q);
+    const scale = frame.length - d * frame.turn;
+    const u = travel / alignmentLength;
+    const decay = Math.exp(-u);
+    const error = (yaw + correction * u) * decay;
+    const turn = (correction * decay - error) / alignmentLength;
+    return { along: Math.cos(error) / scale, across: Math.sin(error), error, turn, frame };
+  }
+  // Integrate dq/distance and dd/distance at the midpoint of each step.
+  return (time) => {
+    const elapsed = Math.min(time, stopTime);
+    const travel = elapsed * (speed + 0.5 * acceleration * elapsed);
+    const step = travel - distance;
+    const from = direction(station, lateral, distance);
+    const mid = direction(
+      station + (step * from.along) / 2,
+      lateral + (step * from.across) / 2,
+      distance + step / 2,
+    );
+    station += step * mid.along;
+    lateral += step * mid.across;
+    distance = travel;
+    const end = direction(station, lateral, distance);
+    const v = time >= stopTime ? 0 : speed + acceleration * time;
+    const a = time >= stopTime ? 0 : acceleration;
+    const s = { p: station, v: v * end.along };
+    const d = { p: lateral, v: v * end.across };
+    const yawRate = end.frame.turn * s.v + v * end.turn;
+    return {
+      s,
+      d,
+      distance,
+      frame: end.frame,
+      along: a * Math.cos(end.error) - d.v * yawRate,
+      across: a * end.across + v * Math.cos(end.error) * yawRate,
+    };
+  };
+}
 
 // Keep exact lane centers first for score ties. Fill each gap once, including
 // the divider, and divide the usable outer margins evenly as well.
@@ -97,68 +160,13 @@ export function quinticCandidates(bank, ego, road, lanes, geometry) {
     }
   }
 
-  const cornerSpeed = Math.sqrt(limits.lateral / limits.curvature);
-  if (mapped && ego.speed < cornerSpeed) {
-    // At rest, accelerate along the wheels. Choose the terminal lateral
-    // displacement that cancels the transverse cubic coefficient (initial jerk).
-    const slope = h * Math.tan(yaw);
-    const laneCenter = (lane) => (lane * geometry.laneWidth) / 2;
-    const lane = lanes.reduce((nearest, candidate) =>
-      Math.abs(d0 - laneCenter(candidate)) < Math.abs(d0 - laneCenter(nearest))
-        ? candidate
-        : nearest,
-    );
-    const center = laneCenter(lane);
-    const target = (speed) => {
-      const distance = (duration * (ego.speed + speed)) / 2;
-      if (Math.cos(yaw) <= 0) return;
-      let lateral = d0;
-      // Match the initial jerk of the two axes along the wheel direction.
-      // At rest this avoids a heading jump as the speed approaches zero.
-      for (let i = 0; i < 3; i++) {
-        const end = endpoint(distance, lateral, speed);
-        if (!end) return;
-        lateral =
-          d0 +
-          slope * (end.delta - 0.4 * duration * end.rate) +
-          0.15 * duration ** 2 * (across - slope * acceleration.along);
-      }
-      const terminal = endpoint(distance, lateral, speed);
-      if (!terminal) return;
-      const endStation = q + terminal.delta;
-      const end =
-        road.samples[Math.max(0, Math.min(road.samples.length - 1, Math.round(endStation)))];
-      if (lane < -2 * (end.lanes - 1) || speed > road.limitAt?.(endStation)) return;
-      const clearance = end.lanes === 1 ? laneTrackingMargin : geometry.outerClearance;
-      if (Math.abs(lateral - center) > clearance) return;
-      return terminal;
-    };
-    // A linear taper to zero acceleration gives Δv = a₀ T / 2.
-    let low = ego.speed;
-    let high = Math.min(cornerSpeed, limit, ego.speed + (limits.acceleration * duration) / 2);
-    if (!target(high)) {
-      // Refine the upper speed estimate against the terminal lane and speed limit.
-      while (high - low > 0.01) {
-        const mid = (low + high) / 2;
-        if (target(mid)) low = mid;
-        else high = mid;
-      }
-      high = low;
-    }
-    if (high > ego.speed) {
-      for (const speed of [(ego.speed + high) / 2, high]) {
-        const terminal = target(speed);
-        if (!terminal) continue;
-        const initial = (2 * (speed - ego.speed)) / duration;
-        sample(
-          terminal,
-          lane,
-          0,
-          inherited
-            ? acceleration
-            : { along: (initial * Math.cos(yaw)) / h, across: initial * Math.sin(yaw) },
-        );
-      }
+  for (const a of accelerationLevels) {
+    for (const lane of lanes) {
+      const target = (lane * geometry.laneWidth) / 2;
+      const curve = constantAccelerationCurve(line, start, ego.speed, angle(yaw), a, target);
+      rollout(curve, lane, 0, a);
+      // Coasting and braking at rest all produce the same hold.
+      if (ego.speed === 0 && a === 0) return paths;
     }
   }
   return paths;
@@ -166,6 +174,10 @@ export function quinticCandidates(bank, ego, road, lanes, geometry) {
   function sample({ distance, lateral, speed, delta, rate }, lane, skew, initial) {
     const S = axis(q, stationSpeed, initial.along, q + delta, rate);
     const D = axis(d0, lateralSpeed, initial.across, lateral, 0, skew);
+    rollout((t) => ({ s: S(t), d: D(t) }), lane, skew, null, { distance, lateral, speed });
+  }
+
+  function rollout(curve, lane, skew, constantAcceleration, terminal) {
     const worldPoints = [[ego.x, ego.y]];
     const points = mapped ? [[station, ego.lateral ?? d0]] : worldPoints;
     const speeds = [ego.speed];
@@ -174,14 +186,23 @@ export function quinticCandidates(bank, ego, road, lanes, geometry) {
     let heading = ego.heading;
     let quintic;
     for (let i = 1; i < bank.frames; i++) {
-      const s = S(i / hz),
-        d = D(i / hz);
-      const frame = line(s.p);
+      const sample = curve(i / hz);
+      const { s, d, distance } = sample;
+      const frame = sample.frame ?? line(s.p);
       const scale = frame.length - d.p * frame.turn;
       if (!(scale > 0.1) || s.v < -1e-6) return;
       const vx = scale * s.v * frame.cos - d.v * frame.sin;
       const vy = scale * s.v * frame.sin + d.v * frame.cos;
       const speed = Math.hypot(vx, vy);
+      if (constantAcceleration !== null && i === bank.frames - 1) {
+        terminal = { distance, lateral: d.p, speed };
+        lane = lanes.reduce((nearest, candidate) =>
+          Math.abs(d.p - (candidate * geometry.laneWidth) / 2) <
+          Math.abs(d.p - (nearest * geometry.laneWidth) / 2)
+            ? candidate
+            : nearest,
+        );
+      }
       const next = speed < 1e-6 ? heading : Math.atan2(vy, vx);
       const turn = angle(next - heading);
       const action = intervalAction(speeds[i - 1], speed, turn, hz);
@@ -200,8 +221,8 @@ export function quinticCandidates(bank, ego, road, lanes, geometry) {
       if (points[i][0] < previous - 1e-6) return;
       if (i === 1) {
         const drift = frameMotion(frame, d.p, s.v, d.v);
-        const along = scale * s.a + drift.along;
-        const across = d.a + drift.across;
+        const along = sample.along ?? scale * s.a + drift.along;
+        const across = sample.across ?? d.a + drift.across;
         quintic = {
           x: along * frame.cos - across * frame.sin,
           y: along * frame.sin + across * frame.cos,
@@ -215,7 +236,9 @@ export function quinticCandidates(bank, ego, road, lanes, geometry) {
     paths.push({
       points,
       worldPoints,
-      terminal: { distance, lateral, speed },
+      terminal,
+      constantAcceleration,
+      brake: constantAcceleration < 0 ? -constantAcceleration : 0,
       lane,
       skew,
       rollout: { speeds, headings, actions },

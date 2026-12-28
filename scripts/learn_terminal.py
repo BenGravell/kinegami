@@ -164,8 +164,8 @@ def learn(path):
     speeds = cluster(train * [1, 1, 0], 12)[:, :2].round(3)
     shifts = samples[~holdout & change, 2]
     centers = np.sort(cluster(np.column_stack([0 * shifts, 0 * shifts, shifts]), 3)[:, 2]).round(3)
-    # Keep both tails available to the scorer, including assertive shifts.
-    skews = np.quantile(shifts, [0.1, 0.5, 0.9]).round(3)
+    lower, upper = np.quantile(shifts, [0.25, 0.75]).round(3)
+    skews = np.array([lower, 0.0, upper])
     result = {"longitudinal": speeds.tolist(), "skew": skews.tolist()}
     metrics = {
         "train": len(train),

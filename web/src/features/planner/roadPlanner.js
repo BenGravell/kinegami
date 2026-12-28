@@ -1,9 +1,9 @@
-import { intervalAction, laneTrackingMargin } from './roadGeometry.js';
+import { intervalAction, laneTrackingMargin, vehicleLimits } from './roadGeometry.js';
 import { projectRoute, worldPose } from './worldPose.js';
 import { quinticCandidates } from './quinticPlanner.js';
 import { cubicCandidates } from './cubicPlanner.js';
 import { continuousSpeedCoefficients } from '../../model/continuousSpeed.js';
-import { rolloutCoefficients } from '../../model/rollout.js';
+import { rollout, rolloutCoefficients } from '../../model/rollout.js';
 import {
   carBodyCenter,
   carCenterOffset,
@@ -389,6 +389,17 @@ export function planHighway(bank, ego, traffic, road, workspace, planner = 'lege
       : planner === 'cubic'
         ? cubicCandidates(bank, ego, road, lanes, geometry)
         : actionCandidates(bank, ego, road, workspace, lanes);
+  // A singular projection or excessive curvature can reject even the
+  // road-following brakes. A straight stop needs no reference geometry.
+  if (planner === 'quintic' && !paths.length) {
+    const stop = rollout(
+      bank.frames,
+      () => [-vehicleLimits.braking, 0],
+      ego.speed,
+      bank.sample_rate_hz,
+    );
+    paths.push({ ...mapRollout(ego, road, stop), lane: null, emergency: true });
+  }
   const actors = traffic.map((car) => trafficPose(car, road));
   const predictions = actors.map((car) =>
     predictTraffic(car, bank.frames, bank.sample_rate_hz, road),
@@ -509,8 +520,6 @@ export function planHighway(bank, ego, traffic, road, workspace, planner = 'lege
     path.score = scorePath(path);
     if (path.safetyFeasible && (!best || path.score > best.score)) best = path;
   }
-  if (planner === 'quintic' && !best)
-    return planHighway(bank, ego, traffic, road, workspace, 'cubic');
   if (!best) {
     // When every path is infeasible, minimize safety penalties and break ties by score.
     const safetyCost = (path) => path.costTerms.roadPenalty + path.costTerms.trafficPenalty;
