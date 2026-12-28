@@ -218,7 +218,7 @@ const sceneLayers = {
 
 const hiddenByDefault = new Set(['grid', 'candidates', 'infeasible', 'reference']);
 
-function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro, camera) {
+function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro, camera, horizon) {
   const { ego, road, actors, car, plan } = state;
   const { scale, radius, x, y, anchor, angle } = camera;
   drawBackdrop(ctx, colors, width, height);
@@ -236,7 +236,7 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
   if (scale < 0.65 || (intro < 0.82 && !camera.manual)) {
     if (visibility.road) atlas.roads(ctx, camera);
     if (visibility.guide) drawRouteGuide(ctx, road, ego.station, camera, colors);
-    if (visibility.reference) drawSmoothedReference(ctx, road, scale, colors);
+    if (visibility.reference) drawSmoothedReference(ctx, road, ego, horizon, scale, colors);
     if (visibility.ego) {
       ctx.beginPath();
       ctx.arc(car.x, car.y, 6 / scale, 0, 2 * Math.PI);
@@ -256,11 +256,6 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
   if (visibility.grid) drawWorldGrid(ctx, colors, camera, radius, scale);
 
   if (visibility.road) {
-    if (visibility.city) {
-      for (const street of streets) {
-        drawSurface(ctx, street, street.kind === 'motorway' ? '#adadad' : '#f5f5f5', 3);
-      }
-    }
     for (const border of [true, false]) {
       for (const street of streets) {
         drawSurface(
@@ -281,7 +276,7 @@ function drawPlanner(ctx, colors, width, height, state, visibility, atlas, intro
     if (visibility.city) drawCrossings(ctx, camera);
   }
   if (visibility.guide) drawRouteGuide(ctx, road, ego.station, camera, colors);
-  if (visibility.reference) drawSmoothedReference(ctx, road, scale, colors);
+  if (visibility.reference) drawSmoothedReference(ctx, road, ego, horizon, scale, colors);
   if (visibility.predictions) {
     for (const actor of actors) {
       if (!actor.prediction?.length) continue;
@@ -381,7 +376,18 @@ function Simulation({ bank, running }) {
     failed,
     controls,
   } = useMissionPlayback(bank, running, (ctx, colors, width, height, frame, atlas, intro, camera) =>
-    drawPlanner(ctx, colors, width, height, frame, visibility, atlas, intro, camera),
+    drawPlanner(
+      ctx,
+      colors,
+      width,
+      height,
+      frame,
+      visibility,
+      atlas,
+      intro,
+      camera,
+      (bank.frames - 1) / bank.sample_rate_hz,
+    ),
   );
   if (failed) return <p role="alert">Couldn’t run the planner. Please reload the page.</p>;
   const { ego, plan, road } = state;

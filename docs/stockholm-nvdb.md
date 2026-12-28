@@ -47,3 +47,9 @@ After updating either atlas data file, run the turn audit from the repository ro
 ```sh
 node web/scripts/stockholm-corners.mjs
 ```
+
+Then regenerate the transparent road tiles from the updated pavement and corner geometry. Run this from `web/` with Playwright Chromium installed.
+
+```sh
+node scripts/stockholm-roads.mjs
+```

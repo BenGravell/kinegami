@@ -1,10 +1,10 @@
 import { createScenery } from './stockholmScenery.js';
-import { surfacePath } from './streetProfiles.js';
-import { streetWidth } from './cityMap.js';
+import { drawRoadTiles } from './roadTiles.js';
 import roofs from './atlas/roofs.json' with { type: 'json' };
-import { city, cityCorners, cityCrossings as crossings } from './city.js';
+import { cityCrossings as crossings } from './city.js';
 import { worldPose } from './mission.js';
 import { referenceLine } from './frenetReference.js';
+import { vehicleLimits } from './roadGeometry.js';
 
 const assets = import.meta.glob('./atlas/**/*.webp', { eager: true, import: 'default' });
 const tileSize = 384;
@@ -71,27 +71,56 @@ export function createAtlas(repaint) {
   const tiles = new Map();
   const feathered = new WeakMap();
   const outlines = new Map();
-  let streets;
-  function get(name, edges) {
-    if (!assets['./atlas/' + name + '.webp']) return null;
-    if (tiles.has(name)) {
-      const image = tiles.get(name);
-      tiles.delete(name);
-      tiles.set(name, image);
-    }
-    if (!tiles.has(name)) {
+  function release(tile) {
+    tile.controller?.abort();
+    tile.image?.close?.();
+    if (tile.image instanceof Image) tile.image.onload = null;
+  }
+  function load(name, url) {
+    const tile = { controller: new AbortController() };
+    const { signal } = tile.controller;
+    if (
+      typeof createImageBitmap === 'function' &&
+      (name.startsWith('roads/') || name.startsWith('city/'))
+    ) {
+      // Decode the blob off the main thread and retain the decoded pixels.
+      // Creating a bitmap from an Image can force a synchronous decode.
+      fetch(url, { signal })
+        .then((response) => response.blob())
+        .then((blob) => createImageBitmap(blob))
+        .then((bitmap) => {
+          if (signal.aborted) return bitmap.close();
+          tile.image = bitmap;
+          repaint();
+        })
+        .catch(() => {
+          if (!signal.aborted) loadImage();
+        });
+    } else loadImage();
+    function loadImage() {
       const image = new Image();
-      image.onload = repaint;
-      image.src = assets['./atlas/' + name + '.webp'];
-      tiles.set(name, image);
-      if (tiles.size > 18) {
-        const oldest = tiles.keys().next().value;
-        tiles.get(oldest).onload = null;
-        tiles.delete(oldest);
-      }
+      image.onload = () => {
+        if (signal.aborted) return;
+        tile.image = image;
+        repaint();
+      };
+      image.src = url;
     }
-    const image = tiles.get(name);
-    if (!image.naturalWidth || !image.complete) return null;
+    return tile;
+  }
+  function get(name, edges) {
+    const url = assets['./atlas/' + name + '.webp'];
+    if (!url) return null;
+    const tile = tiles.get(name) ?? load(name, url);
+    tiles.delete(name);
+    tiles.set(name, tile);
+    if (tiles.size > 18) {
+      const oldest = tiles.keys().next().value;
+      release(tiles.get(oldest));
+      tiles.delete(oldest);
+    }
+    const { image } = tile;
+    if (!image) return null;
     if (!edges?.length) return image;
     if (!feathered.has(image)) {
       feathered.set(image, featherEdges(image, name === 'overview' ? sheetSize : tileSize, edges));
@@ -99,36 +128,8 @@ export function createAtlas(repaint) {
     return feathered.get(image);
   }
   return {
-    roads(ctx, { scale, x, y, radius }) {
-      if (!streets) {
-        streets = new Map();
-        for (const street of [...city.streets, ...cityCorners]) {
-          const { points } = street;
-          const width = streetWidth(street);
-          if (!streets.has(width)) streets.set(width, new Path2D());
-          const path = streets.get(width);
-          path.moveTo(...points[0]);
-          for (let i = 1; i < points.length; i++) path.lineTo(...points[i]);
-        }
-      }
-      ctx.lineJoin = ctx.lineCap = 'round';
-      for (const [width, path] of streets) {
-        ctx.strokeStyle = 'white';
-        ctx.lineWidth = Math.max(width, 0.68 / scale);
-        ctx.stroke(path);
-      }
-      ctx.fillStyle = 'white';
-      for (const street of city.streets) {
-        if (!street.surface) continue;
-        const b = street.bounds;
-        if (
-          b.left <= x + radius &&
-          b.right >= x - radius &&
-          b.top <= y + radius &&
-          b.bottom >= y - radius
-        )
-          ctx.fill(surfacePath(street));
-      }
+    roads(ctx, camera) {
+      drawRoadTiles(ctx, camera, get);
     },
     draw(ctx, camera) {
       const { x, y, radius, scale } = camera;
@@ -138,7 +139,7 @@ export function createAtlas(repaint) {
         y - radius >= top + fadeWidth &&
         x + radius <= left + sheetSize - fadeWidth &&
         y + radius <= top + sheetSize - fadeWidth;
-      const citySheet = !local && get('city/overview');
+      const citySheet = !local && get(scale < 0.125 ? 'city/wide' : 'city/overview');
       if (citySheet) ctx.drawImage(citySheet, -3840, -8960, 13056, 13056);
       if (!local && scale >= 0.7 && radius < 700) {
         const visible = [];
@@ -234,7 +235,8 @@ export function createAtlas(repaint) {
     },
     dispose() {
       scenery.dispose();
-      for (const image of tiles.values()) image.onload = null;
+      for (const tile of tiles.values()) release(tile);
+      tiles.clear();
     },
   };
 }
@@ -278,23 +280,41 @@ export function drawCrossings(ctx, { x, y, radius }) {
   ctx.restore();
 }
 
-const referencePaths = new WeakMap();
-export function drawSmoothedReference(ctx, road, scale, colors) {
-  let path = referencePaths.get(road);
-  if (!path) {
-    const line = referenceLine(road);
-    path = new Path2D();
-    for (let s = road.trip?.start ?? 0; s <= road.length; s++) {
-      const { x, y } = line(s);
-      path.lineTo(x, y);
+export function drawSmoothedReference(ctx, road, ego, horizon, scale, colors) {
+  const line = referenceLine(road);
+  const start = road.trip?.start ?? 0;
+  const station = Math.max(start, Math.min(road.length, ego.station ?? ego.x));
+  const center = line(station);
+  const ahead =
+    10 + Math.max(0, ego.speed) * horizon + (vehicleLimits.acceleration * horizon ** 2) / 2;
+  function trace(direction, distance) {
+    let s = station;
+    let previous = center;
+    while (distance > 0) {
+      const next = Math.max(start, Math.min(road.length, s + direction));
+      if (next === s) break;
+      const point = line(next);
+      const length = Math.hypot(point.x - previous.x, point.y - previous.y);
+      const fraction = length > 0 ? Math.min(1, distance / length) : 1;
+      ctx.lineTo(
+        previous.x + (point.x - previous.x) * fraction,
+        previous.y + (point.y - previous.y) * fraction,
+      );
+      distance -= length;
+      previous = point;
+      s = next;
     }
-    referencePaths.set(road, path);
   }
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.strokeStyle = colors.smoothedReference;
   ctx.lineWidth = 2 / scale;
-  ctx.stroke(path);
+  ctx.beginPath();
+  ctx.moveTo(center.x, center.y);
+  trace(-1, 10);
+  ctx.moveTo(center.x, center.y);
+  trace(1, ahead);
+  ctx.stroke();
   ctx.restore();
 }
 

@@ -437,3 +437,4 @@ for index, features in enumerate(tiles):
     print(index, end=" ", flush=True)
 if not vector:
     overview.save(out / "overview.webp", quality=90)
+    overview.resize((N * 64, N * 64), Image.Resampling.BOX).save(out / "wide.webp", quality=90)
