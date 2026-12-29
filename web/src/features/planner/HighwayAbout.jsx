@@ -1,126 +1,383 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Button } from '@astryxdesign/core/Button';
 import { Collapsible } from '@astryxdesign/core/Collapsible';
+import { Heading } from '@astryxdesign/core/Heading';
+import { Layout, LayoutContent } from '@astryxdesign/core/Layout';
 import { List, ListItem } from '@astryxdesign/core/List';
+import { Slider } from '@astryxdesign/core/Slider';
+import { HStack, VStack } from '@astryxdesign/core/Stack';
+import { Tab, TabList } from '@astryxdesign/core/TabList';
 import { Text } from '@astryxdesign/core/Text';
+import { ToggleButton, ToggleButtonGroup } from '@astryxdesign/core/ToggleButton';
+import { ArrowLeft, CarFront, ChartColumn, Map, Pause, Route, Waypoints } from 'lucide-react';
+import { Following, Forecast, openingPlan } from './GuideDiagrams.jsx';
+import CostSwarm from './CostSwarm.jsx';
 import { plannerCostTerms } from './costTerms.js';
+import { missions, stockholmRoute } from './mission.js';
+import atlas from './atlas/overview.webp';
 
-export default function HighwayAbout() {
+const topics = [
+  { id: 'drive', label: 'The drive', Icon: Route },
+  { id: 'map', label: 'Stockholm', Icon: Map },
+  { id: 'planner', label: 'Ego planner', Icon: Waypoints },
+  { id: 'cost', label: 'Cost function', Icon: ChartColumn },
+  { id: 'traffic', label: 'Traffic', Icon: CarFront },
+];
+
+function Drive({ plan }) {
   return (
-    <section id="highway-about" className="highway-about" aria-label="About the planner">
-      <Collapsible trigger="About the simulator" defaultIsOpen={false} className="highway-details">
-        <Text as="p" display="block" type="body">
-          Turn on Choose destination, then click or tap an unhatched road to drive there. Turn it
-          off to hide the hatching. Drag to pan, scroll or pinch to zoom, and twist two fingers or
-          hold Shift and drag horizontally to rotate. Center on ego places the car near the bottom
-          with forward up. Ego lock keeps the view fixed relative to the car as it moves. Turn it
-          off to hold the view in place. Show all Stockholm opens the city view. The minimap keeps
-          north at the top. A shortest-path search connects the freeway, ramps and neighborhood
-          waypoints using OpenStreetMap road directions. The simulator rounds corners and sets its
-          own speeds for bends and road types. It simplifies lanes and traffic rules. Use the leg
-          selector to start a fresh traffic scene anywhere on the route.
+    <>
+      <VStack gap={4} className="guide-copy">
+        <Heading level={2}>Five seconds ahead</Heading>
+        <Text type="large" as="p">
+          A slow car is 38 meters ahead. Brake or slip into the middle lane? Drag the time slider to
+          see how the planner handles the opening stretch of Route 75.
         </Text>
-        <Text as="p" display="block" type="body">
-          The translucent orange band shows the car’s planned trajectory. Light grey bands show
-          predicted traffic footprints. Use Scene visibility to show candidate trajectories.
-          Feasible candidate paths use the Guppy color scale, from orange for lower cost through red
-          and purple to blue for higher cost. The purple midpoint marks the 64th lowest feasible
-          cost when it lies between the best and worst feasible costs. Infeasible paths are blue and
-          can be shown using the Infeasible trajectories visibility toggle.
+        <List edge="flush" hasDividers>
+          <ListItem
+            startContent={<i className="guide-key planned" />}
+            label="Planned trajectory"
+            description={<Text>Orange shows our path. Dots mark each second.</Text>}
+          />
+          <ListItem
+            startContent={<i className="guide-key traffic" />}
+            label="Traffic predictions"
+            description={<Text>Gray bands show where traffic is headed at its current speed.</Text>}
+          />
+          <ListItem
+            startContent={<i className="guide-key candidates" />}
+            label="Candidate trajectories"
+            description={<Text>Thin lines run from low cost in orange to high cost in blue.</Text>}
+          />
+        </List>
+        <Collapsible trigger="Driving and camera controls" defaultIsOpen={false}>
+          <VStack gap={3}>
+            <Text as="p">
+              Turn on Choose destination and tap an unhatched road. Turn it off to clear the
+              hatching. Jump to a leg to start fresh traffic there.
+            </Text>
+            <Text as="p">
+              Drag to pan, scroll or pinch to zoom, and twist two fingers or Shift-drag horizontally
+              to rotate. Center on ego puts the car near the bottom, facing up. Ego lock follows it.
+              Unlock to hold the view still.
+            </Text>
+            <Text as="p">
+              Show all Stockholm opens the city view. The minimap always points north. Use Scene
+              visibility to reveal candidate and infeasible paths.
+            </Text>
+          </VStack>
+        </Collapsible>
+      </VStack>
+      <Forecast plan={plan} selected={plan.best} showLayers />
+    </>
+  );
+}
+
+function Stockholm() {
+  const [leg, setLeg] = useState(0);
+  const { legs, samples, length, overview } = stockholmRoute;
+  const start = Math.round(legs[leg].s);
+  const end = Math.round(legs[leg + 1]?.s ?? length);
+  const { x, y } = samples[start];
+  return (
+    <>
+      <VStack gap={4} className="guide-copy">
+        <Heading level={2}>Across Stockholm</Heading>
+        <Text type="large" as="p">
+          Follow Route 75 east toward Globen. At Sofielund, take the exit into Slakthusområdet.
+          Rejoin Nynäsvägen north and cross Johanneshovsbron into Södermalm. The drive ends above
+          Hammarbyslussen.
         </Text>
-      </Collapsible>
-      <Collapsible trigger="About the map" defaultIsOpen={false} className="highway-details">
-        <Text as="p" display="block" type="body">
-          The original Stockholm route starts on Route 75 east towards Globen, exits at Sofielund
-          into Slakthusområdet, then rejoins Nynäsvägen north and crosses Johanneshovsbron into
-          Södermalm, finishing above Hammarbyslussen.
+        <Text as="p">
+          The simulator finds the shortest route through the waypoints, respecting OpenStreetMap
+          road directions. It rounds corners, simplifies lane layouts and traffic rules, and sets
+          its own speeds for bends and road types.
         </Text>
-        <Text as="p" display="block" type="body">
-          The circular map spans 11.5 km and extends roughly 1.5 km or more beyond the ring road.
-          The proposed eastern link defines the map extent only. Tunnels appear as cutaways. Road
-          widths use <a href="https://www.nvdb.se/">Trafikverket NVDB</a> and OpenStreetMap where
-          available. Other roads use estimated widths. Lane spacing is modeled separately. Building
-          outlines, trees and paths come from OpenStreetMap. Roof details, shadows and parking
-          stripes are illustrated. The ground texture uses a color-adjusted crop of the{' '}
-          <a href="https://esa-worldcover.org/en/data-access">
-            ESA WorldCover 2021 Sentinel-2 composite
-          </a>{' '}
-          (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). © ESA WorldCover
-          project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA
-          WorldCover consortium.
+        <Collapsible trigger="Map details and credits" defaultIsOpen={false}>
+          <VStack gap={3}>
+            <Text as="p">
+              The circular city map spans 11.5 km, extending roughly 1.5 km or more beyond the ring
+              road. The proposed eastern link helps define the extent. Tunnels appear as cutaways.
+            </Text>
+            <Text as="p">
+              Road widths come from <a href="https://www.nvdb.se/">Trafikverket NVDB</a> and
+              OpenStreetMap where available, with estimates elsewhere. Lane spacing is modeled
+              separately. OpenStreetMap supplies building outlines, trees and paths. Roof details,
+              shadows and parking stripes are illustrated.
+            </Text>
+            <Text as="p">
+              <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>{' '}
+              under the{' '}
+              <a href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database License</a>.
+            </Text>
+            <Text as="p">
+              Ground texture uses a color-adjusted crop of the{' '}
+              <a href="https://esa-worldcover.org/en/data-access">
+                ESA WorldCover 2021 Sentinel-2 composite
+              </a>{' '}
+              (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). © ESA
+              WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed
+              by ESA WorldCover consortium.
+            </Text>
+          </VStack>
+        </Collapsible>
+      </VStack>
+      <VStack gap={4} className="guide-demo">
+        <svg
+          className="guide-map"
+          viewBox={missions.stockholm.wideView}
+          role="img"
+          aria-label={`Stockholm route with ${legs[leg].name} highlighted`}
+        >
+          <image href={atlas} x="1536" y="-640" width="2304" height="2304" />
+          <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points={overview} stroke="var(--color-background-surface)" strokeWidth="32" />
+            <polyline points={overview} stroke="var(--color-text-secondary)" strokeWidth="18" />
+            <polyline
+              points={samples
+                .slice(start, end + 1)
+                .map(({ x, y }) => x + ',' + y)
+                .join(' ')}
+              stroke="var(--color-text-accent)"
+              strokeWidth="30"
+            />
+          </g>
+          <circle
+            cx={x}
+            cy={y}
+            r="36"
+            fill="var(--color-text-accent)"
+            stroke="var(--color-background-surface)"
+            strokeWidth="10"
+          />
+        </svg>
+        <Slider
+          label="Route leg"
+          min={0}
+          max={legs.length - 1}
+          value={leg}
+          onChange={setLeg}
+          formatValue={(value) => `${value + 1} of ${legs.length}`}
+          valueDisplay="text"
+        />
+        <HStack hAlign="between" vAlign="center" gap={3}>
+          <Text type="large">{legs[leg].name}</Text>
+          <Text type="code">{end - start} m</Text>
+        </HStack>
+      </VStack>
+    </>
+  );
+}
+
+function Planner({ plan }) {
+  const [choice, setChoice] = useState('pass');
+  const selected = plan.alternatives[choice];
+  const explanations = {
+    pass: 'The middle lane gives the car room to pass. This path earns the highest score among the feasible options.',
+    brake:
+      'The best path in the right lane slows down behind the lead car. It covers less ground but keeps a safe gap.',
+    coast:
+      'At 17 m/s the car catches the slower leader before five seconds are up. The planner rules out this path.',
+  };
+  return (
+    <>
+      <VStack gap={4} className="guide-copy">
+        <Heading level={2}>A tenth of a second</Heading>
+        <Text type="large" as="p">
+          The ego car tries {plan.paths.length} paths here. {plan.feasible.length} pass both the
+          road and traffic checks. It takes the first tenth of a second of the winning path, then
+          plans all over again.
         </Text>
-        <Text as="p" display="block" type="body">
-          Map data{' '}
-          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
-            © OpenStreetMap contributors
-          </a>
-          , available under the{' '}
-          <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noreferrer">
-            Open Database License
-          </a>
-          .
+        <ToggleButtonGroup
+          label="Compare paths"
+          value={choice}
+          type="single"
+          onChange={(value) => value && setChoice(value)}
+        >
+          <ToggleButton value="pass" label="Pass" />
+          <ToggleButton value="brake" label="Brake" />
+          <ToggleButton value="coast" label="Coast" />
+        </ToggleButtonGroup>
+        <Text as="p" aria-live="polite">
+          {explanations[choice]}
         </Text>
-      </Collapsible>
-      <Collapsible
-        trigger="About the ego planner"
-        defaultIsOpen={false}
-        className="highway-details"
-      >
-        <Text as="p" display="block" type="body">
-          Skewed quintic chooses a finishing position and speed along the road in Frenet
-          coordinates. It fits separate five-second curves for progress and lateral offset along a
-          smoothed road reference. The planner uses 12 learned speed and distance pairs and three
-          timings for lane changes. It carries the curve’s acceleration into the next plan. Each
-          tick also checks four acceleration levels, coasting and six braking levels toward each
-          lane center. At rest coasting and braking reduce to a single hold. All feasible paths
-          compete on score.
+        <Collapsible trigger="How the curves work" defaultIsOpen={false}>
+          <VStack gap={3}>
+            <Text as="p">
+              A skewed quintic fits two five-second curves in Frenet coordinates. One tracks
+              progress along a smoothed road reference. The other tracks sideways motion. The
+              planner carries acceleration into the next plan.
+            </Text>
+            <Text as="p">
+              It tries 12 learned speed and distance pairs and three lane-change timings. It also
+              checks four acceleration levels, coasting and six braking levels toward each lane
+              center. At rest, coasting and braking collapse into one hold.
+            </Text>
+            <Text as="p">
+              The planner favors the right lane when clear and moves back before a lane ends. If
+              every path fails, it first tries to stay on the road for the next step. Then it
+              minimizes combined road and traffic penalties, breaking ties by score.
+            </Text>
+          </VStack>
+        </Collapsible>
+      </VStack>
+      <Forecast plan={plan} selected={selected} />
+    </>
+  );
+}
+
+function Costs({ plan }) {
+  return (
+    <>
+      <VStack gap={4} className="guide-copy">
+        <Heading level={2}>What earns a pass?</Heading>
+        <Text type="large" as="p">
+          The planner rewards progress and subtracts three penalties. The highest score wins among
+          paths that stay on the road and clear other cars.
         </Text>
-        <Text as="p" display="block" type="body">
-          The planner selects the highest-scoring path that passes both road and traffic checks. If
-          every candidate is infeasible, the planner prioritizes keeping the car on the road for the
-          next step. It then minimizes the combined road and traffic penalty and breaks ties by
-          score.
-        </Text>
-        <Text as="p" display="block" type="body">
-          The planner uses the mapped lane count along the route. It favors staying right when clear
-          and starts moving back before a lane ends. The planner predicts traffic five seconds ahead
-          at its current speed along the route or across the intersection. The ego follows the first
-          step of its selected path and replans.
-        </Text>
-      </Collapsible>
-      <Collapsible
-        trigger="About the cost function"
-        defaultIsOpen={false}
-        className="highway-details"
-      >
-        <Text as="p" display="block" type="body">
-          Each column shows one contribution to the score. Higher dots indicate more progress or
-          lower penalties. Penalty columns use a logarithmic scale to show small differences near
-          zero. Dots show candidate values and can group nearby values. Orange markers at the sides
-          show the selected trajectory.
-        </Text>
-        <List density="compact" edge="flush">
-          {plannerCostTerms.map(({ term, Icon, description }) => (
+        <List edge="flush" hasDividers>
+          {plannerCostTerms.map(({ term, label, Icon, description }) => (
             <ListItem
               key={term}
+              label={label}
+              description={<Text>{description}</Text>}
               startContent={<Icon size={20} aria-hidden="true" />}
-              align="first-line"
-              label={<Text type="body">{description}</Text>}
+              endContent={
+                <Text type="code">
+                  {term === 'progress' ? '+' : plan.best.costTerms[term] > 0 && '−'}
+                  {plan.best.costTerms[term].toFixed(2)}
+                </Text>
+              }
             />
           ))}
         </List>
-        <Text as="p" display="block" type="body">
-          Boundary and traffic penalties are summed across the rollout.
+        <HStack hAlign="between">
+          <Text type="large">Winning score</Text>
+          <Text type="code">{plan.best.score.toFixed(2)}</Text>
+        </HStack>
+      </VStack>
+      <VStack gap={4} className="guide-demo">
+        <CostSwarm selected={plan.best} candidates={plan.feasible} costColors={plan.colors} />
+        <Text as="p">
+          Orange markers show the selected path. Higher dots mean more progress or a smaller
+          penalty. Nearby values can share a dot. The penalty columns use a logarithmic scale to
+          make small differences visible.
         </Text>
-      </Collapsible>
-      <Collapsible trigger="About the actors" defaultIsOpen={false} className="highway-details">
-        <Text as="p" display="block" type="body">
-          Traffic cars follow the Intelligent Driver Model, adjusting acceleration for their desired
-          speed, following gap, and relative speed to the car ahead. The first freeway stretch
-          starts with a clear passing lane. On the return, two slow cars drive side by side. Cross
-          traffic enters selected intersections when the lead cars leave a gap. In Slakthusområdet,
-          queues build up at junctions and a platoon on Charkmästargatan crosses Slakthusgatan,
-          creating stop-and-go traffic that the ego must navigate.
+        <Text as="p">
+          Guppy colors run from orange through red and purple to blue. Purple marks the 64th lowest
+          feasible cost when it falls between the extremes. Infeasible paths appear in blue when
+          enabled.
         </Text>
-      </Collapsible>
-    </section>
+      </VStack>
+    </>
+  );
+}
+
+function Traffic() {
+  return (
+    <>
+      <VStack gap={4} className="guide-copy">
+        <Heading level={2}>Mind the gap</Heading>
+        <Text type="large" as="p">
+          The car behind wants to reach 18 m/s. How much room does it need before it can accelerate?
+          Move the gap slider to find the point where it stops braking.
+        </Text>
+        <Text as="p">
+          Traffic cars use the Intelligent Driver Model. Each one adjusts its acceleration based on
+          its desired speed, the gap ahead and how quickly it’s closing that gap.
+        </Text>
+        <Heading level={3}>A busier return trip</Heading>
+        <Text as="p">
+          The first freeway stretch leaves a passing lane open. On the way back, two slow cars drive
+          side by side. In Slakthusområdet, queues form at junctions and a platoon from
+          Charkmästargatan crosses Slakthusgatan. Watch for cross traffic slipping through gaps
+          between the lead cars.
+        </Text>
+      </VStack>
+      <Following />
+    </>
+  );
+}
+
+const panels = { drive: Drive, map: Stockholm, planner: Planner, cost: Costs, traffic: Traffic };
+
+export default function HighwayAbout({ title, onClose }) {
+  const dialog = useRef(null);
+  const [topic, setTopic] = useState('drive');
+  const [plan] = useState(openingPlan);
+  useLayoutEffect(() => {
+    const page = dialog.current;
+    page.showModal();
+    return () => page.close();
+  }, []);
+
+  return (
+    <dialog
+      ref={dialog}
+      id="highway-about"
+      className="highway-about"
+      aria-labelledby="guide-title"
+      onCancel={onClose}
+    >
+      <Layout
+        header={
+          <header className="guide-header">
+            <HStack hAlign="between" vAlign="center" gap={3}>
+              <Heading level={1} id="guide-title">
+                {title}
+              </Heading>
+              <HStack vAlign="center" gap={4}>
+                <Text type="supporting" className="guide-status">
+                  <Pause size={15} aria-hidden="true" /> Simulation paused
+                </Text>
+                <Button
+                  label="Back to drive"
+                  variant="primary"
+                  icon={<ArrowLeft size={18} />}
+                  onClick={onClose}
+                />
+              </HStack>
+            </HStack>
+            <TabList
+              role="tablist"
+              aria-label="Planner guide"
+              value={topic}
+              onChange={setTopic}
+              size="lg"
+            >
+              {topics.map(({ id, label, Icon }) => (
+                <Tab
+                  key={id}
+                  id={`guide-tab-${id}`}
+                  panelId={`guide-${id}`}
+                  value={id}
+                  label={label}
+                  icon={<Icon size={18} />}
+                />
+              ))}
+            </TabList>
+          </header>
+        }
+        content={
+          <LayoutContent padding={0} key={topic} label="Planner guide">
+            {topics.map(({ id }) => {
+              const Panel = panels[id];
+              return (
+                <section
+                  key={id}
+                  id={`guide-${id}`}
+                  aria-labelledby={`guide-tab-${id}`}
+                  role="tabpanel"
+                  hidden={topic !== id}
+                  className="guide-spread"
+                >
+                  {topic === id && <Panel plan={plan} />}
+                </section>
+              );
+            })}
+          </LayoutContent>
+        }
+      />
+    </dialog>
   );
 }

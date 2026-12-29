@@ -176,7 +176,8 @@ test('mission map follows the car and supports jumping between legs', async ({ p
   await expect(map.locator(':scope > svg path')).toHaveCount(0);
   await expect(map.getByText('© OpenStreetMap contributors')).toHaveCount(0);
   await page.getByRole('button', { name: 'About the planner' }).click();
-  await page.getByRole('button', { name: 'About the map' }).click();
+  await page.getByRole('tab', { name: 'Stockholm' }).click();
+  await page.getByRole('button', { name: 'Map details and credits' }).click();
   await expect(page.getByRole('link', { name: '© OpenStreetMap contributors' })).toBeVisible();
   await page.keyboard.press('Escape');
   const start = await marker.getAttribute('cx');
@@ -644,9 +645,48 @@ test('planner costs show four vertical swarms with icons and selected markers', 
 
   await page.setViewportSize({ width: 1366, height: 850 });
   await page.getByRole('button', { name: 'About the planner' }).click();
-  await page.getByRole('button', { name: 'About the cost function' }).click();
+  await page.getByRole('tab', { name: 'Cost function' }).click();
   const about = page.locator('#highway-about');
   await expect(about.getByText('Orange markers', { exact: false })).toBeVisible();
+});
+
+test('the full-page guide pauses the drive and restores its previous playback state', async ({
+  page,
+}) => {
+  await page.goto('/#highway');
+  const play = page.locator('.story-playback');
+  const info = page.getByRole('button', { name: 'About the planner' });
+  const distance = page.locator('.highway-distance .highway-kpi-copy strong').first();
+  const guide = page.getByRole('dialog', { name: 'A Journey of a Thousand Miles' });
+  await expect(distance).toHaveText('0 m');
+  await info.click();
+  await expect(guide).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(info).toBeFocused();
+  await expect(play).toHaveAccessibleName('Play');
+
+  await play.click();
+  await expect(distance).not.toHaveText('0 m');
+  await info.click();
+  await expect(guide).toBeVisible();
+  const paused = await distance.textContent();
+  for (const viewport of [
+    { width: 1366, height: 850 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    expect(await guide.boundingBox()).toEqual({ x: 0, y: 0, ...viewport });
+    await expect(guide.getByRole('slider', { name: 'Time ahead' })).toBeVisible();
+  }
+  await guide.getByRole('slider', { name: 'Time ahead' }).press('End');
+  await expect(guide.getByRole('img', { name: /Route 75 at 5.0 seconds/ })).toBeVisible();
+  await guide.getByRole('tab', { name: 'Traffic' }).click();
+  await guide.getByRole('slider', { name: 'Following gap' }).press('End');
+  await expect(guide.getByText('Accelerating')).toBeVisible();
+  await expect(distance).toHaveText(paused);
+  await guide.getByRole('button', { name: 'Back to drive' }).click();
+  await expect(play).toHaveAccessibleName('Pause');
+  await expect(distance).not.toHaveText(paused);
 });
 
 test('planner info icon matches the heading capital height and alignment', async ({ page }) => {
@@ -666,12 +706,11 @@ test('planner info icon matches the heading capital height and alignment', async
     const sizes = await button.evaluate((element) => {
       const baseline = document.createElement('span');
       baseline.style.cssText = 'display: inline-block; inline-size: 0; block-size: 0;';
-      const trigger = element.parentElement;
-      trigger.before(baseline);
+      element.before(baseline);
       const baselineY = baseline.getBoundingClientRect().bottom;
       const cap = document.createElement('span');
       cap.style.cssText = 'position: absolute; block-size: 1cap;';
-      trigger.parentElement.append(cap);
+      element.parentElement.append(cap);
       const capHeight = cap.getBoundingClientRect().height;
       const icon = element.querySelector('svg').getBoundingClientRect();
       baseline.remove();
@@ -836,6 +875,7 @@ test('the mission uses the skewed quintic planner and exposes only scene layers'
   await expect(drawer.getByRole('button', { name: 'Smoothed reference' })).toBeVisible();
   await expect(drawer).not.toContainText(/Legendre|Frenet cubic|Planner/);
   await page.getByRole('button', { name: 'About the planner' }).click();
-  await page.getByText('About the ego planner').click();
-  await expect(page.getByText(/Skewed quintic chooses/)).toBeVisible();
+  await page.getByRole('tab', { name: 'Ego planner' }).click();
+  await page.getByRole('button', { name: 'How the curves work' }).click();
+  await expect(page.getByText(/A skewed quintic fits/)).toBeVisible();
 });

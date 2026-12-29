@@ -37,6 +37,7 @@ import { city, cityBounds } from './city.js';
 import { blend } from './mapDetail.js';
 import { selectedTrajectory } from './missionFrame.js';
 import CostSwarm from './CostSwarm.jsx';
+import HighwayAbout from './HighwayAbout.jsx';
 import { speedLimit } from './roadPlanner.js';
 import { missions } from './mission.js';
 
@@ -329,7 +330,7 @@ function MissionCompletion() {
   );
 }
 
-export default function HighwayPlanner({ running }) {
+export default function HighwayPlanner({ running, guideTitle, onCloseGuide }) {
   const [visibilityOpen, setVisibilityOpen] = useState(false);
   const [metricsOpen, setMetricsOpen] = useState(false);
   const [minimapOpen, setMinimapOpen] = useState(true);
@@ -569,6 +570,7 @@ export default function HighwayPlanner({ running }) {
         />
         {state.complete && <MissionCompletion />}
       </figure>
+      {guideTitle && <HighwayAbout title={guideTitle} onClose={onCloseGuide} />}
     </section>
   );
 }

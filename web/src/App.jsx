@@ -1,14 +1,12 @@
 import { setPaused as setStoryPaused } from './story/storyClock.js';
 import { Button } from '@astryxdesign/core/Button';
 import { Icon } from '@astryxdesign/core/Icon';
-import { Popover } from '@astryxdesign/core/Popover';
 import { TopNav, TopNavItem } from '@astryxdesign/core/TopNav';
 import { ArrowLeft, ArrowRight, Info, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import ActionRepresentationFigure from './features/story/ActionRepresentationFigure.jsx';
 import TrajectoryFigure from './features/fit/TrajectoryFigure.jsx';
 import CoverTrajectories from './features/story/CoverTrajectories.jsx';
-import HighwayAbout from './features/planner/HighwayAbout.jsx';
 import useStoryCorpus from './features/corpus/useStoryCorpus.js';
 import { preloadStory } from './story/preloadStory.js';
 import { actionBeats } from './features/story/actionBeats.js';
@@ -154,6 +152,7 @@ export default function App() {
   const { catalog, representatives, catalogError } = useStoryCorpus(page);
   useEffect(() => {
     function navigate() {
+      setShowHighwayAbout(false);
       setStoryPaused(false);
       setPlaying(false);
       setPlaybackComplete(true);
@@ -328,22 +327,16 @@ export default function App() {
             <h1 id="chapter-title" tabIndex={-1} ref={heading}>
               {chapter.title}
               {page === 'highway' && (
-                <Popover
+                <Button
+                  className="highway-info-button"
                   label="About the planner"
-                  isOpen={showHighwayAbout}
-                  onOpenChange={setShowHighwayAbout}
-                  width="36rem"
-                  content={<HighwayAbout />}
-                >
-                  <Button
-                    className="highway-info-button"
-                    label="About the planner"
-                    variant="ghost"
-                    size="sm"
-                    isIconOnly
-                    icon={<Info aria-hidden="true" />}
-                  />
-                </Popover>
+                  variant="ghost"
+                  size="sm"
+                  isIconOnly
+                  aria-haspopup="dialog"
+                  onClick={() => setShowHighwayAbout(true)}
+                  icon={<Info aria-hidden="true" />}
+                />
               )}
             </h1>
             {fitScene ? (
@@ -402,7 +395,14 @@ export default function App() {
                 )}
                 {fitScene && <TrajectoryFigure scene={fitScene} />}
                 {page === 'planning' && (coverage ? <DictionaryCoverage /> : <RolloutDictionary />)}
-                {page === 'highway' && <HighwayPlanner key={playbackRun} running={playing} />}
+                {page === 'highway' && (
+                  <HighwayPlanner
+                    key={playbackRun}
+                    running={playing && !showHighwayAbout}
+                    guideTitle={showHighwayAbout ? chapter.title : null}
+                    onCloseGuide={() => setShowHighwayAbout(false)}
+                  />
+                )}
               </Suspense>
             </FigureBoundary>
           </section>
