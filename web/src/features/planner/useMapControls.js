@@ -42,14 +42,9 @@ export default function useMapControls(canvas, paint, playback, onRoute, cancelR
   const [centered, setCentered] = useState(false);
   const [notice, setNotice] = useState('');
   const [selecting, setSelecting] = useState(false);
-  const toggleDestination = useCallback(() => {
-    if (selecting) cancelRoute();
-    setNotice('');
-    setSelecting(!selecting);
-  }, [selecting, cancelRoute]);
   function camera(frame, width, height, intro) {
-    const ego = egoCamera(frame.ego, height);
     const manual = view.current;
+    const ego = egoCamera(frame.ego, height, manual?.pose.scale);
     let c = mapCamera(ego, width, height, intro);
     if (manual) c = manual.locked ? worldPose(manual.pose, ego) : manual.pose;
     const aligned = isCentered(c, ego);
@@ -57,6 +52,7 @@ export default function useMapControls(canvas, paint, playback, onRoute, cancelR
     last.current = {
       ...c,
       ego,
+      egoState: frame.ego,
       aligned,
       width,
       height,
@@ -71,13 +67,30 @@ export default function useMapControls(canvas, paint, playback, onRoute, cancelR
     (pose, lock = view.current?.locked ?? true) => {
       playback.current.intro = 1;
       view.current = pose
-        ? { locked: lock, pose: lock ? relativePose(pose, last.current.ego) : pose }
+        ? {
+            locked: lock,
+            pose: lock
+              ? relativePose(
+                  pose,
+                  egoCamera(last.current.egoState, last.current.height, pose.scale),
+                )
+              : pose,
+          }
         : null;
       setLocked(lock);
       paint.current?.();
     },
     [paint, playback],
   );
+  const toggleDestination = useCallback(() => {
+    if (selecting) cancelRoute();
+    else if (locked && last.current) {
+      const { x, y, angle, scale } = last.current;
+      change({ x, y, angle, scale }, false);
+    }
+    setNotice('');
+    setSelecting(!selecting);
+  }, [selecting, cancelRoute, locked, change]);
   const transform = useCallback(
     (from, to, factor, turn = 0) => {
       const c = last.current;
@@ -108,8 +121,8 @@ export default function useMapControls(canvas, paint, playback, onRoute, cancelR
     const c = last.current;
     if (!c) return;
     // Return from the city overview at driving scale.
-    const scale = c.scale < 1 ? c.ego.scale : c.scale;
-    change({ ...c.ego, scale }, true);
+    const scale = c.scale < 1 ? egoCamera(c.egoState, c.height).scale : c.scale;
+    change(egoCamera(c.egoState, c.height, scale), true);
   }
   const rotate = useCallback(
     (turn) => {

@@ -2406,9 +2406,13 @@ footer a {
   inline-size: var(--spacing-10);
   block-size: var(--spacing-10);
 }
-.map-camera .highway-scene-button:enabled:not([aria-pressed]):not(.map-overview-button) {
+.map-camera .map-center-button:enabled {
   color: var(--color-text-accent);
-  background: color-mix(in srgb, var(--color-text-accent) 12%, var(--color-background-surface));
+  background: var(--color-background-muted);
+  border-color: var(--color-border);
+}
+.map-camera .map-center-button:enabled svg {
+  stroke-width: 2.75;
 }
 .map-notice {
   position: absolute;

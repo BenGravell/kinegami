@@ -697,6 +697,12 @@ test('Stockholm reroutes from the car and keeps drag, wheel and follow separate 
   ).toHaveCount(3);
   await expect(lock).toHaveAttribute('aria-pressed', 'true');
   await expect(center).toBeDisabled();
+  const choose = button('Choose destination');
+  await choose.click();
+  await expect(choose).toHaveAttribute('aria-pressed', 'true');
+  await expect(lock).toHaveAttribute('aria-pressed', 'false');
+  await choose.click();
+  await expect(lock).toHaveAttribute('aria-pressed', 'false');
   await button('Show all Stockholm').click();
   await expect(lock).toHaveAttribute('aria-pressed', 'false');
   await expect(center).toBeEnabled();
@@ -721,7 +727,6 @@ test('Stockholm reroutes from the car and keeps drag, wheel and follow separate 
   await page.keyboard.up('Shift');
   await expect(center).toBeEnabled();
   await button('Show all Stockholm').click();
-  const choose = button('Choose destination');
   await expect(choose).toHaveText('');
   await expect(choose.locator('svg.lucide-goal')).toBeVisible();
   await expect(choose).toHaveAttribute('aria-pressed', 'false');
@@ -748,7 +753,7 @@ test('Stockholm reroutes from the car and keeps drag, wheel and follow separate 
   const progress = page.locator('.highway-distance .highway-kpi-copy strong').first();
   const distance = async () => parseInt(await progress.textContent(), 10);
   await expect.poll(distance).toBeGreaterThan(15);
-  await expect(center).toBeDisabled();
+  await expect(lock).toHaveAttribute('aria-pressed', 'true');
   await lock.click();
   await expect(center).toBeEnabled();
   await button('Show all Stockholm').click();

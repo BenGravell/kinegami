@@ -34,13 +34,15 @@ const landmarks = [
   [3260, 320, 'Gullmarsplan'],
 ];
 
-export function egoCamera(ego, height) {
+export function egoCamera(ego, height, scale = height / (72 + ego.speed * 2.7)) {
   const [x, y] = carBodyCenter(ego.x, ego.y, ego.heading);
+  // Place the car at 70% of the canvas height, leaving more road ahead.
+  const lookAhead = (height * 0.2) / scale;
   return {
-    x,
-    y,
+    x: x + Math.cos(ego.heading) * lookAhead,
+    y: y + Math.sin(ego.heading) * lookAhead,
     angle: -Math.PI / 2 - ego.heading,
-    scale: height / (72 + ego.speed * 2.7),
+    scale,
   };
 }
 

@@ -501,7 +501,7 @@ export default function HighwayPlanner({ running }) {
             onClick={controls.overview}
           />
           <IconButton
-            className="highway-scene-button"
+            className="highway-scene-button map-center-button"
             label="Center on ego"
             icon={<LocateFixed size={18} />}
             isDisabled={controls.centered && controls.locked}
