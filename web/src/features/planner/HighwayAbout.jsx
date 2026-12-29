@@ -8,13 +8,14 @@ export default function HighwayAbout() {
     <section id="highway-about" className="highway-about" aria-label="About the planner">
       <Collapsible trigger="About the simulator" defaultIsOpen={false} className="highway-details">
         <Text as="p" display="block" type="body">
-          Click or tap a road to drive there from the current position. Drag to pan, scroll or pinch
-          to zoom, and twist two fingers or hold Shift and drag horizontally to rotate. Use Follow
-          vehicle to return to the car. Show all Stockholm opens the city view. The minimap keeps
-          north at the top. A shortest-path search connects the freeway, ramps and neighborhood
-          waypoints using OpenStreetMap road directions. The simulator rounds corners and sets its
-          own speeds for bends and road types. It simplifies lanes and traffic rules. Use the leg
-          selector to start a fresh traffic scene anywhere on the route.
+          Turn on Choose destination, then click or tap an unhatched road to drive there. Turn it
+          off to hide the hatching. Drag to pan, scroll or pinch to zoom, and twist two fingers or
+          hold Shift and drag horizontally to rotate. Use Follow vehicle to return to the car. Show
+          all Stockholm opens the city view. The minimap keeps north at the top. A shortest-path
+          search connects the freeway, ramps and neighborhood waypoints using OpenStreetMap road
+          directions. The simulator rounds corners and sets its own speeds for bends and road types.
+          It simplifies lanes and traffic rules. Use the leg selector to start a fresh traffic scene
+          anywhere on the route.
         </Text>
         <Text as="p" display="block" type="body">
           The translucent orange band shows the car’s planned trajectory. Light grey bands show

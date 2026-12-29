@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { cityBounds, snapRoad } from './city.js';
+import { cityBounds, snapDestination } from './city.js';
 import { mapCamera } from './stockholmAtlas.js';
 
 function world(camera, u, v) {
@@ -12,10 +12,16 @@ function world(camera, u, v) {
   };
 }
 
-export default function useMapControls(canvas, paint, playback, onRoute) {
+export default function useMapControls(canvas, paint, playback, onRoute, cancelRoute) {
   const view = useRef(null);
   const last = useRef(null);
   const [notice, setNotice] = useState('');
+  const [selecting, setSelecting] = useState(false);
+  const toggleDestination = useCallback(() => {
+    if (selecting) cancelRoute();
+    setNotice('');
+    setSelecting(!selecting);
+  }, [selecting, cancelRoute]);
   function camera(frame, width, height, intro) {
     const c = view.current
       ? { ...view.current, anchor: height / 2 }
@@ -26,6 +32,7 @@ export default function useMapControls(canvas, paint, playback, onRoute) {
       height,
       radius: Math.hypot(width / 2, Math.max(c.anchor, height - c.anchor)) / c.scale,
       manual: !!view.current,
+      selecting,
     };
     return last.current;
   }
@@ -81,6 +88,14 @@ export default function useMapControls(canvas, paint, playback, onRoute) {
       });
   }
   useLayoutEffect(() => {
+    if (!selecting) return;
+    function escape(event) {
+      if (event.key === 'Escape' && !event.defaultPrevented) toggleDestination();
+    }
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [selecting, toggleDestination]);
+  useLayoutEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(''), 3500);
     return () => clearTimeout(timer);
@@ -134,19 +149,21 @@ export default function useMapControls(canvas, paint, playback, onRoute) {
       );
     }
     function up(e) {
-      if (!pointers.delete(e.pointerId) || drag || !last.current) return;
+      if (!pointers.delete(e.pointerId) || drag || !last.current?.selecting) return;
       const c = last.current;
-      const end = snapRoad(world(c, ...local(e)), (e.pointerType === 'touch' ? 12 : 6) / c.scale);
+      const end = snapDestination(
+        world(c, ...local(e)),
+        (e.pointerType === 'touch' ? 12 : 6) / c.scale,
+      );
       if (!end) {
         setNotice('Choose a point on a road');
         return;
       }
-      const [x, y] = end.point;
-      onRoute({ x, y }, (ok) =>
+      onRoute(end, (ok) =>
         setNotice(
           ok
             ? 'Destination · ' + (end.street.name || 'Selected road')
-            : 'Choose a different destination',
+            : 'Choose a destination with a route onward',
         ),
       );
     }
@@ -176,5 +193,14 @@ export default function useMapControls(canvas, paint, playback, onRoute) {
       for (const [type, fn] of Object.entries(events)) surface.removeEventListener(type, fn);
     };
   }, [canvas, playback, onRoute, transform, rotate]);
-  return { camera, zoom, rotate, overview, follow: () => change(null), notice };
+  return {
+    camera,
+    zoom,
+    rotate,
+    overview,
+    follow: () => change(null),
+    notice,
+    selecting,
+    toggleDestination,
+  };
 }

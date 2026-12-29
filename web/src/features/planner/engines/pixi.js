@@ -10,6 +10,7 @@ import {
 import { streetWidth } from '../cityMap.js';
 import { traceSurface } from '../streetProfiles.js';
 import { createScenery } from '../stockholmScenery.js';
+import { createDestinationHatching } from './destinationHatching.js';
 
 function visibleTiles({ grids, center, radius }) {
   const [cx, cy] = center;
@@ -105,6 +106,8 @@ export async function createRenderer(host) {
   const tiles = world.addChild(new Container());
   const scenery = createScenery(world, render);
   const roads = world.addChild(new Container());
+  const hatching = world.addChild(new Container());
+  let destinations;
   const sprites = new Map();
   let streets;
   let city;
@@ -180,12 +183,18 @@ export async function createRenderer(host) {
         roads.children[1].alpha = frame.road ? 1 : 0;
         roads.children[2].alpha = frame.markings * 0.65;
       }
+      hatching.visible = frame.showHatching;
+      if (hatching.visible) {
+        destinations ??= createDestinationHatching(hatching);
+        destinations.draw(frame);
+      }
       render();
     },
     dispose() {
       disposed = true;
       scenery.dispose();
       for (const sprite of sprites.values()) sprite.destroy({ texture: true, textureSource: true });
+      destinations?.dispose();
       world.destroy({ children: true });
       renderer.destroy();
     },

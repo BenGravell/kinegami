@@ -122,6 +122,7 @@ export function createScene() {
       colors,
       radius,
       city: visibility.city,
+      showHatching: visibility.road && camera.selecting,
       streets: detail && (visibility.road || visibility.markings) ? streets(camera, road) : null,
       road: visibility.road ? detail : 0,
       markings: visibility.markings ? detail : 0,

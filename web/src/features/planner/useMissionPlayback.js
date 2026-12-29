@@ -51,10 +51,15 @@ export default function useMissionPlayback(bank, running, draw) {
     router.current = worker;
     return () => worker.terminate();
   }, []);
-  const route = useCallback((destination, notify) => {
+  const route = useCallback((end, notify) => {
     const clock = playback.current;
     const worker = router.current;
     const id = ++requestId.current;
+    if (end.blocked) {
+      notify(false);
+      return;
+    }
+    const [x, y] = end.point;
     function apply(update) {
       if (playback.current !== clock || requestId.current !== id) return;
       if (!update) {
@@ -91,31 +96,21 @@ export default function useMissionPlayback(bank, running, draw) {
         nearest = 2;
       for (let i = start + 1; i <= join; i++) {
         const p = road.samples[i];
-        const d = Math.hypot(p.x - destination.x, p.y - destination.y);
+        const d = Math.hypot(p.x - x, p.y - y);
         if (d < nearest) {
           nearest = d;
           finish = i;
         }
       }
-      if (finish) {
-        const name = road.legs.findLast((l) => l.s <= start).name;
-        apply({
-          start,
-          join,
-          finish,
-          legs: [{ s: 0, name }],
-          size: 300,
-          viewBox: [destination.x - 150, destination.y - 150, 300, 300].join(' '),
-        });
-        return;
-      }
-      const departure = worldPose(road, join, 0, 0, true);
+      const departure = worldPose(road, finish ?? join, 0, 0, true);
       worker.onmessage = ({ data }) => {
         if (data.id !== id || playback.current !== clock || requestId.current !== id) return;
         // A slow device may have driven past the proposed splice while searching.
         if (
-          join < road.length &&
-          clock.current.ego.station + 5 + clock.current.ego.speed > join &&
+          (finish
+            ? clock.current.ego.station >= finish
+            : join < road.length &&
+              clock.current.ego.station + 5 + clock.current.ego.speed > join) &&
           !clock.current.complete
         ) {
           search();
@@ -130,11 +125,33 @@ export default function useMissionPlayback(bank, running, draw) {
       worker.onerror = () => {
         if (playback.current === clock && requestId.current === id) notify(false);
       };
-      worker.postMessage({ id, departure, destination, start, join });
+      if (finish) {
+        const name = road.legs.findLast((l) => l.s <= start).name;
+        worker.postMessage({
+          id,
+          departure,
+          finish: {
+            start,
+            join,
+            finish,
+            legs: [{ s: 0, name }],
+            size: 300,
+            viewBox: [x - 150, y - 150, 300, 300].join(' '),
+          },
+        });
+      } else {
+        const { a, b, point, t, street } = end;
+        const { kind, name, oneWay, lanes } = street;
+        const destination = { a, b, point, t, street: { kind, name, oneWay, lanes } };
+        worker.postMessage({ id, departure, destination, start, join });
+      }
     }
     search();
   }, []);
-  const controls = useMapControls(canvas, paint, playback, route);
+  const cancelRoute = useCallback(() => {
+    requestId.current++;
+  }, []);
+  const controls = useMapControls(canvas, paint, playback, route, cancelRoute);
   const camera = useRef(controls.camera);
 
   useLayoutEffect(() => {
@@ -221,6 +238,10 @@ export default function useMissionPlayback(bank, running, draw) {
     render.current = draw;
     if (!running || state === initial) paint.current?.();
   });
+
+  useLayoutEffect(() => {
+    if (running) paint.current?.();
+  }, [controls.selecting, running]);
 
   useLayoutEffect(() => {
     if (!running || failed) return;

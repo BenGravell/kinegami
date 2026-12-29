@@ -107,7 +107,7 @@ test('live reroutes preserve the car, camera lookahead, traffic and clock across
     });
     for (let i = 0; i < 8; i++) state = stepMission(bank, state);
     for (const [x, y] of [
-      [2000, -2650],
+      [2000, -2750],
       [3300, -6900],
     ]) {
       const { road, ego } = state;
@@ -151,7 +151,7 @@ test('live reroutes preserve the car, camera lookahead, traffic and clock across
 test('a moving vehicle on Hallvägen goes around the block instead of reversing at a shape point', () => {
   const departure = worldPose(stockholmRoute, 2248, 0, 0, true);
   const from = snapRoad(departure, 12);
-  const to = snapRoad({ x: 2000, y: -2650 }, 10);
+  const to = snapRoad({ x: 2000, y: -2750 }, 10);
   const { nodes } = routeTrip(from, to, departure.heading);
   const [[x, y], [u, v], [a, b]] = nodes;
   assert.ok((u - x) * Math.cos(departure.heading) + (v - y) * Math.sin(departure.heading) > 0);

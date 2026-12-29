@@ -2508,12 +2508,17 @@ footer a {
     grid-area: 2 / 1;
   }
 }
-.mission > .mission-reset-button {
+.mission > .mission-reset-button,
+.mission > .mission-destination-button {
   width: 100%;
   min-width: 0;
   padding-inline: var(--spacing-1);
   font-size: inherit;
   white-space: nowrap;
+}
+.mission > .mission-destination-button[aria-pressed='true'] {
+  background: var(--color-text-primary);
+  color: var(--color-background-surface);
 }
 @media (prefers-reduced-motion: no-preference) {
   .mission-confetti {
@@ -2608,6 +2613,10 @@ footer a {
     grid-row: 2;
     min-width: var(--mission-width);
   }
+  .mission > .mission-destination-button {
+    grid-column: 2;
+    grid-row: 2;
+  }
   .mission-leg-controls {
     grid-column: 3;
     flex-direction: column;
@@ -2621,9 +2630,13 @@ footer a {
 
 .highway-figure > canvas {
   touch-action: none;
+  cursor: grab;
+}
+.highway-figure:has(.mission-destination-button[aria-pressed='true']) > canvas {
   cursor: crosshair;
 }
-.highway-figure > canvas:active {
+.highway-figure > canvas:active,
+.highway-figure:has(.mission-destination-button[aria-pressed='true']) > canvas:active {
   cursor: grabbing;
 }
 .map-camera {

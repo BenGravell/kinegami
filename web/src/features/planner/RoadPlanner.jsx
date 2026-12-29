@@ -5,6 +5,7 @@ import { IconButton } from '@astryxdesign/core/IconButton';
 import { ToggleButton, ToggleButtonGroup } from '@astryxdesign/core/ToggleButton';
 import {
   ChartColumn,
+  Goal,
   Plus,
   Minus,
   LocateFixed,
@@ -484,6 +485,14 @@ function Simulation({ bank, running }) {
                   }}
                 />
               )}
+              <IconButton
+                className="mission-destination-button highway-scene-button"
+                label="Choose destination"
+                icon={<Goal size={18} />}
+                size="sm"
+                aria-pressed={controls.selecting}
+                onClick={controls.toggleDestination}
+              />
             </nav>
           )}
           <IconButton
@@ -491,13 +500,16 @@ function Simulation({ bank, running }) {
             label={minimapOpen ? 'Hide minimap' : 'Show minimap'}
             icon={<MapIcon size={16} />}
             aria-expanded={minimapOpen}
-            onClick={() => setMinimapOpen((open) => !open)}
+            onClick={() => {
+              if (minimapOpen && controls.selecting) controls.toggleDestination();
+              setMinimapOpen(!minimapOpen);
+            }}
           />
         </section>
         <canvas
           ref={canvas}
           role="img"
-          aria-label="Stockholm driving map. Click or tap a road to set a destination. Drag to pan, pinch or scroll to zoom, and twist or Shift-drag to rotate."
+          aria-label={`Stockholm driving map. ${controls.selecting ? 'Click or tap an unhatched road to set a destination.' : 'Use Choose destination to select a road.'} Drag to pan, pinch or scroll to zoom, and twist or Shift-drag to rotate.`}
         />
         <nav className="map-camera" aria-label="Map controls">
           <IconButton

@@ -1,12 +1,15 @@
 // Routing runs independently of the 10 Hz planner so an expensive search
 // never consumes the buffered playback frames.
-import { roundedTrip, snapRoad } from './city.js';
+import { canFinishOnApproach, roundedTrip, snapRoad } from './city.js';
 import { packSamples } from './mission.js';
 
-self.onmessage = ({ data: { id, departure, destination, join, start } }) => {
+self.onmessage = ({ data: { id, departure, destination, join, start, finish } }) => {
+  if (finish) {
+    self.postMessage({ id, update: canFinishOnApproach(departure) ? finish : undefined });
+    return;
+  }
   const from = snapRoad(departure, 12);
-  const to = snapRoad(destination, 1);
-  const road = roundedTrip(from, to, departure.heading);
+  const road = roundedTrip(from, destination, departure.heading);
   if (!road) {
     self.postMessage({ id });
     return;
