@@ -1,16 +1,14 @@
 import cityGround from './atlas/detail/ground.webp';
-import localGround from './atlas/detail/local.webp';
-import { Container, Sprite, Texture } from 'pixi.js';
-import roofs from './atlas/roofs.json' with { type: 'json' };
+import { CanvasSource, Container, Rectangle, Sprite, Texture } from 'pixi.js';
 
-const urls = import.meta.glob('./atlas/detail/**/*.vec', {
+const urls = import.meta.glob('./atlas/detail/city/*.vec', {
   eager: true,
   query: '?url&no-inline',
   import: 'default',
 });
 
 function paintRow(ctx, row) {
-  const [a, b, c, d, fill, stroke, width, path] = row;
+  const [a, b, c, d, fill, stroke, width, path, roofAngle] = row;
   if (typeof path === 'string') row[7] = new Path2D(path);
   else if (!path) {
     row[7] = new Path2D();
@@ -25,11 +23,26 @@ function paintRow(ctx, row) {
     ctx.lineWidth = width;
     ctx.stroke(row[7]);
   }
+  if (roofAngle !== undefined) {
+    ctx.save();
+    ctx.clip(row[7]);
+    ctx.translate((a + c) / 2, (b + d) / 2);
+    ctx.rotate(roofAngle);
+    const r = Math.hypot(c - a, d - b) / 2 + 3;
+    ctx.beginPath();
+    for (let offset = -Math.floor(r / 7.2) * 7.2; offset <= r; offset += 7.2) {
+      ctx.moveTo(-r, offset);
+      ctx.lineTo(r, offset);
+    }
+    ctx.strokeStyle = 'rgba(101,101,101,.2)';
+    ctx.lineWidth = 0.33;
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
-// The atlas builders record drawing commands in pixels at three pixels per metre.
-// City commands use tile coordinates (including a six-pixel gutter), while
-// the detailed southern sheet shares one origin across its 36 tiles.
+// The atlas records tile coordinates at three pixels per metre, including a
+// six-pixel gutter.
 function paint(ctx, rows, bounds, ox, oy) {
   const left = (bounds.left - ox) * 3 - 10;
   const top = (bounds.top - oy) * 3 - 10;
@@ -48,53 +61,35 @@ function paint(ctx, rows, bounds, ox, oy) {
 }
 
 // Render a small section of the original vector artwork into a reusable texture.
-// The ground and the drawing commands have different origins on the two sheets.
 function bake({ tile, x, y, span, density, rows, ground }) {
-  const city = tile.name.startsWith('city/');
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = span * density;
+  const pixels = span * density;
+  const gutter = 2;
+  canvas.width = canvas.height = pixels + 2 * gutter;
   const ctx = canvas.getContext('2d');
+  ctx.translate(gutter, gutter);
   ctx.scale(density, density);
   ctx.translate(-x, -y);
-  if (city) ctx.drawImage(ground, -3840, -8960, 13056, 13056);
-  else ctx.drawImage(ground, 1536, -640, 2304, 2304);
-  const bounds = { left: x, top: y, right: x + span, bottom: y + span };
-  paint(ctx, rows, bounds, city ? tile.x - 2 : 1536, city ? tile.y - 2 : -640);
-  if (!city) {
-    ctx.lineJoin = 'round';
-    for (const [a, b, c, d, angle, path] of roofs) {
-      if (a > bounds.right || b > bounds.bottom || c < x || d < y) continue;
-      const outline = new Path2D(path);
-      ctx.strokeStyle = '#929292';
-      ctx.lineWidth = 0.25;
-      ctx.stroke(outline);
-      ctx.save();
-      ctx.clip(outline);
-      ctx.translate((a + c) / 2, (b + d) / 2);
-      ctx.rotate(angle);
-      const r = Math.hypot(c - a, d - b) / 2 + 1;
-      ctx.beginPath();
-      for (let offset = -Math.floor(r / 2.4) * 2.4; offset <= r; offset += 2.4) {
-        ctx.moveTo(-r, offset);
-        ctx.lineTo(r, offset);
-      }
-      ctx.strokeStyle = 'rgba(101,101,101,.2)';
-      ctx.lineWidth = 0.11;
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
-  const sprite = new Sprite(Texture.from(canvas, true));
+  ctx.drawImage(ground, -3840, -8960, 13056, 13056);
+  const pad = gutter / density;
+  const bounds = { left: x - pad, top: y - pad, right: x + span + pad, bottom: y + span + pad };
+  paint(ctx, rows, bounds, tile.x - 2, tile.y - 2);
+  const sprite = new Sprite(
+    new Texture({
+      source: new CanvasSource({ resource: canvas }),
+      frame: new Rectangle(gutter, gutter, pixels, pixels),
+    }),
+  );
   sprite.position.set(x, y);
   sprite.width = sprite.height = span;
   return sprite;
 }
 
-async function load(url, ground, signal) {
+async function load(url, signal) {
   const response = await fetch(url, { signal });
   if (!response.ok) throw Error(response.statusText);
   const image = new Image();
-  image.src = ground;
+  image.src = cityGround;
   const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
   const [rows] = await Promise.all([new Response(stream).json(), image.decode()]);
   return { rows, ground: image };
@@ -106,6 +101,8 @@ export function createScenery(world, render) {
   const sprites = new Map();
   const pending = new Map();
   let frame;
+  let loading = false;
+  let complete = false;
 
   function next() {
     frame = null;
@@ -115,39 +112,39 @@ export function createScenery(world, render) {
     const sprite = bake(job);
     sprites.set(job.key, sprite);
     layer.addChild(sprite);
-    render();
     if (pending.size) frame = requestAnimationFrame(next);
+    // Reveal the viewport together on a resolution change. During a pan,
+    // keep the existing detail visible as new sections arrive.
+    if (!loading && !pending.size) layer.visible = true;
+    if (layer.visible) render();
   }
 
   function update() {
     pending.clear();
-    const {
-      center: [cx, cy],
-      scale,
-      width,
-      height,
-      angle,
-      radius,
-    } = view;
-    layer.visible = view.city;
-    if (!view.city) return;
+    complete = false;
+    const { bounds, scale, radius } = view;
+    if (!view.city) {
+      layer.visible = false;
+      return;
+    }
     const density = scale * devicePixelRatio > 16 ? 32 : scale * devicePixelRatio > 8 ? 16 : 8;
     const span = 768 / density;
-    const c = Math.abs(Math.cos(angle));
-    const s = Math.abs(Math.sin(angle));
-    const halfWidth = (width * c + height * s) / (2 * scale);
-    const halfHeight = (height * c + width * s) / (2 * scale);
     const active = new Set();
+    loading = false;
     if (scale > 3 && radius <= 300 && typeof DecompressionStream !== 'undefined') {
+      complete = true;
       for (const tile of visible) {
+        if (tile.pixels / tile.size !== 3) continue;
         const url = urls['./atlas/detail/' + tile.name + '.vec'];
-        if (!url || tile.pixels / tile.size !== 3) continue;
+        if (!url) {
+          complete = false;
+          continue;
+        }
         if (!sources.has(url)) {
           const controller = new AbortController();
           const source = { controller };
           sources.set(url, source);
-          const ground = tile.name.startsWith('city/') ? cityGround : localGround;
-          load(url, ground, controller.signal)
+          load(url, controller.signal)
             .then((data) => {
               if (controller.signal.aborted) return;
               Object.assign(source, data);
@@ -155,16 +152,24 @@ export function createScenery(world, render) {
             })
             .catch(() => {
               // The underlying WebP remains available during offline visits.
+              if (controller.signal.aborted) return;
+              source.failed = true;
+              update();
+              render();
             });
         }
         const source = sources.get(url);
         sources.delete(url);
         sources.set(url, source);
-        if (!source.rows) continue;
+        if (!source.rows) {
+          complete = false;
+          if (!source.failed) loading = true;
+          continue;
+        }
         for (let x = tile.x; x < tile.x + tile.size; x += span) {
-          if (x + span < cx - halfWidth || x > cx + halfWidth) continue;
+          if (x + span < bounds.left || x > bounds.right) continue;
           for (let y = tile.y; y < tile.y + tile.size; y += span) {
-            if (y + span < cy - halfHeight || y > cy + halfHeight) continue;
+            if (y + span < bounds.top || y > bounds.bottom) continue;
             const key = tile.name + ':' + x + ':' + y + ':' + density;
             active.add(key);
             if (!sprites.has(key)) pending.set(key, { key, tile, x, y, span, density, ...source });
@@ -177,17 +182,22 @@ export function createScenery(world, render) {
       sources.get(oldest).controller.abort();
       sources.delete(oldest);
     }
+    let retained = false;
     for (const [key, sprite] of sprites) {
       if (!active.has(key)) {
         sprite.destroy({ texture: true, textureSource: true });
         sprites.delete(key);
-      }
+      } else retained = true;
     }
+    layer.visible = (retained && layer.visible) || (!loading && !pending.size);
     if (pending.size && !frame) frame = requestAnimationFrame(next);
   }
 
   let view, visible;
   return {
+    covered() {
+      return complete && !pending.size && sprites.size > 0;
+    },
     draw(current, tiles) {
       view = current;
       visible = tiles;

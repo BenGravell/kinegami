@@ -1,4 +1,5 @@
 """Build the city atlas with osmium, shapely, rasterio, numpy and Pillow.
+Use --scenery-only to skip writing the road network.
 Append --vectors to generate the driving-scale vector tiles instead.
 
 python -m scripts.stockholm_city .tools/city.osm.pbf
@@ -15,7 +16,16 @@ import numpy as np
 import osmium
 import rasterio
 from PIL import Image, ImageDraw
-from shapely import LineString, Point, Polygon, box, contains_xy, get_parts, prepare
+from shapely import (
+    LineString,
+    Point,
+    Polygon,
+    box,
+    contains_xy,
+    get_parts,
+    orient_polygons,
+    prepare,
+)
 from shapely.ops import linemerge, polygonize
 
 from scripts.stockholm_areas import (
@@ -166,6 +176,14 @@ for k, t, pts in map(json.loads, cache.open(encoding="utf8")):
         if h == "crossing" and t.get("crossing") != "unmarked":
             crossings.add(k)
         continue
+    # A track can also be tagged as a service road. Its drawing must
+    # survive access and connectivity checks on the driving graph.
+    if (
+        t.get("railway") in ("rail", "light_rail", "tram", "subway")
+        and t.get("location") != "underground"
+        and t.get("tunnel") != "yes"
+    ):
+        add("rail", p)
     if (
         h.split("_")[0]
         in [
@@ -253,9 +271,8 @@ for k, t, pts in map(json.loads, cache.open(encoding="utf8")):
         continue
     elif t.get("building") not in (None, "no") and len(p) > 3 and p[0] == p[-1]:
         outlines.append(p)
-        add("roof", p)
-    elif t.get("railway") in ("rail", "light_rail", "tram", "subway"):
-        add("rail", p)
+        name = t.get("name")
+        add(name if name in ("Avicii Arena", "3Arena") else "roof", p)
     elif h in ("path", "footway", "pedestrian", "cycleway", "steps") and t.get("area") != "yes":
         add("path", p)
     elif t.get("barrier") in ("wall", "fence", "hedge", "retaining_wall", "kerb"):
@@ -312,7 +329,7 @@ data = dict(
     ways=roads,
     widths=widths,
 )
-if not vector:
+if not vector and "--scenery-only" not in sys.argv:
     (out / "roads.json").write_text(
         json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf8"
     )
@@ -326,6 +343,37 @@ for roof in areas.pop("extra_roofs"):
 for name, shapes in areas.items():
     for shape in shapes:
         add(name, shape.exterior.coords, shape.interiors)
+
+
+def forest_trees():
+    # Sample each patch once, in world coordinates. Distribute the same
+    # crowns to every tile they touch, including its gutter and shadows.
+    rng = np.random.default_rng(75)
+    for shape in areas["wood"]:
+        a, b, c, d = shape.bounds
+        # Match the original journey's density of one crown per 180 source pixels.
+        count = int((c - a) * (d - b) * 9 / 180)
+        if not count:
+            continue
+        u, v = rng.uniform([a, b], [c, d], (count, 2)).T
+        mask = contains_xy(shape, u, v)
+        for point in zip(u[mask].tolist(), v[mask].tolist(), strict=True):
+            add("tree", [point])
+
+
+def parking_marks(draw, shape):
+    # Measure from the full footprint so the stripe phase survives clipping.
+    points = list(shape.exterior.coords)
+    a, b = max(zip(points, points[1:], strict=False), key=lambda pair: math.dist(*pair))
+    length = math.dist(a, b)
+    sign = 1 if shape.exterior.is_ccw else -1
+    dx, dy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+    for offset in range(8, int(length) - 8, 8):
+        x, y = a[0] + dx * offset, a[1] + dy * offset
+        draw.line((x, y, x - dy * sign * 12, y + dx * sign * 12), "#eaeaea")
+
+
+forest_trees()
 if vector:
     ROOT.mkdir(exist_ok=True)
     base.save(ROOT / "ground.webp", lossless=True)
@@ -359,8 +407,8 @@ for index, features in enumerate(tiles):
     surfaces = {name: [] for name in SURFACES}
     roofs = []
     for layer, p, holes in features:
-        if layer == "roof":
-            roofs.append(Polygon(pixels(p), [pixels(ring.coords) for ring in holes]))
+        if layer in ("roof", "Avicii Arena", "3Arena"):
+            roofs.append((Polygon(pixels(p), [pixels(ring.coords) for ring in holes]), layer))
         elif layer in surfaces:
             surfaces[layer].append(Polygon(p, holes))
         else:
@@ -383,6 +431,8 @@ for index, features in enumerate(tiles):
                 draw_polygon(d, poly, color)
                 for ring in [poly.exterior, *poly.interiors]:
                     d.line(list(ring.coords), edge, 2)
+            if name == "parking":
+                parking_marks(d, polygon_pixels(shape, pixels))
     for layer, color, width in [
         ("path", "#c4c4c4", 7),
         ("path", "#f5f5f5", 5),
@@ -392,37 +442,45 @@ for index, features in enumerate(tiles):
     ]:
         for p in layers.get(layer, []):
             d.line(p, color, width)
-    for roof in roofs:
+    for p in layers.get("rail", []):
+        line = LineString(p)
+        for offset in range(0, int(line.length), 5):
+            u, v = line.interpolate(offset).coords[0]
+            a, b = line.interpolate(offset + 1).coords[0]
+            d.line((u - (b - v) * 4, v + (a - u) * 4, u + (b - v) * 4, v - (a - u) * 4), "#878787")
+    # Keep the arena artwork on the same roof geometry at every zoom.
+    roofs.sort(key=lambda item: item[1] != "roof")
+    for roof, _ in roofs:
         draw_shadow(d, roof)
-    for roof in roofs:
+    for roof, name in roofs:
         a, b = roof.exterior.coords[0]
         rng = random.Random(str((int(a) + x * 3, int(b) + y * 3)))
-        draw_polygon(
-            d,
-            roof,
-            rng.choice(["#f3f3f3", "#e9e9e9", "#d6d6d6", "#e1e1e1", "#f8f8f8"]),
-            "#939393",
-            2,
-        )
+        fill = rng.choice(["#f3f3f3", "#e9e9e9", "#d6d6d6", "#e1e1e1", "#f8f8f8"])
+        if isinstance(d, VectorTile) and name == "roof" and roof.area >= 45 * 9:
+            outline = orient_polygons(roof)
+            points = list(outline.exterior.coords)
+            p, q = max(zip(points, points[1:], strict=False), key=lambda pair: math.dist(*pair))
+            angle = round(math.atan2(q[1] - p[1], q[0] - p[0]), 3)
+            d.record(points, fill, "#939393", 2, outline.interiors, angle)
+        else:
+            draw_polygon(d, roof, fill, "#939393", 2)
+        if name == "Avicii Arena":
+            u, v = roof.centroid.coords[0]
+            for r in range(165, 0, -12):
+                d.ellipse((u - r, v - r, u + r, v + r), "#f7f7f7", "#cecece", 2)
+            continue
+        if name == "3Arena":
+            field = roof.buffer(-68)
+            if field.geom_type == "Polygon" and not field.is_empty:
+                d.polygon(list(field.exterior.coords), "#bacba7", "#b2b2b2", 6)
+            continue
         inner = roof.buffer(-5)
         if inner.geom_type == "Polygon" and not inner.is_empty:
             for ring in [inner.exterior, *inner.interiors]:
                 d.line(list(ring.coords), "#c2c2c2", 2)
     trees = [p[0] for p in layers.get("tree", [])]
-    for shape in surfaces["wood"]:
-        forest = polygon_pixels(shape, pixels).buffer(0).intersection(box(0, 0, size, size))
-        if forest.is_empty:
-            continue
-        a, b, c, e = forest.bounds
-        u, v = (
-            np.random.default_rng(index)
-            .uniform([a, b], [c, e], (int((c - a) * (e - b) / 240), 2))
-            .T
-        )
-        mask = contains_xy(forest, u, v)
-        trees.extend(zip(u[mask], v[mask], strict=False))
-    rng = random.Random(index)
     for u, v in trees:
+        rng = random.Random(str((u + x * 3, v + y * 3)))
         r = rng.randint(6, 13)
         d.ellipse((u - r + 3, v - r + 4, u + r + 3, v + r + 4), "#999999")
         d.ellipse(

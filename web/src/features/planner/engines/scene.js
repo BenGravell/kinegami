@@ -2,7 +2,10 @@ import { city, cityBounds, visibleCorners } from '../cityMap.js';
 import { visibleStreets } from '../mission.js';
 import { roadGutter, roadLevels, roadTile } from '../roadTiles.js';
 import { blend } from '../mapDetail.js';
-const assets = import.meta.glob('../atlas/**/*.webp', { eager: true, import: 'default' });
+const assets = import.meta.glob(['../atlas/city/**/*.webp', '../atlas/roads/*.webp'], {
+  eager: true,
+  import: 'default',
+});
 const atlasImage = (name) => assets['../atlas/' + name + '.webp'];
 
 // Each grid uses the original atlas's world extent, source resolution and gutter.
@@ -23,9 +26,6 @@ const terrain = [
   grid('city/overview', -3840, -8960, 13056, 1, 3264),
   grid('city/middle/', -3840, -8960, 1536, 9, 1536, 2),
   grid('city/', -3840, -8960, 768, 17, 2304, 6),
-  grid('overview', 1536, -640, 2304, 1, 1024),
-  grid('middle', 1536, -640, 2304, 1, 2304),
-  grid('', 1536, -640, 384, 6, 1152, 2),
 ];
 const masks = roadLevels.map(({ count, scale }, level) => {
   const tile = roadTile(level, 0, 0);
@@ -71,13 +71,25 @@ export function createScene() {
   return function scene(camera, road, visibility, detail, colors) {
     const { x, y, radius, angle, scale, width, height, anchor } = camera;
     const grids = [];
+    const offset = (height / 2 - anchor) / scale;
+    const center = [x + offset * Math.sin(angle), y + offset * Math.cos(angle)];
+    const c = Math.abs(Math.cos(angle));
+    const s = Math.abs(Math.sin(angle));
+    const halfWidth = (width * c + height * s) / (2 * scale);
+    const halfHeight = (height * c + width * s) / (2 * scale);
+    const bounds = {
+      left: center[0] - halfWidth,
+      top: center[1] - halfHeight,
+      right: center[0] + halfWidth,
+      bottom: center[1] + halfHeight,
+    };
     function add(grid, opacity) {
       if (
         opacity &&
-        x + radius >= grid.x &&
-        y + radius >= grid.y &&
-        x - radius <= grid.x + grid.size * grid.count &&
-        y - radius <= grid.y + grid.size * grid.count
+        bounds.right >= grid.x &&
+        bounds.bottom >= grid.y &&
+        bounds.left <= grid.x + grid.size * grid.count &&
+        bounds.top <= grid.y + grid.size * grid.count
       )
         grids.push({ grid, opacity });
     }
@@ -86,38 +98,25 @@ export function createScene() {
       if (wide < 1) add(terrain[0], 1);
       add(terrain[1], wide);
       const full = blend(scale, 0.58, 0.85);
-      const localDetail = blend(scale, 0.7, 1);
-      const sheet = terrain[6];
-      const edge = sheet.size * sheet.count - 16;
-      const local =
-        x - radius > sheet.x + 16 &&
-        x + radius < sheet.x + edge &&
-        y - radius > sheet.y + 16 &&
-        y + radius < sheet.y + edge;
-      if (!local) {
-        if (full < 1) add(terrain[2], blend(scale, 0.19, 0.29));
-        add(terrain[3], full);
-      }
-      const middle = blend(scale, 0.24, 0.37) * (1 - localDetail);
-      if (middle < 1) add(terrain[4], 1);
-      add(terrain[5], middle);
-      add(terrain[6], localDetail);
+      if (full < 1) add(terrain[2], blend(scale, 0.19, 0.29));
+      add(terrain[3], full);
     }
     if (visibility.road && detail < 1) {
       const zoom = Math.max(0, Math.log2(scale / roadLevels[0].scale));
       const level = Math.min(masks.length - 1, Math.floor(zoom));
       const mix = level + 1 < masks.length ? blend(zoom - level, 0.2, 0.8) : 0;
-      add(masks[level], (1 - detail) * (1 - mix));
-      if (mix) add(masks[level + 1], (1 - detail) * mix);
+      const upper = (1 - detail) * mix;
+      // The upper mask already covers part of the lower one in source-over.
+      if (upper < 1) add(masks[level], ((1 - detail) * (1 - mix)) / (1 - upper));
+      if (upper) add(masks[level + 1], upper);
     }
-    const offset = (height / 2 - anchor) / scale;
-    const center = [x + offset * Math.sin(angle), y + offset * Math.cos(angle)];
     return {
       width,
       height,
       scale,
       angle,
       center,
+      bounds,
       grids,
       colors,
       radius,

@@ -73,13 +73,13 @@ test('emergency mode switches in place and follows leg changes', async ({ page }
   await expect(limit).toHaveText('14 m/s');
 });
 
-test('Stockholm opens on the route and follows the car using local tiles', async ({ page }) => {
+test('Stockholm opens on the route and follows the car using the city atlas', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  const overview = page.waitForResponse(/atlas\/overview\.webp$/);
-  const vectors = page.waitForResponse(/atlas\/detail\/\d-\d\.vec(?:\?|$)/);
-  const detail = page.waitForResponse(/atlas\/\d-\d\.webp$/);
+  const overview = page.waitForResponse(/atlas\/city\/overview\.webp$/);
+  const vectors = page.waitForResponse(/atlas\/detail\/city\/\d+-\d+\.vec(?:\?|$)/);
+  const detail = page.waitForResponse(/atlas\/city\/\d+-\d+\.webp$/);
   await page.goto('/#highway');
   expect((await overview).ok()).toBe(true);
   expect((await detail).ok()).toBe(true);

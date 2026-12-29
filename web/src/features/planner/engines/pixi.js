@@ -12,15 +12,14 @@ import { traceSurface } from '../streetProfiles.js';
 import { createScenery } from '../stockholmScenery.js';
 import { createDestinationHatching } from './destinationHatching.js';
 
-function visibleTiles({ grids, center, radius }) {
-  const [cx, cy] = center;
+function visibleTiles({ grids, bounds }) {
   const tiles = [];
   for (const { grid, opacity } of grids) {
     const { x, y, size, count, pixels, gutter } = grid;
-    const firstX = Math.max(0, Math.floor((cx - radius - x) / size));
-    const firstY = Math.max(0, Math.floor((cy - radius - y) / size));
-    const lastX = Math.min(count - 1, Math.floor((cx + radius - x) / size));
-    const lastY = Math.min(count - 1, Math.floor((cy + radius - y) / size));
+    const firstX = Math.max(0, Math.floor((bounds.left - x) / size));
+    const firstY = Math.max(0, Math.floor((bounds.top - y) / size));
+    const lastX = Math.min(count - 1, Math.floor((bounds.right - x) / size));
+    const lastY = Math.min(count - 1, Math.floor((bounds.bottom - y) / size));
     for (let j = firstY; j <= lastY; j++) {
       for (let i = firstX; i <= lastX; i++) {
         const url = grid.url(i, j);
@@ -103,7 +102,8 @@ export async function createRenderer(host) {
   });
   host.append(renderer.canvas);
   const world = new Container();
-  const tiles = world.addChild(new Container());
+  const terrain = world.addChild(new Container());
+  const masks = world.addChild(new Container());
   const scenery = createScenery(world, render);
   const roads = world.addChild(new Container());
   const hatching = world.addChild(new Container());
@@ -113,7 +113,10 @@ export async function createRenderer(host) {
   let city;
   let disposed = false;
   function render() {
-    if (!disposed) renderer.render(world);
+    if (disposed) return;
+    // Once vector detail covers the viewport, skip the raster underlay.
+    terrain.visible = !scenery.covered();
+    renderer.render(world);
   }
 
   return {
@@ -129,6 +132,7 @@ export async function createRenderer(host) {
       const active = new Set();
       const visible = visibleTiles(frame);
       for (const { url, x, y, size, opacity, pixels, gutter, mask } of visible) {
+        const tiles = mask ? masks : terrain;
         active.add(url);
         if (!sprites.has(url)) {
           const sprite = new Sprite();
@@ -143,7 +147,10 @@ export async function createRenderer(host) {
             .then(() => {
               if (sprite.destroyed) return;
               sprite.texture = new Texture({
-                source: new ImageSource({ resource: image }),
+                source: new ImageSource({
+                  resource: image,
+                  autoGenerateMipmaps: !mask && pixels / size > 1,
+                }),
                 frame: new Rectangle(gutter, gutter, pixels, pixels),
               });
               sprite.width = sprite.height = size;

@@ -36,7 +36,7 @@ class VectorTile:
             return
         self.record(points, fill, stroke, width)
 
-    def record(self, points, fill, stroke, width, holes=()):
+    def record(self, points, fill, stroke, width, holes=(), roof_angle=None):
         coords = [[round(x), round(y)] for x, y in points]
         path = "M" + " ".join(f"{x} {y}" for x, y in coords) + ("Z" if fill else "")
         for ring in holes:
@@ -53,6 +53,8 @@ class VectorTile:
                 path,
             ]
         )
+        if roof_angle is not None:
+            self.commands[-1].append(roof_angle)
 
     def polygon(self, points, fill, outline=None, width=1):
         self.path(points, fill, outline, width)
