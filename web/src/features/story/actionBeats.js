@@ -9,7 +9,7 @@ export const actionBeats = [
     model: 'Position Samples',
     title: 'Connect the dots',
     introduction:
-      'We know where the car starts. Store four more positions and connect the five points with straight lines. The path follows the drive, but the sudden changes in direction at the joins produce high jerk.',
+      'We know where the car starts. Store four more positions and connect the five points with straight lines. The joins produce spikes in acceleration and curvature. The carets mark spikes beyond the chart limits.',
   },
   {
     id: 'xyPolynomial',

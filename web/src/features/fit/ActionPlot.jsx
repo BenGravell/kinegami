@@ -1,16 +1,8 @@
 import FitPlot from './FitPlot.jsx';
 
-export default function PositionPlot({
-  title,
-  seconds,
-  fitted,
-  bounds,
-  reference,
-  progress,
-  label,
-}) {
+export default function ActionPlot({ title, seconds, fitted, bounds, reference, progress, label }) {
   return (
-    <figure className="fit-position-plot">
+    <figure className="fit-action-plot">
       <figcaption>{title}</figcaption>
       <FitPlot
         reference={reference}

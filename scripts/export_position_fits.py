@@ -33,7 +33,7 @@ def main():
     examples = json.loads((ROOT / "data/models/action-primitives.json").read_text())["examples"]
     drive = next(item for item in examples if item["id"] == 52175)
     path = rollout(np.array([drive["actions"]]), np.array([drive["speed"]]), rate)[0]
-    example = dict(speed=drive["speed"], path=path.tolist())
+    example = dict(speed=drive["speed"], actions=drive["actions"], path=path.tolist())
     knots = np.floor(np.linspace(0, FRAMES - 1, 5) + 0.5).astype(int)
     weights = np.array([np.interp(time, time[knots], row) for row in np.eye(5)]).T
     for first in range(0, len(windows), 4096):

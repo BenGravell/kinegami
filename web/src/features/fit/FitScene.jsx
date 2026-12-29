@@ -1,6 +1,6 @@
 import histogram from '../../../../data/models/position-fits.json';
 import FitPlot from './FitPlot.jsx';
-import PositionPlot from './PositionPlot.jsx';
+import ActionPlot from './ActionPlot.jsx';
 import { Grid, GridSpan } from '@astryxdesign/core/Grid';
 
 function PayloadBits({ payload }) {
@@ -92,7 +92,7 @@ export default function FitScene({
   id,
   label,
   seconds,
-  positionPlots,
+  actionPlots,
   referencePath,
   path,
   pathBounds,
@@ -121,10 +121,10 @@ export default function FitScene({
           Modeled
         </li>
       </ul>
-      <section className="fit-charts" aria-label="Position and path charts">
+      <section className="fit-charts" aria-label="Acceleration, curvature and path charts">
         <Grid columns={2} gap={2}>
-          {positionPlots.map(({ title, reference, fitted, bounds }) => (
-            <PositionPlot
+          {actionPlots.map(({ title, reference, fitted, bounds }) => (
+            <ActionPlot
               key={title}
               title={title}
               seconds={seconds}
@@ -132,7 +132,7 @@ export default function FitScene({
               fitted={fitted}
               progress={progress}
               bounds={bounds}
-              label={`${title} over ${seconds} seconds. Dashed is recorded, solid is the ${label.toLowerCase()} fit.`}
+              label={`${title} over ${seconds} seconds, from ${bounds[1]} to ${bounds[3]}. Dashed is recorded, solid is inferred from the ${label.toLowerCase()} path. Carets mark values outside the range.`}
             />
           ))}
           <GridSpan columns="full">

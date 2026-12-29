@@ -1,5 +1,5 @@
 import report from '../../../../data/models/position-fits.json';
-import { fitPosition, samplePairs } from '../../model/positionFit.js';
+import { fitPosition, inferControls, samplePairs } from '../../model/positionFit.js';
 import plotBounds from '../../visualization/plotBounds.js';
 import useFitTransition from './useFitTransition.js';
 import FitScene from './FitScene.jsx';
@@ -15,16 +15,28 @@ const fits = {
   21: fitPosition(example, rate, 21),
 };
 
+// Keep the axes fixed across fits so spikes at sample joins show up as carets.
+const channels = [
+  { title: 'Acceleration (m/s²)', limit: 1 },
+  { title: 'Curvature (m⁻¹)', limit: 0.02 },
+];
+const references = channels.map((_, channel) =>
+  example.actions.map((pair, t) => [t / rate, pair[channel]]),
+);
+
 // Keep the plotted arrays stable while the canvases interpolate between fits.
 const plots = Object.fromEntries(
   Object.entries(fits).map(([key, { path }]) => {
-    const positionPlots = ['Forward position (m)', 'Lateral position (m)'].map((title, axis) => {
-      const plot = (points) => points.map((point, t) => [t / rate, point[axis]]);
-      const reference = plot(referencePath);
-      const fitted = plot(path);
-      return { title, reference, fitted, bounds: plotBounds([reference, fitted]) };
-    });
-    return [key, { positionPlots, pathBounds: plotBounds([referencePath, path]) }];
+    const controls = inferControls(path, rate);
+    // Extend the first and last interior estimates to the ends of the drive.
+    const values = [controls[0], ...controls, controls.at(-1)];
+    const actionPlots = channels.map(({ title, limit }, channel) => ({
+      title,
+      reference: references[channel],
+      fitted: values.map((pair, t) => [t / rate, pair[channel]]),
+      bounds: [0, -limit, seconds, limit],
+    }));
+    return [key, { actionPlots, pathBounds: plotBounds([referencePath, path]) }];
   }),
 );
 
@@ -43,7 +55,7 @@ export default function TrajectoryFigure({ scene }) {
       id={scene.id}
       label={scene.model}
       seconds={seconds}
-      positionPlots={plots[key].positionPlots}
+      actionPlots={plots[key].actionPlots}
       referencePath={referencePath}
       path={path}
       pathBounds={plots[key].pathBounds}

@@ -647,7 +647,7 @@ footer a {
 }
 
 .fit-charts figure,
-.fit-position-plot {
+.fit-action-plot {
   display: grid;
   min-inline-size: 0;
   min-block-size: 0;
@@ -666,7 +666,7 @@ footer a {
 }
 
 .fit-scene figcaption,
-.fit-position-plot figcaption {
+.fit-action-plot figcaption {
   margin-block-end: var(--spacing-1);
   font: 700 var(--font-size-sm) var(--font-family-body);
 }

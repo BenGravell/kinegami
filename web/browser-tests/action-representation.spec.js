@@ -65,11 +65,11 @@ test('move through both position representations to Finding Lagom', async ({ pag
     for (const chart of await demo.locator('.fit-histogram svg').all()) {
       await expect(chart).toBeInViewport();
     }
-    const [forward, lateral, map] = await demo
+    const [acceleration, curvature, map] = await demo
       .locator('canvas')
       .evaluateAll((plots) => plots.map((plot) => plot.getBoundingClientRect().toJSON()));
-    expect(lateral.left).toBeGreaterThanOrEqual(forward.right);
-    expect(map.top).toBeGreaterThanOrEqual(lateral.bottom);
+    expect(curvature.left).toBeGreaterThanOrEqual(acceleration.right);
+    expect(map.top).toBeGreaterThanOrEqual(curvature.bottom);
     expect(map.height).toBeGreaterThan(50);
     await expect(page.getByRole('slider', { name: 'Time in seconds' })).toHaveCount(0);
     await page.locator('.story-next').click();

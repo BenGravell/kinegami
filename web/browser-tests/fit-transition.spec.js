@@ -37,7 +37,7 @@ test('fit metrics and histogram move together and respect reduced motion', async
     .toBeCloseTo((histogram.metrics[5].counts[0] / largestBin) * 100, 1);
 });
 
-test('position and path charts do not overlap at narrow and wide sizes', async ({ page }) => {
+test('action and path charts do not overlap at narrow and wide sizes', async ({ page }) => {
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/#cubics/simple');

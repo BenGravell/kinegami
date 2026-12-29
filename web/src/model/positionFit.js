@@ -64,6 +64,23 @@ export function fitPosition({ path, speed }, rate, degree) {
   };
 }
 
+// Estimate the controls at each interior frame from the adjacent displacements.
+export function inferControls(path, rate) {
+  const steps = path.slice(1).map(([x, y], i) => {
+    const dx = x - path[i][0];
+    const dy = y - path[i][1];
+    return { length: Math.hypot(dx, dy), heading: Math.atan2(dy, dx) };
+  });
+  return steps.slice(1).map((next, i) => {
+    const previous = steps[i];
+    const turn = next.heading - previous.heading;
+    const distance = (next.length + previous.length) / 2;
+    const curvature =
+      previous.length && next.length ? Math.atan2(Math.sin(turn), Math.cos(turn)) / distance : 0;
+    return [(next.length - previous.length) * rate ** 2, curvature];
+  });
+}
+
 export function samplePairs(series, count) {
   const times = Array.from({ length: count }, (_, i) =>
     count === 1 ? 0 : Math.round((i * (series.length - 1)) / (count - 1)),

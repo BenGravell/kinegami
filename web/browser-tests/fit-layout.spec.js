@@ -1,13 +1,21 @@
 import { test, expect } from '@playwright/test';
 
 test('fit metrics align with their distributions in both chapters', async ({ page }) => {
-  for (const viewport of [{ width: 390, height: 800 }, { width: 1280, height: 800 }]) {
+  for (const viewport of [
+    { width: 390, height: 800 },
+    { width: 1280, height: 800 },
+  ]) {
     await page.setViewportSize(viewport);
     for (const colorScheme of ['light', 'dark']) {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       for (const route of ['#action-representation', '#cubics']) {
         await page.goto(`/${route}`);
         const scene = page.locator('.fit-scene');
+        await expect(scene.locator('.fit-charts figcaption')).toHaveText([
+          'Acceleration (m/s²)',
+          'Curvature (m⁻¹)',
+          'Path',
+        ]);
         const metrics = scene.locator('.fit-metrics section');
         const distributions = scene.locator('.fit-distribution');
         await expect(metrics).toHaveCount(3);
