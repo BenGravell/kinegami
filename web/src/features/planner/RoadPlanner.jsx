@@ -16,6 +16,7 @@ import {
   Map as MapIcon,
   MoveHorizontal,
   MoveVertical,
+  Orbit,
   Siren,
   Undo2,
   StepBack,
@@ -515,14 +516,25 @@ export default function HighwayPlanner({ running, guideTitle, onCloseGuide }) {
                   }}
                 />
               )}
-              <IconButton
-                className="mission-destination-button highway-scene-button"
-                label="Choose destination"
-                icon={<Goal size={18} />}
-                size="sm"
-                aria-pressed={controls.selecting}
-                onClick={controls.toggleDestination}
-              />
+              <section className="mission-location-controls" aria-label="Map selection">
+                <IconButton
+                  className="highway-scene-button"
+                  label="Choose destination"
+                  icon={<Goal size={18} />}
+                  size="sm"
+                  aria-pressed={controls.selecting === 'destination'}
+                  onClick={() => controls.toggleSelection('destination')}
+                />
+                <IconButton
+                  className="highway-scene-button"
+                  label="Teleport"
+                  tooltip="Teleport to a road"
+                  icon={<Orbit size={18} />}
+                  size="sm"
+                  aria-pressed={controls.selecting === 'teleport'}
+                  onClick={() => controls.toggleSelection('teleport')}
+                />
+              </section>
             </nav>
           )}
           <IconButton
@@ -531,7 +543,7 @@ export default function HighwayPlanner({ running, guideTitle, onCloseGuide }) {
             icon={<MapIcon size={16} />}
             aria-expanded={minimapOpen}
             onClick={() => {
-              if (minimapOpen && controls.selecting) controls.toggleDestination();
+              if (minimapOpen && controls.selecting) controls.toggleSelection(null);
               setMinimapOpen(!minimapOpen);
             }}
           />
@@ -539,7 +551,7 @@ export default function HighwayPlanner({ running, guideTitle, onCloseGuide }) {
         <canvas
           ref={canvas}
           role="img"
-          aria-label={`Stockholm driving map. ${controls.selecting ? 'Click or tap an unhatched road to set a destination.' : 'Use Choose destination to select a road.'} Drag to pan, pinch or scroll to zoom, and twist or Shift-drag to rotate.`}
+          aria-label={`Stockholm driving map. ${controls.instruction} Drag to pan, pinch or scroll to zoom, and twist or Shift-drag to rotate.`}
         />
         <nav className="map-camera" aria-label="Map controls">
           <IconButton

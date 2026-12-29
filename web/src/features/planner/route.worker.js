@@ -3,7 +3,12 @@
 import { canFinishOnApproach, roundedTrip, snapRoad } from './city.js';
 import { packSamples } from './mission.js';
 
-self.onmessage = ({ data: { id, departure, destination, join, start, finish } }) => {
+self.onmessage = ({ data: { id, departure, destination, join, start, finish, teleport } }) => {
+  if (teleport) {
+    const trip = roundedTrip(teleport, snapRoad(destination, 12));
+    self.postMessage({ id, trip: trip?.trip });
+    return;
+  }
   if (finish) {
     self.postMessage({ id, update: canFinishOnApproach(departure) ? finish : undefined });
     return;

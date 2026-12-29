@@ -51,15 +51,38 @@ export default function useMissionPlayback(running, draw) {
     router.current = worker;
     return () => worker.terminate();
   }, []);
-  const route = useCallback((end, notify) => {
+  const route = useCallback((selected, teleport, notify) => {
     const clock = playback.current;
     const worker = router.current;
     const id = ++requestId.current;
-    if (end.blocked) {
+    if (selected.blocked) {
       notify(false);
       return;
     }
-    const [x, y] = end.point;
+    const { a, b, point, t, street } = selected;
+    const { kind, name, oneWay, lanes } = street;
+    const location = { a, b, point, t, street: { kind, name, oneWay, lanes } };
+    if (teleport) {
+      const { road } = clock.current;
+      const destination = worldPose(road, road.length, 0, 0, true);
+      worker.onmessage = ({ data }) => {
+        if (data.id !== id || playback.current !== clock || requestId.current !== id) return;
+        if (!data.trip) {
+          notify(false);
+          return;
+        }
+        const frame = initialFrame(0, 'custom', data.trip);
+        setInitial(frame);
+        setState(frame);
+        notify(true);
+      };
+      worker.onerror = () => {
+        if (playback.current === clock && requestId.current === id) notify(false);
+      };
+      worker.postMessage({ id, teleport: location, destination });
+      return;
+    }
+    const [x, y] = point;
     function apply(update) {
       if (playback.current !== clock || requestId.current !== id) return;
       if (!update) {
@@ -141,10 +164,7 @@ export default function useMissionPlayback(running, draw) {
           },
         });
       } else {
-        const { a, b, point, t, street } = end;
-        const { kind, name, oneWay, lanes } = street;
-        const destination = { a, b, point, t, street: { kind, name, oneWay, lanes } };
-        worker.postMessage({ id, departure, destination, start, join });
+        worker.postMessage({ id, departure, destination: location, start, join });
       }
     }
     search();
@@ -157,7 +177,7 @@ export default function useMissionPlayback(running, draw) {
   const { setSelecting } = controls;
 
   useLayoutEffect(() => {
-    if (state.complete) setSelecting(true);
+    if (state.complete) setSelecting((mode) => mode ?? 'destination');
   }, [state.complete, setSelecting]);
 
   useLayoutEffect(() => {
@@ -286,7 +306,7 @@ export default function useMissionPlayback(running, draw) {
 
   function jump(leg, mission = state.road.mission) {
     cancelRoute();
-    controls.setSelecting(false);
+    controls.setSelecting(null);
     controls.follow();
     const frame = initialFrame(leg, mission, mission === 'custom' ? state.road.trip : undefined);
     setInitial(frame);

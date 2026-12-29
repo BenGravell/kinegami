@@ -41,7 +41,7 @@ export default function useMapControls(canvas, paint, playback, onRoute, cancelR
   const [locked, setLocked] = useState(true);
   const [centered, setCentered] = useState(false);
   const [notice, setNotice] = useState('');
-  const [selecting, setSelecting] = useState(false);
+  const [selecting, setSelecting] = useState(null);
   function camera(frame, width, height, intro) {
     const manual = view.current;
     const ego = egoCamera(frame.ego, height, manual?.pose.scale);
@@ -82,15 +82,19 @@ export default function useMapControls(canvas, paint, playback, onRoute, cancelR
     },
     [paint, playback],
   );
-  const toggleDestination = useCallback(() => {
-    if (selecting) cancelRoute();
-    else if (locked && last.current) {
-      const { x, y, angle, scale } = last.current;
-      change({ x, y, angle, scale }, false);
-    }
-    setNotice('');
-    setSelecting(!selecting);
-  }, [selecting, cancelRoute, locked, change]);
+  const toggleSelection = useCallback(
+    (mode) => {
+      const next = selecting === mode ? null : mode;
+      if (selecting) cancelRoute();
+      if (next && locked && last.current) {
+        const { x, y, angle, scale } = last.current;
+        change({ x, y, angle, scale }, false);
+      }
+      setNotice(next === 'teleport' ? 'Choose a road to teleport to' : '');
+      setSelecting(next);
+    },
+    [selecting, cancelRoute, locked, change],
+  );
   const transform = useCallback(
     (from, to, factor, turn = 0) => {
       const c = last.current;
@@ -149,11 +153,11 @@ export default function useMapControls(canvas, paint, playback, onRoute, cancelR
   useLayoutEffect(() => {
     if (!selecting) return;
     function escape(event) {
-      if (event.key === 'Escape' && !event.defaultPrevented) toggleDestination();
+      if (event.key === 'Escape' && !event.defaultPrevented) toggleSelection(null);
     }
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
-  }, [selecting, toggleDestination]);
+  }, [selecting, toggleSelection]);
   useLayoutEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(''), 3500);
@@ -214,21 +218,28 @@ export default function useMapControls(canvas, paint, playback, onRoute, cancelR
     function up(e) {
       if (!pointers.delete(e.pointerId) || drag || !last.current?.selecting) return;
       const c = last.current;
-      const end = snapDestination(
+      const point = snapDestination(
         world(c, ...local(e)),
         (e.pointerType === 'touch' ? 12 : 6) / c.scale,
       );
-      if (!end) {
+      if (!point) {
         setNotice('Choose a point on a road');
         return;
       }
-      onRoute(end, (ok) => {
-        if (ok) setSelecting(false);
-        setNotice(
-          ok
-            ? 'Destination · ' + (end.street.name || 'Selected road')
-            : 'Choose a destination with a route onward',
-        );
+      const teleport = c.selecting === 'teleport';
+      onRoute(point, teleport, (ok) => {
+        if (!ok) {
+          setNotice(
+            teleport
+              ? 'Choose a road with a route to your destination'
+              : 'Choose a destination with a route onward',
+          );
+          return;
+        }
+        setSelecting(null);
+        if (teleport) change(null, true);
+        const label = teleport ? 'Teleported to' : 'Destination';
+        setNotice(label + ' · ' + (point.street.name || 'Selected road'));
       });
     }
     function cancel(e) {
@@ -256,7 +267,11 @@ export default function useMapControls(canvas, paint, playback, onRoute, cancelR
     return () => {
       for (const [type, fn] of Object.entries(events)) surface.removeEventListener(type, fn);
     };
-  }, [canvas, playback, onRoute, transform, rotate]);
+  }, [canvas, playback, onRoute, transform, rotate, change]);
+  const instruction = {
+    destination: 'Click or tap an unhatched road to set a destination.',
+    teleport: 'Click or tap an unhatched road to teleport the car.',
+  };
   return {
     camera,
     locked,
@@ -267,7 +282,8 @@ export default function useMapControls(canvas, paint, playback, onRoute, cancelR
     follow: () => change(null, true),
     notice,
     selecting,
-    toggleDestination,
+    instruction: instruction[selecting] ?? 'Use Choose destination or Teleport to select a road.',
+    toggleSelection,
     setSelecting,
   };
 }
