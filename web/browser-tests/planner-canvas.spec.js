@@ -99,7 +99,6 @@ test('planner layers repaint independently while paused and after resizing', asy
   );
   for (const name of [
     'Scenery',
-    'Grid',
     'Ego',
     'Planned trajectory',
     'Candidate trajectories',
@@ -158,10 +157,8 @@ test('planner layers repaint independently while paused and after resizing', asy
   await expect(page.locator('.highway-visibility-drawer')).toBeVisible();
   await expect(mission).toBeVisible();
   await expect(canvas).toBeVisible();
-  await page
-    .locator('.highway-visibility-drawer')
-    .getByRole('button', { name: 'Grid', exact: true })
-    .click();
+  await expect(drawer.getByRole('button', { name: 'Grid', exact: true })).toHaveCount(0);
+  await drawer.getByRole('button', { name: 'Scenery', exact: true }).click();
   await trigger.click();
   await expect(mission).toBeVisible();
   await play.click();

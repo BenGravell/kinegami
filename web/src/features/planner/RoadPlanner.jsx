@@ -25,7 +25,7 @@ import bankUrl from '../../../../data/models/continuous-speed-bank.json?url';
 import { loadStoryJson } from '../../story/preloadStory.js';
 import { carBodyCenter, carLength, carWidth } from '../../visualization/carSprite.js';
 import { trajectoryHeadings } from '../../visualization/trajectoryPose.js';
-import { drawVehicle, drawWorldGrid, strokePath } from '../../visualization/trajectoryDrawing.js';
+import { drawVehicle, strokePath } from '../../visualization/trajectoryDrawing.js';
 import useMissionPlayback, { accelerationTrailSamples } from './useMissionPlayback.js';
 import {
   drawCrossings,
@@ -201,10 +201,9 @@ const sceneLayers = {
   road: 'Road',
   markings: 'Lane markings',
   city: 'Scenery',
-  grid: 'Grid',
 };
 
-const hiddenByDefault = new Set(['grid', 'candidates', 'infeasible', 'reference']);
+const hiddenByDefault = new Set(['candidates', 'infeasible', 'reference']);
 
 function drawPlanner(ctx, colors, width, height, state, visibility, map, intro, camera, horizon) {
   const { ego, road, actors, car, plan } = state;
@@ -242,7 +241,6 @@ function drawPlanner(ctx, colors, width, height, state, visibility, map, intro, 
     return;
   }
   ctx.globalAlpha = detail;
-  if (visibility.grid) drawWorldGrid(ctx, colors, camera, radius, scale);
   if (visibility.markings && visibility.city) drawCrossings(ctx, camera);
   ctx.globalAlpha = 1;
   if (visibility.guide) drawRouteGuide(ctx, road, ego.station, camera, colors);

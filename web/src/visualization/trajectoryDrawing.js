@@ -50,15 +50,6 @@ export function drawBackdrop(ctx, colors, width, height, scale, originX, originY
   ctx.restore();
 }
 
-export function drawWorldGrid(ctx, colors, center, radius, scale) {
-  drawGrid(ctx, colors, sceneGridSpacing, 1 / scale, {
-    left: center.x - radius,
-    top: center.y - radius,
-    right: center.x + radius,
-    bottom: center.y + radius,
-  });
-}
-
 function drawGrid(ctx, colors, spacing, lineWidth, { left, top, right, bottom }) {
   ctx.save();
   ctx.strokeStyle = colors.secondary;
