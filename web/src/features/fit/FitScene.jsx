@@ -1,6 +1,6 @@
-import histogram from '../../../../data/models/action-error-histogram.json';
+import histogram from '../../../../data/models/position-fits.json';
 import FitPlot from './FitPlot.jsx';
-import ActionPlot from './ActionPlot.jsx';
+import PositionPlot from './PositionPlot.jsx';
 import { Grid, GridSpan } from '@astryxdesign/core/Grid';
 
 function PayloadBits({ payload }) {
@@ -33,7 +33,7 @@ function Coefficients({ values }) {
   const terms = values.length / 2;
   return (
     <section className="fit-coefficients" aria-label="Coefficient values">
-      {['Acceleration', 'Curvature'].map((channel, index) => (
+      {['Forward', 'Lateral'].map((channel, index) => (
         <figure key={channel}>
           <figcaption>{channel}</figcaption>
           <ul aria-label={channel}>
@@ -92,12 +92,11 @@ export default function FitScene({
   id,
   label,
   seconds,
-  actionPlots,
+  positionPlots,
   referencePath,
   path,
   pathBounds,
   progress = 1,
-  frame,
   samples,
   metricLabel,
   metric,
@@ -106,19 +105,12 @@ export default function FitScene({
   error,
   jerk,
   counts,
-  targetCounts = counts,
+  targetCounts,
   jerkCounts,
   targetJerkCounts,
-  histogramMax = Math.max(...histogram.counts.flat()),
-  readout,
-  children,
 }) {
   return (
-    <section
-      className={`fit-scene${frame === undefined ? '' : ' trajectory-demo'}${jerkCounts ? ' fit-scene-comparison' : ''}`}
-      data-scene={id}
-      aria-label={label}
-    >
+    <section className="fit-scene fit-scene-comparison" data-scene={id} aria-label={label}>
       <ul className="fit-legend" aria-label="Plot legend">
         <li>
           <i className="fit-key fit-key-reference" />
@@ -129,16 +121,15 @@ export default function FitScene({
           Modeled
         </li>
       </ul>
-      <section className="fit-charts" aria-label="Action and path charts">
+      <section className="fit-charts" aria-label="Position and path charts">
         <Grid columns={2} gap={2}>
-          {actionPlots.map(({ title, reference, fitted, bounds }) => (
-            <ActionPlot
+          {positionPlots.map(({ title, reference, fitted, bounds }) => (
+            <PositionPlot
               key={title}
               title={title}
               seconds={seconds}
               reference={reference}
               fitted={fitted}
-              frame={frame}
               progress={progress}
               bounds={bounds}
               label={`${title} over ${seconds} seconds. Dashed is recorded, solid is the ${label.toLowerCase()} fit.`}
@@ -146,11 +137,10 @@ export default function FitScene({
           ))}
           <GridSpan columns="full">
             <figure className="fit-position">
-              <figcaption>Path {readout}</figcaption>
+              <figcaption>Path</figcaption>
               <FitPlot
                 reference={referencePath}
                 fitted={path}
-                frame={frame}
                 samples={samples}
                 progress={progress}
                 bounds={pathBounds}
@@ -161,7 +151,6 @@ export default function FitScene({
           </GridSpan>
         </Grid>
       </section>
-      {children}
       <dl className="fit-metrics">
         <section>
           <dt>{metricLabel}</dt>
@@ -169,14 +158,14 @@ export default function FitScene({
         </section>
         <section className="fit-error">
           <dt>Mean position error across all windows</dt>
-          <dd>{(error * 100).toFixed(2)} cm</dd>
+          <dd>
+            {error < 0.001 ? (error * 1000).toFixed(2) + ' mm' : (error * 100).toFixed(2) + ' cm'}
+          </dd>
         </section>
-        {jerk !== undefined && (
-          <section className="fit-jerk">
-            <dt>Mean RMS jerk across all windows</dt>
-            <dd>{jerk.toFixed(2)} m/s³</dd>
-          </section>
-        )}
+        <section className="fit-jerk">
+          <dt>Mean RMS jerk across all windows</dt>
+          <dd>{jerk.toFixed(2)} m/s³</dd>
+        </section>
       </dl>
       <section
         className="fit-histogram"
@@ -187,25 +176,19 @@ export default function FitScene({
         {coefficients && <Coefficients values={coefficients} />}
         {payload && <PayloadBits payload={payload} />}
         <Distribution
-          max={histogramMax}
+          max={histogram.windows}
           counts={counts}
           targetCounts={targetCounts}
-          edges={histogram.edges_m}
-          label={
-            jerkCounts
-              ? 'Mean position error (m)'
-              : `Mean position error (m) across ${histogram.windows.toLocaleString('en-US')} windows`
-          }
+          edges={histogram.edges}
+          label="Mean position error (m)"
         />
-        {jerkCounts && (
-          <Distribution
-            max={histogram.windows}
-            counts={jerkCounts}
-            targetCounts={targetJerkCounts}
-            edges={histogram.jerk.edges}
-            label="RMS jerk (m/s³)"
-          />
-        )}
+        <Distribution
+          max={histogram.windows}
+          counts={jerkCounts}
+          targetCounts={targetJerkCounts}
+          edges={histogram.jerkEdges}
+          label="RMS jerk (m/s³)"
+        />
       </section>
     </section>
   );

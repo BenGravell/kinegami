@@ -13,7 +13,7 @@ import pyarrow.parquet as pq
 
 from scripts import stream_terminal
 from scripts.download_corpus import download
-from scripts.learn_terminal import SHAPES, U, road_windows
+from scripts.learn_terminal import SHAPES, U, coverage, road_windows
 from scripts.pack_terminal import pack
 from scripts.stream_terminal import eligible, shard
 
@@ -54,6 +54,13 @@ def lane(k):
 
 
 class TerminalTests(unittest.TestCase):
+    def test_coverage_requires_one_candidate_within_the_radius_at_every_sample(self):
+        actual = np.zeros((1, 102))
+        candidates = np.zeros((2, 102))
+        candidates[0, 10] = 2
+        candidates[1, 51 + 30] = 3
+        self.assertEqual(coverage(actual, candidates, [1, 2, 2.1])["matches"], [0, 0, 1])
+
     def test_verified_cache_skips_network_and_failed_refresh_preserves_local_file(self):
         manifest = {"tag": "terminal-v1", "files": {"windows": hashlib.sha256(b"ok").hexdigest()}}
         with tempfile.TemporaryDirectory() as tmp, patch("scripts.download_corpus.urlopen") as get:

@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { startMission, stepMission, worldPose } from './mission.js';
 import {
   missionFrame,
@@ -87,10 +86,7 @@ test('the selected trajectory interpolates while ego candidates stay fixed', () 
 });
 
 test('worker payload transfers world paths and preserves selection without the road or rollouts', () => {
-  const bank = JSON.parse(
-    readFileSync(new URL('../../../../data/models/continuous-speed-bank.json', import.meta.url)),
-  );
-  const state = stepMission(bank, startMission(0, 'stockholm'));
+  const state = stepMission(startMission(0, 'stockholm'));
   const frame = missionFrame(state);
   for (const [index, actor] of frame.actors.entries()) {
     const [s, d] = state.plan.predictions[index][0];
@@ -155,20 +151,4 @@ test('all trajectories end at the finish, including a shortened buffered drive',
   assert.equal(stopped.car.y, finish.y);
   assert.equal(stopped.car.lateral, 0.2);
   assert.equal(stopped.plan, undefined);
-});
-
-test('reusing candidate storage leaves the published snapshot and subsequent scores intact', () => {
-  const bank = JSON.parse(
-    readFileSync(new URL('../../../../data/models/continuous-speed-bank.json', import.meta.url)),
-  );
-  const workspace = [];
-  const first = stepMission(bank, startMission(0, 'stockholm'), workspace);
-  const snapshot = missionFrame(first);
-  const original = structuredClone(snapshot);
-  const expected = stepMission(bank, first);
-  const actual = stepMission(bank, first, workspace);
-  assert.equal(first.plan.paths[0].points, actual.plan.paths[0].points);
-  assert.equal(first.plan.paths[0].rollout.speeds, actual.plan.paths[0].rollout.speeds);
-  assert.deepEqual(snapshot, original);
-  assert.deepEqual(actual.plan, expected.plan);
 });

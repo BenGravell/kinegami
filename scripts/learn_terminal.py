@@ -97,9 +97,16 @@ def road_windows(raw, tracks):
             residual = s[-1] - s[0] - 2.5 * (forward[-1] + forward[0])
             if abs(residual) > 10 or abs(dv) > 15:
                 continue
-            yield track_id, start + AV2_FIRST_FRAME, change, dv, residual, skew, s - s[
-                0
-            ] - 5 * U * forward[0], (d - d[0]) * np.sign(shift)
+            yield (
+                track_id,
+                start + AV2_FIRST_FRAME,
+                change,
+                dv,
+                residual,
+                skew,
+                s - s[0] - 5 * U * forward[0],
+                (d - d[0]) * np.sign(shift),
+            )
 
 
 def decode(pairs):
@@ -134,10 +141,15 @@ def cluster(samples, count):
     return np.array([samples[labels == i].mean(axis=0) for i in range(count)])
 
 
-def evaluate(actual, speeds, options, change):
+def candidate_positions(speeds, options, change):
     candidates = decode(np.array([[dv, r, k] for dv, r in speeds for k in options]))
     if not change:
         candidates[:, 51:] = 0
+    return candidates
+
+
+def evaluate(actual, speeds, options, change):
+    candidates = candidate_positions(speeds, options, change)
     errors = []
     for start in range(0, len(actual), 1024):
         test = actual[start : start + 1024]
@@ -152,7 +164,20 @@ def evaluate(actual, speeds, options, change):
     return np.concatenate(errors).mean(axis=0).tolist()
 
 
-def learn(path):
+def coverage(actual, candidates, thresholds):
+    """Count windows with a single candidate strictly inside the radius at all 51 samples."""
+    best = np.full(len(actual), np.inf)
+    for candidate in candidates:
+        delta = (actual - candidate).reshape(-1, 2, 51)
+        peak = np.hypot(delta[:, 0], delta[:, 1]).max(axis=1)
+        np.minimum(best, peak, out=best)
+    return {
+        "windows": len(actual),
+        "matches": np.searchsorted(np.sort(best), thresholds).tolist(),
+    }
+
+
+def learn(path, coverage_path=None):
     table = pq.read_table(path)
     # All overlapping tracks and scenarios in the same AV2 source slice stay together.
     holdout = np.array([int(key[:8], 16) % 5 == 0 for key in table["slice_id"].to_pylist()])
@@ -186,6 +211,18 @@ def learn(path):
         ("learned", skews),
     ]:
         metrics[name] = evaluate(actual[moving], speeds, options, True)
+    if coverage_path is not None:
+        thresholds = np.arange(51) / 10
+        chart = {
+            "thresholds": thresholds.tolist(),
+            "keeping": coverage(
+                actual[~moving], candidate_positions(speeds, [0], False), thresholds
+            ),
+            "changing": coverage(
+                actual[moving], candidate_positions(speeds, skews, True), thresholds
+            ),
+        }
+        coverage_path.write_text(json.dumps(chart, indent=2) + "\n")
     return result, metrics
 
 
@@ -197,8 +234,11 @@ if __name__ == "__main__":
     parser.add_argument(
         "--output", type=Path, default=Path("web/src/features/planner/terminalStates.json")
     )
+    parser.add_argument(
+        "--coverage", type=Path, default=Path("web/src/features/rollout/terminalCoverage.json")
+    )
     args = parser.parse_args()
-    bank, metrics = learn(args.corpus)
+    bank, metrics = learn(args.corpus, args.coverage)
     print(json.dumps(metrics, indent=2))
     print(bank)
     pairs = ",\n".join("    " + json.dumps(pair, allow_nan=False) for pair in bank["longitudinal"])

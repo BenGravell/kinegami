@@ -4,6 +4,9 @@ import { axis, duration } from './quinticAxis.js';
 import { intervalAction, vehicleLimits as limits } from './roadGeometry.js';
 import terminalStates from './terminalStates.json' with { type: 'json' };
 
+export const sampleRate = 10;
+export const frames = duration * sampleRate + 1;
+
 const angle = (v) => Math.atan2(Math.sin(v), Math.cos(v));
 const accelerationLevels = [
   0.5,
@@ -94,9 +97,19 @@ function* lateralTargets(lanes, { laneWidth: width, outerClearance }) {
   }
 }
 
-export function quinticCandidates(bank, ego, road, lanes, geometry) {
-  const hz = bank.sample_rate_hz;
-  if (bank.frames !== duration * hz + 1) return [];
+// The story shows the learned entries on a straight reference, with a
+// full set of timings for each requested lateral displacement.
+export function learnedTrajectories(speed, offsets) {
+  const ego = { x: 0, y: 0, heading: 0, speed };
+  const targets = offsets.map((target) => ({ target, offset: 0 }));
+  return generatePaths(ego, { straight: true }, { roadCenter: () => 0 }, targets, []);
+}
+
+export function quinticCandidates(ego, road, lanes, geometry) {
+  return generatePaths(ego, road, geometry, lateralTargets(lanes, geometry), lanes);
+}
+
+function generatePaths(ego, road, geometry, targets, lanes) {
   const mapped = !!road?.samples;
   const station = ego.station ?? ego.x;
   const line = referenceLine(road, geometry);
@@ -138,10 +151,12 @@ export function quinticCandidates(bank, ego, road, lanes, geometry) {
     return { distance, lateral, speed, delta, rate: speed / scale };
   }
   const limit = road?.limitAt?.(station) ?? geometry.speedLimit;
-  const anchors = [...new Set([forward, limit, 0])].map((speed) => [speed - forward, 0]);
+  const anchors = lanes.length
+    ? [...new Set([forward, limit, 0])].map((speed) => [speed - forward, 0])
+    : [];
   const proposals = [...anchors, ...terminalStates.longitudinal];
   const paths = [];
-  for (const { lane, target, offset } of lateralTargets(lanes, geometry)) {
+  for (const { lane, target, offset } of targets) {
     const settled =
       Math.abs(target - d0) < 1e-6 && Math.abs(lateralSpeed) < 1e-6 && Math.abs(across) < 1e-6;
     const skews = settled ? [0] : terminalStates.skew;
@@ -185,8 +200,8 @@ export function quinticCandidates(bank, ego, road, lanes, geometry) {
     const actions = [];
     let heading = ego.heading;
     let quintic;
-    for (let i = 1; i < bank.frames; i++) {
-      const sample = curve(i / hz);
+    for (let i = 1; i < frames; i++) {
+      const sample = curve(i / sampleRate);
       const { s, d, distance } = sample;
       const frame = sample.frame ?? line(s.p);
       const scale = frame.length - d.p * frame.turn;
@@ -194,7 +209,7 @@ export function quinticCandidates(bank, ego, road, lanes, geometry) {
       const vx = scale * s.v * frame.cos - d.v * frame.sin;
       const vy = scale * s.v * frame.sin + d.v * frame.cos;
       const speed = Math.hypot(vx, vy);
-      if (constantAcceleration !== null && i === bank.frames - 1) {
+      if (constantAcceleration !== null && i === frames - 1) {
         terminal = { distance, lateral: d.p, speed };
         lane = lanes.reduce((nearest, candidate) =>
           Math.abs(d.p - (candidate * geometry.laneWidth) / 2) <
@@ -205,7 +220,7 @@ export function quinticCandidates(bank, ego, road, lanes, geometry) {
       }
       const next = speed < 1e-6 ? heading : Math.atan2(vy, vx);
       const turn = angle(next - heading);
-      const action = intervalAction(speeds[i - 1], speed, turn, hz);
+      const action = intervalAction(speeds[i - 1], speed, turn, sampleRate);
       if (
         action.acceleration < -limits.braking - 1e-6 ||
         action.acceleration > limits.acceleration + 1e-6 ||

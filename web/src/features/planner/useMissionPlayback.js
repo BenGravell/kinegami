@@ -1,3 +1,4 @@
+import { sampleRate } from './quinticPlanner.js';
 import useMapControls from './useMapControls.js';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { prepareCanvas } from '../../visualization/useSceneCanvas.js';
@@ -34,12 +35,10 @@ function preparePlan(plan) {
 
 export const accelerationTrailSamples = 25;
 
-export default function useMissionPlayback(bank, running, draw) {
+export default function useMissionPlayback(running, draw) {
   const [initial, setInitial] = useState(initialFrame);
   const [state, setState] = useState(initial);
   const [failed, setFailed] = useState(false);
-  const plannerRef = useRef('legendre');
-  const [planner, updatePlanner] = useState('legendre');
   const canvas = useRef(null);
   const paint = useRef(null);
   const playback = useRef(null);
@@ -222,21 +221,12 @@ export default function useMissionPlayback(bank, running, draw) {
       } else clock.queued = data;
     };
     worker.postMessage({
-      bank,
-      planner: plannerRef.current,
       leg: initial.leg,
       mission: initial.road.mission,
       trip: initial.road.trip,
     });
     return () => worker.terminate();
-  }, [initial, bank]);
-
-  function setPlanner(value) {
-    if (!value) return;
-    plannerRef.current = value;
-    updatePlanner(value);
-    playback.current.worker.postMessage({ planner: value });
-  }
+  }, [initial]);
 
   useLayoutEffect(() => {
     camera.current = controls.camera;
@@ -254,15 +244,13 @@ export default function useMissionPlayback(bank, running, draw) {
     let request, last;
     function tick(now) {
       const elapsed =
-        last === undefined
-          ? 0
-          : Math.min(clock.intro < 1 ? 100 : 1000 / bank.sample_rate_hz, now - last);
+        last === undefined ? 0 : Math.min(clock.intro < 1 ? 100 : 1000 / sampleRate, now - last);
       last = now;
       if (clock.intro < 1) {
         clock.intro = Math.min(1, clock.intro + elapsed / 2200);
         paint.current?.();
       } else if (clock.next) {
-        clock.fraction += (elapsed * bank.sample_rate_hz) / 1000;
+        clock.fraction += (elapsed * sampleRate) / 1000;
         if (clock.fraction >= 1 - 1e-8) {
           const { ego, accelerationTrail } = clock.current;
           clock.current = clock.next;
@@ -285,7 +273,7 @@ export default function useMissionPlayback(bank, running, draw) {
     }
     request = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(request);
-  }, [running, initial, bank, failed]);
+  }, [running, initial, failed]);
 
   function jump(leg, mission = state.road.mission) {
     cancelRoute();
@@ -295,5 +283,5 @@ export default function useMissionPlayback(bank, running, draw) {
     setInitial(frame);
     setState(frame);
   }
-  return { state, canvas, jump, failed, controls, planner, setPlanner };
+  return { state, canvas, jump, failed, controls };
 }

@@ -86,26 +86,20 @@ test('partial one-way segments take a detour in reverse and can finish a short d
   assert.equal(trip.segments[0].lanes, 3);
   assert.ok(routeTrip(b, a).segments.length > 1);
   assert.equal(routeTrip(a, a), null);
-  const bank = JSON.parse(
-    readFileSync(new URL('../../../../data/models/continuous-speed-bank.json', import.meta.url)),
-  );
   let state = startMission(0, 'custom', trip);
   assert.equal(state.road.samples[0].lanes, 3);
-  for (let i = 0; i < 30 && !state.complete; i++) state = stepMission(bank, state);
+  for (let i = 0; i < 30 && !state.complete; i++) state = stepMission(state);
   assert.ok(state.complete);
   assert.ok(!state.collision);
 });
 
 test('live reroutes preserve the car, camera lookahead, traffic and clock across repeated changes', () => {
-  const bank = JSON.parse(
-    readFileSync(new URL('../../../../data/models/continuous-speed-bank.json', import.meta.url)),
-  );
   for (const leg of [0, 3, 6, 11]) {
     let state = startMission(leg);
     state.traffic.forEach((car, i) => {
       car.id = i;
     });
-    for (let i = 0; i < 8; i++) state = stepMission(bank, state);
+    for (let i = 0; i < 8; i++) state = stepMission(state);
     for (const [x, y] of [
       [2000, -2750],
       [3300, -6900],
@@ -136,7 +130,7 @@ test('live reroutes preserve the car, camera lookahead, traffic and clock across
       const span = 5 + ego.speed * 0.45;
       for (const s of [ego.station - span, ego.station + span * 1.65])
         assert.deepEqual(worldPose(road, s, 0, 0, true), worldPose(redirected.road, s, 0, 0, true));
-      state = stepMission(bank, redirected);
+      state = stepMission(redirected);
       const next = missionFrame(state);
       assert.ok(next.time > before.time);
       assert.ok(Math.abs(next.ego.speed - before.ego.speed) < 2);

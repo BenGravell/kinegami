@@ -1,93 +1,11 @@
-import { loadStoryJson } from '../../story/preloadStory.js';
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Button } from '@astryxdesign/core/Button';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Slider } from '@astryxdesign/core/Slider';
-import continuousUrl from '../../../../data/models/continuous-speed-bank.json?url';
-import readmeUrl from '../../../../data/models/action-bundle-README.md?url';
-import decoderUrl from '../../../../data/models/action_decoder.py?url';
-import { actionBundleFiles } from './actionBundle.js';
-import { continuousSpeedCoefficients } from '../../model/continuousSpeed.js';
-import { rolloutCoefficients } from '../../model/rollout.js';
 import { trajectoryPose } from '../../visualization/trajectoryPose.js';
 import { carCenterOffset, carSprite } from '../../visualization/carSprite.js';
-import RolloutCoverage from './RolloutCoverage.jsx';
-
-// Cover all available candidate counts and starting speeds on the same scale.
-const plotBounds = [-30, -40, 170, 50];
-
-function DownloadIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
-      <path
-        d="M12 3v12m-4-4 4 4 4-4M5 17v3h14v-3"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function ActionBundle({ bank }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  async function downloadBundle() {
-    setBusy(true);
-    setError('');
-    try {
-      const [{ default: JSZip }, ...responses] = await Promise.all([
-        import('jszip'),
-        fetch(readmeUrl),
-        fetch(decoderUrl),
-      ]);
-      if (responses.some((response) => !response.ok))
-        throw new Error('Could not load bundle files.');
-      const [readme, decoder] = await Promise.all(
-        responses.map((response) => response.arrayBuffer()),
-      );
-      const zip = new JSZip();
-      for (const [name, content] of Object.entries(actionBundleFiles(bank)))
-        zip.file(name, content);
-      zip.file('README.md', readme);
-      zip.file('action_decoder.py', decoder);
-      const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/zip' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'continuous-speed-action-bundle.zip';
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch {
-      setError('Unable to generate the ZIP. Please try again.');
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <div className="candidate-links">
-      <Button
-        label={busy ? 'Generating ZIP…' : 'Download Action Model (.zip)'}
-        icon={<DownloadIcon />}
-        onClick={downloadBundle}
-        isLoading={busy}
-      />
-      {error && <p role="alert">{error}</p>}
-    </div>
-  );
-}
-
-function project(bank, coefficients, initialSpeed) {
-  return coefficients.map((row) => {
-    const result = rolloutCoefficients(bank, row, initialSpeed);
-    const points = result.points.map(([x, y]) => [x, -y]);
-    return {
-      points,
-      headings: result.headings.map((heading) => -heading),
-      d: `M ${points.map(([px, py]) => `${px.toFixed(3)},${py.toFixed(3)}`).join(' L ')}`,
-    };
-  });
-}
+import { learnedTrajectories } from '../planner/quinticPlanner.js';
+import { duration } from '../planner/quinticAxis.js';
+import { laneWidth } from '../planner/roadPlanner.js';
+import terminalStates from '../planner/terminalStates.json' with { type: 'json' };
 
 function MovingCandidates({ paths, duration }) {
   const motionRef = useRef(null);
@@ -146,53 +64,36 @@ function MovingCandidates({ paths, duration }) {
   );
 }
 
-function Dictionary({ bank }) {
-  const levels = [...bank.levels].sort((a, b) => a - b);
-  const [count, setCount] = useState(levels.includes(256) ? 256 : levels[levels.length - 1]);
-  const [speed, setSpeed] = useState(10);
-  const clipId = useId();
-  const coefficients = useMemo(
-    () => continuousSpeedCoefficients(bank, speed, count),
-    [bank, speed, count],
-  );
+export default function RolloutDictionary() {
+  const [speed, setSpeed] = useState(12);
+  const [lane, setLane] = useState(1);
+  const grid = useId();
   const paths = useMemo(
     () =>
-      project(bank, coefficients, speed).filter(({ points }) => points[points.length - 1][1] <= 0),
-    [bank, coefficients, speed],
+      learnedTrajectories(speed, [lane * laneWidth]).map(({ points, rollout, terminal, skew }) => ({
+        points: points.map(([x, y]) => [x, -y]),
+        headings: rollout.headings.map((heading) => -heading),
+        terminal,
+        skew,
+      })),
+    [speed, lane],
   );
-  const duration = (bank.frames - 1) / bank.sample_rate_hz;
-  const score = bank.coverage_scores[count];
+  const distance = Math.max(20, ...paths.map(({ terminal }) => terminal.distance));
+  const width = Math.ceil((distance + 6) / 10) * 10;
+  const height = Math.max(16, width / 3);
+  const y = -height / 2 - (lane * laneWidth) / 2;
+  const timings = ['Later', 'Even', 'Earlier'];
+
   return (
-    <section className="primitive-panel" aria-label="Candidate paths and corpus coverage">
-      <section className="candidate-count">
-        <section className="playback-slider">
-          <Slider
-            label="Dictionary size"
-            min={0}
-            max={levels.length - 1}
-            step={1}
-            marks={levels.map((_, index) => ({ value: index }))}
-            value={levels.indexOf(count)}
-            onChange={(index) => setCount(levels[index])}
-            valueDisplay="none"
-            formatValue={(index) => `${levels[index]}`}
-          />
-        </section>
-        <output className="playback-time candidate-count-value">{count}</output>
-      </section>
-      <RolloutCoverage
-        size={count}
-        score={score}
-        errorThreshold={bank.max_path_error_threshold_m}
-      />
+    <section className="primitive-panel" aria-label="Skewed quintic trajectories">
       <section className="candidate-speed">
         <section className="playback-slider">
           <Slider
             label="Initial speed"
-            min={0}
+            min={2}
             max={20}
             step={2}
-            marks={Array.from({ length: 11 }, (_, index) => ({ value: index * 2 }))}
+            marks={Array.from({ length: 10 }, (_, index) => ({ value: index * 2 + 2 }))}
             value={speed}
             onChange={setSpeed}
             valueDisplay="none"
@@ -201,75 +102,101 @@ function Dictionary({ bank }) {
         </section>
         <output className="playback-time candidate-speed-value">{speed} m/s</output>
       </section>
+      <section className="candidate-count">
+        <section className="playback-slider">
+          <Slider
+            label="Lateral displacement"
+            min={-1}
+            max={1}
+            step={1}
+            marks={[-1, 0, 1].map((value) => ({ value }))}
+            value={lane}
+            onChange={setLane}
+            valueDisplay="none"
+            formatValue={(v) => (v === 0 ? 'Straight' : v > 0 ? 'Left' : 'Right')}
+          />
+        </section>
+        <output className="playback-time candidate-speed-value">
+          {lane === 0 ? 'Straight' : lane > 0 ? 'Left' : 'Right'}
+        </output>
+      </section>
       <figure className="bank-plot">
         <svg
           role="img"
-          aria-label="Candidate paths ending on the left, viewed from above"
-          viewBox={plotBounds.join(' ')}
-          preserveAspectRatio="xMidYMid meet"
+          aria-label="Five-second candidate paths viewed from above"
+          viewBox={[-5, y, width, height].join(' ')}
         >
           <defs>
-            <clipPath id={clipId}>
-              <rect
-                x={plotBounds[0]}
-                y={plotBounds[1]}
-                width={plotBounds[2]}
-                height={plotBounds[3]}
-              />
-            </clipPath>
-            <pattern id="bank-grid" width="10" height="10" patternUnits="userSpaceOnUse">
+            <pattern id={grid} width="10" height={laneWidth} patternUnits="userSpaceOnUse">
               <path
-                d="M 0 10 V 0 H 10"
+                d={`M 0 ${laneWidth / 2} H 10 M 0 0 V ${laneWidth}`}
                 fill="none"
                 stroke="var(--color-border)"
                 vectorEffect="non-scaling-stroke"
               />
             </pattern>
           </defs>
-          <rect
-            x={plotBounds[0]}
-            y={plotBounds[1]}
-            width={plotBounds[2]}
-            height={plotBounds[3]}
-            fill="url(#bank-grid)"
-          />
-          <g clipPath={`url(#${clipId})`}>
-            {paths.map((path, i) => (
-              <path
-                key={i}
-                d={path.d}
-                stroke="var(--color-text-secondary)"
-                opacity={count > 64 ? 0.16 : 0.4}
-                fill="none"
-                vectorEffect="non-scaling-stroke"
-              />
-            ))}
-          </g>
+          <rect x="-5" y={y} width={width} height={height} fill={`url(#${grid})`} />
+          {paths.map(({ points, terminal, skew }, i) => (
+            <polyline
+              key={i}
+              points={points.map((point) => point.join(',')).join(' ')}
+              stroke="var(--color-text-secondary)"
+              opacity={0.55}
+              fill="none"
+              vectorEffect="non-scaling-stroke"
+            >
+              <title>
+                {terminal.distance.toFixed(1)} m at {terminal.speed.toFixed(1)} m/s, skew {skew}
+              </title>
+            </polyline>
+          ))}
           <circle cx="0" cy="0" r=".45" fill="currentColor" />
-          <g className="bank-motion" clipPath={`url(#${clipId})`}>
+          <g className="bank-motion">
             <MovingCandidates paths={paths} duration={duration} />
           </g>
         </svg>
+        <figcaption>
+          {paths.length} feasible paths over {duration} seconds. Grid spacing {laneWidth} m across
+          lanes and 10 m along the road. <a href="#planning/coverage">See coverage</a>
+        </figcaption>
       </figure>
-      <ActionBundle bank={bank} />
+      {lane !== 0 && (
+        <section className="timing-plot" aria-label="Lane change timings">
+          {terminalStates.skew.map((skew, i) => {
+            const path = paths.find((candidate) => candidate.skew === skew);
+            if (!path) return null;
+            return (
+              <figure key={skew}>
+                <figcaption>
+                  {timings[i]} ({skew})
+                </figcaption>
+                <svg
+                  role="img"
+                  aria-label={timings[i] + ' lane change over five seconds'}
+                  viewBox="0 0 50 20"
+                  preserveAspectRatio="none"
+                >
+                  <path
+                    d="M 0 1 H 50 M 0 19 H 50 M 25 1 V 19"
+                    stroke="var(--color-border)"
+                    fill="none"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                  <polyline
+                    points={path.points
+                      .map(([, lateral], t) => `${t},${19 + (18 * lateral) / (lane * laneWidth)}`)
+                      .join(' ')}
+                    fill="none"
+                    stroke="var(--color-text-accent)"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                </svg>
+              </figure>
+            );
+          })}
+        </section>
+      )}
     </section>
   );
-}
-
-export default function RolloutDictionary() {
-  const [bank, setBank] = useState(null);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    const controller = new AbortController();
-    loadStoryJson(continuousUrl)
-      .then((data) => {
-        if (!controller.signal.aborted) setBank(data);
-      })
-      .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
-      });
-    return () => controller.abort();
-  }, []);
-  if (error) return <p role="alert">{error}</p>;
-  return bank ? <Dictionary bank={bank} /> : <p role="status">Loading candidate paths…</p>;
 }

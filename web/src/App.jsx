@@ -6,7 +6,6 @@ import { TopNav, TopNavItem } from '@astryxdesign/core/TopNav';
 import { ArrowLeft, ArrowRight, Info, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import ActionRepresentationFigure from './features/story/ActionRepresentationFigure.jsx';
-import SamplingFigure, { SamplingExplanation } from './features/story/SamplingFigure.jsx';
 import TrajectoryFigure from './features/fit/TrajectoryFigure.jsx';
 import CoverTrajectories from './features/story/CoverTrajectories.jsx';
 import HighwayAbout from './features/planner/HighwayAbout.jsx';
@@ -17,8 +16,8 @@ import { cubicBeats } from './features/story/cubicBeats.js';
 import FitSceneIntro from './features/fit/FitSceneIntro.jsx';
 
 const CorpusExplorer = lazy(() => import('./features/corpus/CorpusExplorer.jsx'));
-const PrimitiveExplorer = lazy(() => import('./features/fit/PrimitiveExplorer.jsx'));
 const RolloutDictionary = lazy(() => import('./features/rollout/RolloutDictionary.jsx'));
+const DictionaryCoverage = lazy(() => import('./features/rollout/DictionaryCoverage.jsx'));
 const HighwayPlanner = lazy(() => import('./features/planner/RoadPlanner.jsx'));
 
 class FigureBoundary extends Component {
@@ -43,19 +42,19 @@ class FigureBoundary extends Component {
 
 const chapterBeats = {
   'car-drive': actionBeats.slice(0, 1),
-  'action-representation': actionBeats.slice(1, -1),
-  'good-representation': actionBeats.slice(-1),
+  'action-representation': actionBeats.slice(1),
   cubics: cubicBeats,
+  planning: [{ id: 'model' }, { id: 'coverage' }],
 };
 
 const dictionaryExplanations = [
   {
     title: 'Building the dictionary',
-    text: 'We use k-means to group similar trajectories from the dataset, then fit cubics for the acceleration and curvature of each group’s representative. Together, these form a dictionary of action profiles that capture a wide range of driving. We repeat the process for each dictionary size.',
+    text: 'K-means groups similar paths along the lane. Each of the 12 groups gives us a typical change in speed and a distance adjustment. That adjustment measures how far the car travels beyond or short of the distance predicted by constant acceleration.',
   },
   {
-    title: 'Adjusting for initial speed',
-    text: 'An initial-speed modifier lets us reuse the same action profiles at different starting speeds, making turns gentler as speed increases. Traction at the tire-road interface limits lateral acceleration, which is the product of speed squared and curvature. We therefore scale curvature inversely with the square of the initial speed, with a smooth curvature limit at low speeds to reflect the finite steering range.',
+    title: 'Timing a lane change',
+    text: 'We fit a timing parameter called skew to each recorded lane change. We keep the lower and upper quartiles for later and earlier moves, plus zero for a symmetric move. Combining these three timings with the 12 pairs gives 36 ways to change lanes.',
   },
 ];
 
@@ -88,25 +87,16 @@ const chapters = [
     title: 'Representing a Trajectory',
   },
   {
-    id: 'good-representation',
-    title: 'What Makes a Good Representation?',
-  },
-  {
     id: 'cubics',
-    label: 'Action polynomials',
+    label: 'Position polynomials',
     title: 'Finding Lagom',
   },
   {
     id: 'planning',
     label: 'Motion planning',
     title: 'Writing a Dictionary',
-    introduction: (
-      <>
-        With cubic action polynomials, we can describe five seconds of driving using just eight
-        numbers. The next step is to give a motion planner a small set of action profiles to choose
-        from.
-      </>
-    ),
+    introduction:
+      'Which five-second paths should the planner try? We learn a dictionary of skewed quintics from Argoverse 2 drives.',
   },
   {
     id: 'highway',
@@ -120,7 +110,11 @@ const chapters = [
 function readRoute() {
   const [route, beat] = window.location.hash.slice(1).split('/');
   const id =
-    route === 'action-representation' && beat === 'polynomials' ? 'good-representation' : route;
+    route === 'good-representation' ||
+    (route === 'action-representation' &&
+      ['actionSamples', 'maneuver', 'polynomials'].includes(beat))
+      ? 'cubics'
+      : route;
   const page = chapters.some((chapter) => chapter.id === id) ? id : chapters[0].id;
   return {
     page,
@@ -144,16 +138,9 @@ export default function App() {
   const previous = chapters[index - 1];
   const next = chapters[index + 1];
   const cover = page === 'cover';
-  const actionRepresentation = ['action-representation', 'good-representation'].includes(page);
-  const cubicScene = page === 'cubics' ? cubicBeats[beat] : null;
   const scenes = chapterBeats[page];
-  const ActionFigure = {
-    representations: TrajectoryFigure,
-    xyPolynomial: TrajectoryFigure,
-    actionSamples: TrajectoryFigure,
-    maneuver: TrajectoryFigure,
-    polynomials: SamplingFigure,
-  }[scenes?.[beat]?.id];
+  const coverage = page === 'planning' && scenes[beat].id === 'coverage';
+  const fitScene = page === 'cubics' || page === 'action-representation' ? scenes[beat] : null;
   const nextBeat = scenes?.[beat + 1];
   const previousBeat = scenes?.[beat - 1];
   const lastPreviousBeat = chapterBeats[previous?.id]?.at(-1);
@@ -332,47 +319,9 @@ export default function App() {
             </h1>
           </ActionRepresentationFigure>
         </section>
-      ) : actionRepresentation ? (
-        <section
-          className={`story-spread story-action-representation action-scene-${scenes[beat].id}${scenes[beat].model ? ' story-fit' : ''}`}
-          aria-labelledby="chapter-title"
-        >
-          <header className="story-intro">
-            <h1 id="chapter-title" tabIndex={-1} ref={heading}>
-              {chapter.title}
-            </h1>
-            {scenes[beat].model ? (
-              <FitSceneIntro
-                scenes={scenes.filter((scene) => scene.model)}
-                activeId={scenes[beat].id}
-                label="Trajectory representation"
-                showTagline={false}
-              />
-            ) : (
-              <section
-                className="story-prose action-representation-prose"
-                aria-label="Chapter prose"
-              >
-                {scenes.map((scene, index) => (
-                  <section key={scene.id} aria-hidden={index !== beat}>
-                    {scene.title !== chapter.title && <h2>{scene.title}</h2>}
-                    <p>{scene.introduction}</p>
-                    {scene.id === 'polynomials' && <SamplingExplanation />}
-                  </section>
-                ))}
-              </section>
-            )}
-          </header>
-          <section
-            className="story-evidence"
-            aria-label="Trajectory representation interactive figure"
-          >
-            <ActionFigure scene={scenes[beat]} />
-          </section>
-        </section>
       ) : (
         <section
-          className={`story-spread${dataset ? ' story-paths' : cubicScene ? ' story-cubics story-fit' : page === 'highway' ? ' story-road' : ''}`}
+          className={`story-spread${dataset ? ' story-paths' : fitScene ? ' story-fit' : page === 'highway' ? ' story-road' : ''}`}
           aria-labelledby="chapter-title"
         >
           <header className="story-intro">
@@ -397,18 +346,32 @@ export default function App() {
                 </Popover>
               )}
             </h1>
-            {cubicScene ? (
+            {fitScene ? (
               <FitSceneIntro
-                scenes={cubicBeats}
-                activeId={cubicScene.id}
-                label="Action model"
+                scenes={scenes}
+                activeId={fitScene.id}
+                label="Trajectory representation"
+                showTagline={page === 'cubics'}
                 proseRef={prose}
               />
             ) : (
               page !== 'highway' && (
                 <section className="story-prose" aria-label="Chapter prose" ref={prose}>
-                  <p className="story-lead">{chapter.introduction}</p>
+                  <p className="story-lead">
+                    {coverage
+                      ? 'How often does one candidate stay close to the recorded path for all five seconds?'
+                      : chapter.introduction}
+                  </p>
+                  {coverage && (
+                    <p className="story-lead">
+                      We held out 90,230 driving windows. Each candidate starts at the recorded
+                      speed. A match requires its position error to stay below the selected limit at
+                      all 51 samples. We compare 12 paths for lane keeping and 36 for a lane change,
+                      before applying vehicle limits.
+                    </p>
+                  )}
                   {page === 'planning' &&
+                    !coverage &&
                     dictionaryExplanations.map(({ title, text }) => (
                       <div className="dictionary-explanation" key={title}>
                         <p className="dictionary-explanation-full">{text}</p>
@@ -437,8 +400,8 @@ export default function App() {
                     onFinish={finishPlayback}
                   />
                 )}
-                {cubicScene && <PrimitiveExplorer scene={cubicScene} beat={beat} />}
-                {page === 'planning' && <RolloutDictionary key={playbackRun} />}
+                {fitScene && <TrajectoryFigure scene={fitScene} />}
+                {page === 'planning' && (coverage ? <DictionaryCoverage /> : <RolloutDictionary />)}
                 {page === 'highway' && <HighwayPlanner key={playbackRun} running={playing} />}
               </Suspense>
             </FigureBoundary>

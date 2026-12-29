@@ -33,7 +33,7 @@ test('Kinematics keeps the instrument surface and ink across system preferences'
   expect(await heading.screenshot()).toEqual(lightHeading);
 });
 
-test('move through four representations to storage and Finding Lagom', async ({ page }) => {
+test('move through both position representations to Finding Lagom', async ({ page }) => {
   for (const [width, height] of [
     [320, 568],
     [390, 800],
@@ -65,11 +65,11 @@ test('move through four representations to storage and Finding Lagom', async ({ 
     for (const chart of await demo.locator('.fit-histogram svg').all()) {
       await expect(chart).toBeInViewport();
     }
-    const [acceleration, curvature, map] = await demo
+    const [forward, lateral, map] = await demo
       .locator('canvas')
       .evaluateAll((plots) => plots.map((plot) => plot.getBoundingClientRect().toJSON()));
-    expect(curvature.left).toBeGreaterThanOrEqual(acceleration.right);
-    expect(map.top).toBeGreaterThanOrEqual(curvature.bottom);
+    expect(lateral.left).toBeGreaterThanOrEqual(forward.right);
+    expect(map.top).toBeGreaterThanOrEqual(lateral.bottom);
     expect(map.height).toBeGreaterThan(50);
     await expect(page.getByRole('slider', { name: 'Time in seconds' })).toHaveCount(0);
     await page.locator('.story-next').click();
@@ -77,56 +77,13 @@ test('move through four representations to storage and Finding Lagom', async ({ 
     patterns.push(await payloadPattern());
     await expect(path).toHaveCSS('color', ink);
     await page.locator('.story-next').click();
-    await expect(page).toHaveURL(/\/actionSamples$/);
-    await expect(path).toHaveCSS('color', ink);
-    await expect(path).toBeInViewport({ ratio: 0.99 });
-    await expect(page.locator('.fit-scene .fit-legend li')).toHaveText(['Recorded', 'Modeled']);
-    await expect(demo.locator('.fit-metrics dd').first()).toHaveText('32 bytes');
-    await expect(demo.locator('.fit-error dd')).toHaveText('9.59 cm');
-    patterns.push(await payloadPattern());
-    await page.locator('.story-next').click();
-    await expect(page.locator('.fit-scene')).toContainText('2.47 cm');
-    patterns.push(await payloadPattern());
-    expect(new Set(patterns).size).toBe(4);
-    await expect(path).toHaveCSS('color', ink);
-    await page.locator('.story-next').click();
-    await expect(page).toHaveURL(/#good-representation(?:\/polynomials)?$/);
-    const plot = page.locator('.payload-plot');
-    await expect(plot.locator('.plot-title')).toHaveText([
-      'Mean position error across all windows',
-      'Mean RMS jerk across all windows (m/s³)',
-      'Payload size (bytes)',
-    ]);
-    await expect(page.locator('.payload-scrubber output')).toHaveText('32 bytes');
-    await expect(plot.locator('.payload-focus')).toHaveCount(8);
-    const jerk = plot.locator('aside .polynomial bdi').last();
-    await expect(jerk).toHaveText(/m\/s³$/);
-    const cubicJerk = await jerk.textContent();
-    const markers = plot.locator('.payload-focus');
-    const checkSharedAxis = async () => {
-      const xs = await markers.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('cx')));
-      expect(new Set(xs).size).toBe(1);
-    };
-    await checkSharedAxis();
-    await expect(plot.locator('aside .xyPolynomial')).toContainText('1.38 cm');
-    await expect(plot.locator('aside .sampled')).toContainText('Action samples');
-    await expect(plot.locator('aside .sampled')).toContainText('9.59 cm');
-    await expect(plot.locator('aside .polynomial')).toBeInViewport();
-    await page.getByRole('slider').press('Home');
-    await expect(jerk).not.toHaveText(cubicJerk);
-    await checkSharedAxis();
-    await expect(plot.locator('aside .polynomial')).toContainText('22.26 cm');
-    await page.locator('.sampling-explanation summary').click();
-    await expect(page.locator('.sampling-explanation')).toContainText('IEEE 754 binary32');
-    await expect(page.locator('.sampling-explanation summary')).toBeInViewport();
-    await page.locator('.sampling-explanation summary').click();
-    await page.locator('.story-next').click();
     await expect(page).toHaveURL(/#cubics$/);
     await expect(page.locator('.fit-scene')).toBeVisible();
     await expect(page.locator('.fit-position canvas')).toHaveCSS('color', ink);
+    expect(new Set(patterns).size).toBe(2);
     await page.locator('.story-previous').click();
-    await expect(page).toHaveURL(/#good-representation(?:\/polynomials)?$/);
-    await expect(plot.locator('aside')).toContainText('2.47 cm');
+    await expect(page).toHaveURL(/#action-representation\/xyPolynomial$/);
+    await expect(page.locator('.fit-error dd')).toHaveText('1.38 cm');
   }
 });
 
@@ -155,21 +112,6 @@ test('playback pauses and comparison pages wait for manual navigation', async ({
   await expect(page).toHaveURL(/\/xyPolynomial$/);
   await page.clock.fastForward(5700);
   await expect(page).toHaveURL(/\/xyPolynomial$/);
-  await page.locator('.story-next').click();
-  await expect(page).toHaveURL(/\/actionSamples$/);
-  await page.clock.fastForward(900);
-  await expect(page.locator('.fit-scene')).toContainText('9.59 cm');
-  await page.clock.fastForward(5700);
-  await expect(page).toHaveURL(/\/actionSamples$/);
-  await page.locator('.story-next').click();
-  await expect(page).toHaveURL(/\/maneuver$/);
-  await expect(page.locator('.fit-scene')).toBeVisible();
-  await page.clock.fastForward(5700);
-  await expect(page).toHaveURL(/\/maneuver$/);
-  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
-  await page.locator('.story-next').click();
-  await expect(page).toHaveURL(/#good-representation$/);
-  await expect(page.locator('.payload-plot')).toBeVisible();
   await page.locator('.story-next').click();
   await expect(page).toHaveURL(/#cubics$/);
   await expect(page.locator('.fit-scene')).toBeVisible();
@@ -215,14 +157,12 @@ test('detail pages roll metrics and morph all three plots together', async ({ pa
     expect(mid[i] !== before[i] && mid[i] !== after[i]).toBe(true);
   }
   await page.evaluate(() => {
-    location.hash = '#action-representation/actionSamples';
+    location.hash = '#action-representation/representations';
   });
-  await expect(page.locator('.fit-scene')).toHaveAttribute('data-scene', 'actionSamples');
   await page.clock.runFor(200);
   await page.evaluate(() => {
-    location.hash = '#action-representation/maneuver';
+    location.hash = '#action-representation/xyPolynomial';
   });
-  await expect(page.locator('.fit-scene')).toHaveAttribute('data-scene', 'maneuver');
   await page.clock.runFor(900);
-  await expect(metric).toHaveText('2.47 cm');
+  await expect(metric).toHaveText('1.38 cm');
 });

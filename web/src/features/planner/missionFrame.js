@@ -1,7 +1,7 @@
 import { stopAtDestination, worldPose } from './mission.js';
 import { trafficPose, crossingTraffic } from './roadPlanner.js';
 
-// Keep functions, the route graph and the rollout bank in the worker.
+// Keep functions, the route graph and candidate paths in the worker.
 export function missionFrame({ road, traffic, ego, plan, time, distance, complete }) {
   const pose = ({ x, y, heading, world }) => world ?? worldPose(road, x, y, heading);
   const actors = [

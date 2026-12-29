@@ -1,6 +1,4 @@
 import { pathsUrl } from 'virtual:story-corpus';
-import reportUrl from '../../../data/models/action-primitives.json?url';
-import continuousUrl from '../../../data/models/continuous-speed-bank.json?url';
 import rasterUrl from '../assets/story-raster.png';
 import { loadPackedStoryPaths } from '../features/corpus/packedStoryPaths.js';
 const jsonLoads = new Map();
@@ -39,10 +37,7 @@ export async function preloadStory() {
         image.onerror = reject;
         image.src = rasterUrl;
       }),
-    () => import('../features/fit/PrimitiveExplorer.jsx'),
-    () => loadStoryJson(reportUrl),
     () => import('../features/rollout/RolloutDictionary.jsx'),
-    () => loadStoryJson(continuousUrl),
   ];
   for (const step of steps) {
     try {

@@ -65,10 +65,6 @@ export default function HighwayAbout() {
         className="highway-details"
       >
         <Text as="p" display="block" type="body">
-          Choose a planner in Scene visibility. Legendre learns acceleration and steering from
-          recorded drives. Frenet cubic tries a grid of final speeds and positions.
-        </Text>
-        <Text as="p" display="block" type="body">
           Skewed quintic chooses a finishing position and speed along the road in Frenet
           coordinates. It fits separate five-second curves for progress and lateral offset along a
           smoothed road reference. The planner uses 12 learned speed and distance pairs and three
@@ -78,7 +74,7 @@ export default function HighwayAbout() {
           compete on score.
         </Text>
         <Text as="p" display="block" type="body">
-          Each planner selects the highest-scoring path that passes both road and traffic checks. If
+          The planner selects the highest-scoring path that passes both road and traffic checks. If
           every candidate is infeasible, the planner prioritizes keeping the car on the road for the
           next step. It then minimizes the combined road and traffic penalty and breaks ties by
           score.

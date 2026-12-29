@@ -5,150 +5,33 @@ import {
   strokePath,
 } from '../../visualization/trajectoryDrawing.js';
 import { prepareCanvas } from '../../visualization/useSceneCanvas.js';
-import { loadStoryJson } from '../../story/preloadStory.js';
 import { useLayoutEffect, useRef } from 'react';
-import continuousUrl from '../../../../data/models/continuous-speed-bank.json?url';
-import {
-  continuousSpeedCoefficients,
-  rescaleSpeedCoefficients,
-} from '../../model/continuousSpeed.js';
-import { rolloutCoefficients } from '../../model/rollout.js';
+import { learnedTrajectories, frames } from '../planner/quinticPlanner.js';
+import { duration } from '../planner/quinticAxis.js';
 import { carBodyCenter, carLength, carWidth, rearOverhang } from '../../visualization/carSprite.js';
 import { trajectoryPose } from '../../visualization/trajectoryPose.js';
 
 const width = 960;
 const height = 1040;
 const origin = [480, 900];
-const speed = 12;
 const scale = 7.5;
-const transitionDuration = 4500;
 const tourSize = 32;
-const trajectoryDuration = 5000;
-// Use the decoded action, not coefficient magnitude: the decoder has an offset.
-function actionMagnitude(bank, coefficients) {
-  const { offset, modes } = bank.decoder;
-  let sum = 0;
-  for (let t = 0; t < bank.frames; t++) {
-    let [acceleration, curvature] = offset[t];
-    for (let i = 0; i < coefficients.length; i++) {
-      acceleration += coefficients[i] * modes[i][2 * t];
-      curvature += coefficients[i] * modes[i][2 * t + 1];
-    }
-    sum += (acceleration / 2) ** 2 + (curvature / 0.03) ** 2;
-  }
-  return sum;
-}
+const trajectoryDuration = duration * 1000;
 
-// Farthest-first selection maximizes the distance from the closest already
-// selected member. Sample positions and speed throughout each rollout, and
-// normalize each feature so the metric represents the full motion.
-function makeTour(bank, dictionary) {
-  const features = dictionary.map((row) => {
-    const { points, speeds } = rolloutCoefficients(bank, row, speed);
-    const samples = [0.25, 0.5, 0.75, 1].flatMap((fraction) => {
-      const index = Math.round((points.length - 1) * fraction);
-      return [...points[index], speeds[index]];
-    });
-    const [x, y] = points.at(-1);
-    const [previousX, previousY] = points.at(-2);
-    const heading = Math.atan2(y - previousY, x - previousX);
-    return [...samples, Math.cos(heading), Math.sin(heading)];
-  });
-  const scales = features[0].map((_, d) => {
-    const values = features.map((row) => row[d]);
-    const mean = values.reduce((a, b) => a + b, 0) / values.length;
-    return (
-      Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length) || 1
-    );
-  });
-  function distanceBetween(a, b) {
-    let distance = 0;
-    for (let d = 0; d < scales.length; d++) {
-      const weight = d >= 9 ? 2 : 1;
-      distance += weight * ((features[a][d] - features[b][d]) / scales[d]) ** 2;
-    }
-    return distance;
-  }
-  const magnitudes = dictionary.map((row) => actionMagnitude(bank, row));
-  let next = magnitudes.indexOf(Math.min(...magnitudes));
-  const nearest = new Float64Array(dictionary.length).fill(Infinity);
-  const chosen = new Uint8Array(dictionary.length);
-  const tour = [];
-  while (tour.length < Math.min(tourSize, dictionary.length)) {
-    chosen[next] = 1;
-    tour.push(next);
-    let greatest = -1;
-    let candidate = -1;
-    for (let i = 0; i < dictionary.length; i++) {
-      if (chosen[i]) continue;
-      nearest[i] = Math.min(nearest[i], distanceBetween(i, next));
-      if (nearest[i] > greatest) {
-        greatest = nearest[i];
-        candidate = i;
-      }
-    }
-    next = candidate;
-  }
-  // Order by endpoint angle, then step almost halfway around the ring on
-  // each transition. The odd stride visits every representative exactly once.
-  const poses = tour.map((index) => {
-    const { points } = rolloutCoefficients(bank, dictionary[index], speed);
-    const [x, y] = points.at(-1);
-    return { index, x, y };
-  });
-  const centerX = poses.reduce((sum, pose) => sum + pose.x, 0) / poses.length;
-  const centerY = poses.reduce((sum, pose) => sum + pose.y, 0) / poses.length;
-  poses.sort(
-    (a, b) => Math.atan2(a.y - centerY, a.x - centerX) - Math.atan2(b.y - centerY, b.x - centerX),
+function makeCandidates() {
+  const offsets = [-10.2, -6.8, -3.4, 0, 3.4, 6.8, 10.2];
+  return [2, 5, 8, 11, 14, 17, 19].flatMap((speed) =>
+    learnedTrajectories(speed, offsets).map(({ points, rollout }) => ({
+      points,
+      headings: rollout.headings,
+    })),
   );
-  const start = poses.findIndex((pose) => pose.index === tour[0]);
-  // Find a large coprime stride, including for dictionaries smaller than 32.
-  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
-  let stride = Math.max(1, Math.floor(poses.length / 2));
-  while (gcd(stride, poses.length) !== 1) stride--;
-  const ordered = Array.from(
-    { length: poses.length },
-    (_, i) => poses[(start + i * stride) % poses.length],
-  );
-  return ordered.map(({ index }) => ({ row: dictionary[index] }));
-}
-
-// A cyclic Catmull�Rom spline passes through every member with matching
-// velocity on either side of each keyframe, including the loop boundary.
-function coefficientsAt(tour, time) {
-  const position = time / transitionDuration;
-  const step = Math.floor(position);
-  const t = position - step;
-  const member = (offset) => {
-    const group = tour[(((step + offset) % tour.length) + tour.length) % tour.length];
-    return group.row;
-  };
-  const [previous, from, to, next] = [-1, 0, 1, 2].map(member);
-  const center = from.map((value, i) => {
-    const tangentFrom = (to[i] - previous[i]) / 2;
-    const tangentTo = (next[i] - value) / 2;
-    return (
-      (2 * t ** 3 - 3 * t ** 2 + 1) * value +
-      (t ** 3 - 2 * t ** 2 + t) * tangentFrom +
-      (-2 * t ** 3 + 3 * t ** 2) * to[i] +
-      (t ** 3 - t ** 2) * tangentTo
-    );
-  });
-  return center;
 }
 
 // Deterministic pseudo-random samples keep each particle stable for its lifetime.
 function randomUnit(seed) {
   const value = Math.sin(seed * 127.1 + 31.7) * 43758.5453;
   return value - Math.floor(value);
-}
-
-function highlightSpeed(time) {
-  const position = time / 12000;
-  const index = Math.floor(position);
-  const t = position - index;
-  const smooth = t * t * (3 - 2 * t);
-  return 1 + 19 * (randomUnit(index + 900) * (1 - smooth) + randomUnit(index + 901) * smooth);
 }
 
 // Cache the shared actor geometry for the hundreds of background cars.
@@ -163,65 +46,21 @@ function makeActorSprite(colors) {
   return sprite;
 }
 
-// Weight dictionary entries by the inverse density of their sampled positions.
-// This spreads cars across occupied cells of the full (left and right) path range.
-function spatialDictionaryWeights(bank, dictionary) {
-  const paths = dictionary.map((row) => rolloutCoefficients(bank, row, speed).points);
-  const samples = paths.map((path) =>
-    Array.from({ length: 10 }, (_, i) => path[Math.round(((i + 1) * (path.length - 1)) / 10)]),
-  );
-  const maxX = Math.max(1, ...samples.flat().map(([x]) => Math.abs(x)));
-  const maxY = Math.max(1, ...samples.flat().map(([, y]) => Math.abs(y)));
-  const cell = (x, y) =>
-    `${Math.min(15, Math.floor((Math.max(0, x) / maxX) * 16))},${Math.min(31, Math.max(0, Math.floor(((y / maxY + 1) / 2) * 32)))}`;
-  const counts = new Map();
-  for (const path of samples) {
-    for (const [x, y] of path) {
-      for (const sign of [-1, 1]) {
-        const key = cell(x, y * sign);
-        counts.set(key, (counts.get(key) || 0) + 1);
-      }
-    }
-  }
-  let total = 0;
-  return samples.map((path) => {
-    for (const [x, y] of path) {
-      for (const sign of [-1, 1]) total += 1 / counts.get(cell(x, y * sign));
-    }
-    return total;
-  });
-}
-
-function drawParticles(context, bank, dictionary, weights, time, particles, sprite) {
+function drawParticles(context, candidates, time, particles, sprite) {
   context.save();
   context.lineCap = 'round';
   for (let band = 0; band < 3; band++) {
     for (let i = 0; i < tourSize; i++) {
       for (let particle = 0; particle < 3; particle++) {
         const length = 2 + (2.5 * ((i + particle) % 4)) / 3;
-        const last = bank.frames - 1;
+        const last = frames - 1;
         const cycleLength = 1 + length / last;
         const elapsed = time / trajectoryDuration + i * 0.618034 + particle / 3 + band * 0.13;
         const cycle = Math.floor(elapsed / cycleLength);
         const slot = (band * tourSize + i) * 3 + particle;
         if (!particles[slot] || particles[slot].cycle !== cycle) {
-          // Freeze the complete geometry at launch. Later changes to the
-          // highlighted path or the dictionary rollouts cannot move this pulse.
-          const launchSpeed = 1 + 19 * randomUnit(slot * 37 + cycle * 7919);
-          const selection = randomUnit(slot * 101 + cycle * 3571 + 17);
-          const index =
-            randomUnit(slot * 43 + cycle * 613 + 29) < 0.5
-              ? Math.floor(selection * dictionary.length)
-              : weights.findIndex((weight) => selection * weights.at(-1) < weight);
-          const coefficients = dictionary[index];
-          const conditioned = rescaleSpeedCoefficients(bank, coefficients, speed, launchSpeed);
-          const direction = Math.random() < 0.5 ? -1 : 1;
-          const { points, headings } = rolloutCoefficients(bank, conditioned, launchSpeed);
-          particles[slot] = {
-            cycle,
-            points: points.map(([x, y]) => [x, y * direction]),
-            headings: headings.map((heading) => heading * direction),
-          };
+          const index = Math.floor(randomUnit(slot * 101 + cycle * 3571 + 17) * candidates.length);
+          particles[slot] = { cycle, ...candidates[index] };
         }
         const { points, headings } = particles[slot];
         const head = (elapsed - cycle * cycleLength) * last;
@@ -273,22 +112,13 @@ export default function CoverTrajectories() {
     const trails = [];
     let lastTrailCapture = -Infinity;
     const particles = [];
-    let dictionary;
-    let spatialWeights;
+    const candidates = makeCandidates();
+    const tour = candidates.filter(({ points }) => Math.abs(points.at(-1)[1]) >= 3.4);
     const actorSprite = makeActorSprite(colors);
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const controller = new AbortController();
     let request;
     let lastFrame;
-    let bank;
-    let tour;
-    let focus;
-    let displayedFocus;
-    let tableValues;
-    let tableTransition;
-    let displayedInitialSpeed;
     function draw(time) {
-      if (!bank || !tour) return;
       const context = sceneContext;
       const focusDuration = trajectoryDuration;
       const zoomDuration = 1200;
@@ -322,51 +152,11 @@ export default function CoverTrajectories() {
           : phase >= zoomInStart
             ? 1
             : emphasis;
-      if (!focus || focus.cycle !== cycle) {
-        const initialSpeed = highlightSpeed(time);
-        const base = coefficientsAt(tour, time);
-        const direction = Math.random() < 0.5 ? -1 : 1;
-        const coefficients = rescaleSpeedCoefficients(bank, base, speed, initialSpeed).map(
-          (value, index) => (index < 4 ? value : value * direction),
-        );
-        const rollout = rolloutCoefficients(bank, coefficients, initialSpeed);
-        focus = {
-          cycle,
-          direction,
-          initialSpeed,
-          base,
-          coefficients,
-          ...rollout,
-        };
-      }
-      if (displayedFocus !== focus) {
-        displayedFocus = focus;
-        const { coefficients } = focus;
-        tableTransition = {
-          start: time,
-          fromValues: tableValues || coefficients,
-          toValues: coefficients,
-          fromSpeed: displayedInitialSpeed ?? focus.initialSpeed,
-        };
-      }
-      let tableProgress = 1;
-      if (tableTransition) {
-        const progress = motion.matches ? 1 : ease((time - tableTransition.start) / 850);
-        tableProgress = progress;
-        tableValues = tableTransition.toValues.map(
-          (value, i) =>
-            tableTransition.fromValues[i] + (value - tableTransition.fromValues[i]) * progress,
-        );
-      }
-      displayedInitialSpeed = tableTransition
-        ? tableTransition.fromSpeed +
-          (focus.initialSpeed - tableTransition.fromSpeed) * tableProgress
-        : focus.initialSpeed;
-      const initialSpeed = displayedInitialSpeed;
-      const { points, headings } = rolloutCoefficients(bank, tableValues, initialSpeed);
+      const index = Math.floor(randomUnit(cycle + 7) * tour.length);
+      const { points, headings } = tour[index];
       context.clearRect(0, 0, width, height);
       marksContext.clearRect(0, 0, width, height);
-      drawParticles(marksContext, bank, dictionary, spatialWeights, time, particles, actorSprite);
+      drawParticles(marksContext, candidates, time, particles, actorSprite);
       if (!motion.matches) {
         const lifetime = 3200;
         while (trails.length && time - trails[0].time >= lifetime) trails.shift();
@@ -413,7 +203,6 @@ export default function CoverTrajectories() {
         });
         ctx.restore();
       }
-      if (tableProgress === 1) tableTransition = null;
       const zoom = 1 + 1.25 * emphasis;
       const centerX = width / 2 + (focusX - width / 2) * emphasis;
       const centerY = height / 2 + (focusY - height / 2) * emphasis;
@@ -471,26 +260,14 @@ export default function CoverTrajectories() {
       trails.length = 0;
       lastTrailCapture = -Infinity;
       draw(elapsed.current);
-      if (bank && !motion.matches) request = requestAnimationFrame(tick);
+      if (!motion.matches) request = requestAnimationFrame(tick);
     }
     const observer = new ResizeObserver(() => draw(elapsed.current));
     observer.observe(surface);
     motion.addEventListener('change', syncMotion);
-    loadStoryJson(continuousUrl)
-      .then((data) => {
-        if (controller.signal.aborted) return;
-        bank = data;
-        dictionary = continuousSpeedCoefficients(bank, speed, 1024);
-        spatialWeights = spatialDictionaryWeights(bank, dictionary);
-        tour = makeTour(bank, dictionary);
-        syncMotion();
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) console.error(error);
-      });
+    syncMotion();
     return () => {
       observer.disconnect();
-      controller.abort();
       cancelAnimationFrame(request);
       motion.removeEventListener('change', syncMotion);
     };

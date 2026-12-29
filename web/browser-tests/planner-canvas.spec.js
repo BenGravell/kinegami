@@ -221,7 +221,10 @@ test('mission map follows the car and supports jumping between legs', async ({ p
   await expect(marker).not.toHaveAttribute('cx', lastLegStart);
   await expect(page.locator('.highway-distance .highway-kpi-secondary strong')).toHaveText('0 m');
   await expect(page.getByText('Mission complete!')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Choose destination' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Choose destination' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await expect(skip).toBeDisabled();
   await expect(previous).toBeEnabled();
   await expect(jump).toBeEnabled();
@@ -379,7 +382,6 @@ test('mobile planner metrics expand below the scene and collapse to restore scen
 test('mission completion celebrates at the top while the simulator keeps running', async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   await page.setViewportSize({ width: 1366, height: 850 });
   await page.goto('/#highway');
   const map = page.getByRole('navigation', { name: 'Stockholm mission' });
@@ -394,7 +396,9 @@ test('mission completion celebrates at the top while the simulator keeps running
   await expect(reset).toHaveCount(0);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.locator('.story-playback').click();
-  await expect(page.getByText('Mission complete!')).toBeVisible({ timeout: 100_000 });
+  // Jump directly to the finish so this UI check is independent of playback speed.
+  await next.click();
+  await expect(page.getByText('Mission complete!')).toBeVisible();
   await expect(scene.locator('.mission-confetti')).toBeVisible();
   await expect(scene.locator('.mission-confetti g').first()).toHaveCSS(
     'animation-name',
@@ -818,31 +822,15 @@ test('Stockholm touch gestures pan and pinch without selecting a road', async ({
   await page.close();
 });
 
-test('switches the live planner without resetting the mission', async ({ page }) => {
+test('the mission uses the skewed quintic planner and exposes only scene layers', async ({
+  page,
+}) => {
   await page.goto('/#highway');
   await page.locator('.highway-visibility-trigger').click();
-  const cubic = page.getByRole('button', { name: 'Frenet cubic' });
-  const original = page.getByRole('button', { name: 'Legendre', exact: true });
-  await expect(original).toHaveAttribute('aria-pressed', 'true');
-  const reference = page.getByRole('button', { name: 'Smoothed reference' });
-  await reference.click();
-  await page.locator('.story-playback').click();
-  const progress = page.locator('.highway-distance .highway-kpi-copy strong').first();
-  await expect(progress).toContainText(/[1-9]/);
-  const before = await progress.textContent();
-  await cubic.click();
-  await expect(cubic).toHaveAttribute('aria-pressed', 'true');
-  await expect(progress).not.toHaveText(before);
-  await expect(page.locator('.highway-panel')).toHaveAttribute('data-planner', 'cubic');
-  await expect(reference).toHaveAttribute('aria-pressed', 'true');
-  const quintic = page.getByRole('button', { name: 'Skewed quintic' });
-  await quintic.click();
-  await expect(quintic).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.highway-panel')).toHaveAttribute('data-planner', 'quintic');
-  await expect(reference).toHaveAttribute('aria-pressed', 'true');
-  await original.click();
-  await expect(original).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.highway-panel')).toHaveAttribute('data-planner', 'legendre');
-  await expect(reference).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  const drawer = page.locator('#scene-visibility-panel');
+  await expect(drawer.getByRole('button', { name: 'Smoothed reference' })).toBeVisible();
+  await expect(drawer).not.toContainText(/Legendre|Frenet cubic|Planner/);
+  await page.getByRole('button', { name: 'About the planner' }).click();
+  await page.getByText('About the ego planner').click();
+  await expect(page.getByText(/Skewed quintic chooses/)).toBeVisible();
 });

@@ -2,9 +2,9 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
 const histogram = JSON.parse(
-  readFileSync(new URL('../../data/models/action-error-histogram.json', import.meta.url), 'utf8'),
+  readFileSync(new URL('../../data/models/position-fits.json', import.meta.url), 'utf8'),
 );
-const largestBin = Math.max(...histogram.counts.flat());
+const largestBin = histogram.windows;
 
 test('fit metrics and histogram move together and respect reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -13,13 +13,14 @@ test('fit metrics and histogram move together and respect reduced motion', async
   const bar = page.locator('.fit-histogram rect').first();
   const jerk = page.getByRole('img', { name: /RMS jerk/ });
   await expect(jerk).toBeInViewport();
-  await expect(jerk.locator('rect')).toHaveCount(histogram.jerk.edges.length);
+  await expect(jerk.locator('rect')).toHaveCount(histogram.jerkEdges.length);
   await expect(metric).toHaveText('4');
   const initialBar = Number(await bar.getAttribute('height'));
   await page.evaluate(() => {
     location.hash = '#cubics/complex';
   });
-  await expect(metric).toHaveText('42');
+  await expect(metric).toHaveText('40');
+  await expect(page.locator('.fit-coefficients li')).toHaveCount(40);
   await expect.poll(async () => Number(await bar.getAttribute('height'))).toBeCloseTo(100, 1);
   expect(initialBar).toBeLessThan(100);
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -27,16 +28,16 @@ test('fit metrics and histogram move together and respect reduced motion', async
     location.hash = '#cubics/just-right';
   });
   await expect(metric).toHaveText('8');
-  await expect(page.locator('.fit-error dd')).toHaveText('2.47 cm');
+  await expect(page.locator('.fit-error dd')).toHaveText('1.38 cm');
   await expect
     .poll(async () => Number(await jerk.locator('rect').first().getAttribute('height')))
-    .toBeCloseTo((histogram.jerk.counts[2][0] / histogram.windows) * 100, 1);
+    .toBeCloseTo((histogram.metrics[5].jerkCounts[0] / histogram.windows) * 100, 1);
   await expect
     .poll(async () => Number(await bar.getAttribute('height')))
-    .toBeCloseTo((histogram.counts[2][0] / largestBin) * 100, 1);
+    .toBeCloseTo((histogram.metrics[5].counts[0] / largestBin) * 100, 1);
 });
 
-test('action and path charts do not overlap at narrow and wide sizes', async ({ page }) => {
+test('position and path charts do not overlap at narrow and wide sizes', async ({ page }) => {
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/#cubics/simple');
@@ -50,7 +51,7 @@ test('action and path charts do not overlap at narrow and wide sizes', async ({ 
   }
 });
 
-test('cubic page containers stay in place across scenes', async ({ page }) => {
+test('Lagom page containers stay in place across scenes', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const viewport of [
     { width: 390, height: 800 },

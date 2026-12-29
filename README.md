@@ -73,64 +73,19 @@ The [AV2 guide](docs/data_sources.md) gives the commands for refreshing the corp
 
 AV2 is CC BY-NC-SA 4.0, attributed `© 2021 Argo AI, LLC`. The full-data run reports its actual eligibility count.
 
-## Action primitives
+## Position fits and planning
 
-Open the **Action polynomials** chapter to inspect held-out acceleration and curvature traces alongside their cubic fits. Rerun the fit with `python -m scripts.search_primitives`. Use `--frames`, `--limit`, and `--seed` to control the experiment. The bundled report is `data/models/action-primitives.json`.
+**Representing a Trajectory** compares five position samples with a quintic fit at the same 32-byte budget. **Finding Lagom** compares cubic, quintic and degree-21 fits to forward and lateral position. The starting position and velocity fix the first two terms on each axis.
 
-The default fit uses 51-sample, five-second windows from up to 8,192 AV2 ego tracks, split into training, validation, and test sets. The planner vector is `[u0, u1, u2, u3, v0, v1, v2, v3]`, with four ascending Legendre coefficients each for acceleration and curvature. Both cubics have zero offset and use their training channel scale. Zero coefficients give straight, constant-speed motion.
+Run `python -m scripts.export_position_fits` to rebuild `data/models/position-fits.json` from the Parquet corpus and the example drive in `data/models/action-primitives.json`. The reference path integrates the original controls at 10 Hz. The export averages Euclidean position error over 51 frames and measures RMS vehicle-frame jerk for each of the 482,970 windows.
 
-The report includes errors in native units and gaps between midpoint kinematic rollouts. The chapter uses the same rollout comparison. Both rollouts start at the same pose and use the speed estimated from the first two observed positions. The reference integrates the recorded actions. These metrics measure compression fidelity. Planning feasibility, vehicle limits, and timing on the target hardware require separate evaluation.
+**Writing a Dictionary**, the cover and the Stockholm planner use the same skewed quintic generator. The dictionary stores 12 pairs of speed change and distance residual, plus three lane-change timings. The chapter shows how initial speed and lateral displacement change the feasible paths. The planner also checks cruise, speed-limit and braking candidates against the road and traffic.
 
-A planner can load the shared decoder once and generate action samples with one small matrix multiplication. Coefficients are the only per-primitive parameters. Initial pose, speed, and sample rate belong to the rollout.
+The [road-relative terminal-state corpus](docs/data_sources.md#road-relative-terminal-state-corpus) supplies the training windows for `python -m scripts.learn_terminal`. The command writes the fitted parameters to `web/src/features/planner/terminalStates.json` and the coverage chart data to `web/src/features/rollout/terminalCoverage.json`. The chart compares lane keeping and lane changes on held-out windows at adjustable position tolerances.
 
-```python
-import json
-from pathlib import Path
-import numpy as np
-from src.primitives import ActionBasis, rollout
+## Offline action experiments
 
-report = json.loads(Path("data/models/action-primitives.json").read_text())
-best = report["candidates"][report["selected_index"]]
-basis = ActionBasis.from_record(report["banks"][best["family"]], best["dimensions"])
-z = np.asarray(best["coefficients"][0])  # First held-out viewer example
-actions = basis.decode(z)                 # (samples, acceleration and curvature)
-path_xy = rollout(actions, report["examples"][0]["speed"], report["sample_rate"])
-```
-
-### Continuous speed coverage
-
-The **Motion planning** chapter uses the continuous-speed dictionaries. Change the starting speed to see how individual candidates respond, or switch between independently fitted batch sizes. The viewer reports coverage on the fitted corpus and offers a ZIP containing individual JSON dictionaries, shared schema and diagnostics, and a standalone NumPy decoder.
-
-[`data/models/continuous-speed-bank.json`](data/models/continuous-speed-bank.json) stores a coefficient dictionary per batch size and a shared decoder. For each recorded window, the fitter aligns its XY positions to the starting direction and subtracts the zero-action rollout at its initial speed. Faiss k-means clusters those XY residuals independently for each dictionary size. The fitter restores forward motion at each cluster's mean starting speed, differentiates the centroid path to obtain acceleration and curvature, and fits a cubic to each action sequence. It stores curvature at the median corpus speed and orients each candidate rollout to end on the left at that speed.
-
-The model applies inverse-square speed scaling to all four curvature coefficients, then softly limits an upper bound on each candidate's absolute curvature derived from its Legendre coefficients to the 99th percentile of recorded window peaks in the lowest initial-speed quartile. This preserves the cubic profile and approaches the limit smoothly at low speeds. The 1 m/s speed floor keeps the gain finite at rest.
-
-The dictionary fits six overlapping five-second windows per eligible ten-second trajectory, starting at 0, 1, 2, 3, 4, and 5 seconds relative to the trajectory start. At 10 Hz each window contains 51 samples. When a window's action rollout ends to the right of its starting direction, the fitter reflects its curvature and recorded positions together. Coverage evaluates each window at its own recorded starting speed. A window is covered if a candidate's Euclidean position error is less than 2 m at every sample. There is no terminal-speed requirement.
-
-```python
-import json
-from pathlib import Path
-
-from src.primitives import ActionBasis, continuous_speed_coefficients, rollout
-
-bank = json.loads(Path("data/models/continuous-speed-bank.json").read_text())
-coefficients = continuous_speed_coefficients(bank, initial_speed=8.0, size=32)
-actions = ActionBasis.from_record(bank["decoder"], 8).decode(coefficients)
-paths = rollout(actions, initial_speed=8.0, sample_rate=bank["sample_rate_hz"])
-```
-
-After running `mise run setup`, rebuild the dictionary from the Parquet corpus.
-
-```sh
-python -m scripts.build_continuous_speed_bank
-python -m scripts.export_rollout_coverage
-python -m scripts.export_action_error_histogram
-python -m scripts.export_trajectory_errors
-```
-
-The trajectory error export writes `data/models/trajectory-errors.json` for the representation and action-fit charts. It averages Euclidean position error in metres over the 51 frames of each window, then weights all 482,970 windows equally. The reference is a replay of the original controls. All methods share the known initial state.
-
-The coverage export replays the entire fitted corpus and verifies the match counts for every batch size and starting-speed band. It renders all endpoints to images for the interactive plot.
+The action experiments use `python -m scripts.search_primitives` for the fitting report and `python -m scripts.build_continuous_speed_bank` for the speed-conditioned dictionaries. The coverage and error exports are available through `scripts.export_rollout_coverage`, `scripts.export_action_error_histogram` and `scripts.export_trajectory_errors`.
 
 The Python-to-viewer file formats and shared numerical behavior are described in [the data contract](docs/data_contract.md).
 

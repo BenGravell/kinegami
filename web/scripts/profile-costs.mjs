@@ -4,12 +4,11 @@ import fs from 'node:fs';
 import { build } from 'esbuild';
 import { startMission, stepMission } from '../src/features/planner/mission.js';
 import { candidateCostColors } from '../src/features/planner/candidateCostColors.js';
-import bank from '../../data/models/continuous-speed-bank.json' with { type: 'json' };
 const frames = [];
 for (const leg of [0, 4]) {
   let s = startMission(leg, 'stockholm');
   for (let i = 0; i < 80; i++) {
-    s = stepMission(bank, s);
+    s = stepMission(s);
     const paths = s.plan.paths.sort((a, b) => a.score - b.score),
       colors = candidateCostColors(paths);
     frames.push({

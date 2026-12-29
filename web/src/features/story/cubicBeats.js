@@ -2,23 +2,26 @@ export const cubicBeats = [
   {
     id: 'simple',
     title: 'Too simple',
-    model: 'Linear actions',
+    degree: 3,
+    model: 'Cubic positions',
     introduction:
-      'Let’s replay the same drive. With two coefficients per action, a straight line can miss the moment a driver eases off the brake or straightens out after a turn.',
+      'With the starting position and velocity fixed, a cubic leaves two free coefficients per axis. The path is smooth, but it can miss a bend. Across all five-second windows the mean error is 7.46 cm.',
   },
   {
     id: 'complex',
     title: 'Too complex',
-    model: 'Degree-twenty actions',
+    degree: 21,
+    model: 'Degree-21 positions',
     introduction:
-      "A degree-twenty polynomial follows even tiny fluctuations in the recorded actions. Each quick change in braking or cornering increases jerk. A gut check tells us that we probably don't need 42 numbers to represent 5 seconds of driving.",
+      'With 40 free coefficients, 20 per axis, the curves follow even the smallest changes in position. The mean error drops below a millimetre, but the rapid changes in acceleration raise jerk.',
   },
   {
     id: 'just-right',
     title: 'Just Right',
-    model: 'Cubic actions',
+    degree: 5,
+    model: 'Quintic positions',
     introduction:
-      'Cubic actions strike a balance between fidelity and simplicity. They stay close to the recorded path, produce smooth motion, and keep the representation compact.',
+      'A quintic uses eight free coefficients. It brings the mean error down to 1.38 cm with less jerk than the degree-21 fit. We can also use its six coefficients per axis to match position, velocity and acceleration at both ends.',
   },
 ];
 

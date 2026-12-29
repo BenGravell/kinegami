@@ -1,9 +1,7 @@
 import { intervalAction, laneTrackingMargin, vehicleLimits } from './roadGeometry.js';
 import { projectRoute, worldPose } from './worldPose.js';
-import { quinticCandidates } from './quinticPlanner.js';
-import { cubicCandidates } from './cubicPlanner.js';
-import { continuousSpeedCoefficients } from '../../model/continuousSpeed.js';
-import { rollout, rolloutCoefficients } from '../../model/rollout.js';
+import { quinticCandidates, frames, sampleRate } from './quinticPlanner.js';
+import { rollout } from '../../model/rollout.js';
 import {
   carBodyCenter,
   carCenterOffset,
@@ -244,76 +242,11 @@ export function predictTraffic(car, frames, rate, road) {
   });
 }
 
-// Aim at a point on the actual lane, including the lateral shift at merges.
-function laneCurvature(road, station, lateral, x, y, heading, lookahead) {
-  const target = worldPose(road, station + lookahead, lateral);
-  const dx = target.x - x;
-  const dy = target.y - y;
-  return (2 * (dy * Math.cos(heading) - dx * Math.sin(heading))) / Math.max(1, dx * dx + dy * dy);
-}
-
-// Fit a feedback road-following rollout in the bank's four curvature modes.
-export function roadFollowingCoefficients(bank, ego, lane, road) {
-  const { modes, offset } = bank.decoder;
-  const limit = bank.speed_model.curvature_limit_per_m ?? Infinity;
-  const lookahead = Math.max(12, ego.speed * 1.5);
-  const normal = Array.from({ length: 4 }, () => Array(5).fill(0));
-  let { x, y, heading, station } = ego;
-  const lateral = (lane * laneWidth) / 2;
-  for (let t = 0; t < bank.frames - 1; t++) {
-    let steer;
-    if (road?.samples) {
-      steer = laneCurvature(road, station, lateral, x, y, heading, lookahead);
-    } else {
-      const error = y - roadCenter(x, road) - lateral;
-      const desiredHeading = roadHeading(x, road) - Math.atan2(error, lookahead);
-      steer = roadCurvature(x, road) + (2 * Math.sin(desiredHeading - heading)) / lookahead;
-    }
-    const curvature = Math.max(-limit, Math.min(limit, steer));
-    const basis = modes.slice(4, 8).map((mode) => mode[2 * t + 1]);
-    for (let i = 0; i < 4; i++) {
-      for (let j = 0; j < 4; j++) normal[i][j] += basis[i] * basis[j];
-      normal[i][4] += basis[i] * (curvature - offset[t][1]);
-    }
-    const distance = ego.speed / bank.sample_rate_hz;
-    const turn = distance * curvature;
-    x += distance * Math.cos(heading + turn / 2);
-    y += distance * Math.sin(heading + turn / 2);
-    heading += turn;
-    if (road?.samples) [station] = projectRoute(road, x, y, station + distance);
-  }
-  // Pivoted elimination solves the four-variable least-squares system.
-  for (let i = 0; i < 4; i++) {
-    let pivot = i;
-    for (let j = i + 1; j < 4; j++)
-      if (Math.abs(normal[j][i]) > Math.abs(normal[pivot][i])) pivot = j;
-    [normal[i], normal[pivot]] = [normal[pivot], normal[i]];
-    if (Math.abs(normal[i][i]) < 1e-12) return Array(8).fill(0);
-    const divisor = normal[i][i];
-    for (let j = i; j < 5; j++) normal[i][j] /= divisor;
-    for (let row = 0; row < 4; row++) {
-      if (row === i) continue;
-      const factor = normal[row][i];
-      for (let j = i; j < 5; j++) normal[row][j] -= factor * normal[i][j];
-    }
-  }
-  return [0, 0, 0, 0, ...normal.map((row) => row[4])];
-}
-
-function limitCombinedCurvature(bank, coefficients) {
-  const limit = bank.speed_model.curvature_limit_per_m;
-  if (limit === undefined) return coefficients;
-  const bound =
-    bank.decoder.scale[1] * coefficients.slice(4).reduce((sum, value) => sum + Math.abs(value), 0);
-  const scale = bound > limit ? limit / bound : 1;
-  return coefficients.map((value, i) => (i < 4 ? value : value * scale));
-}
-
-function mapRollout(ego, road, rollout, previous) {
+function mapRollout(ego, road, rollout) {
   const cos = Math.cos(ego.heading);
   const sin = Math.sin(ego.heading);
-  const worldPoints = previous?.worldPoints ?? [];
-  const points = road?.samples ? (previous?.points ?? []) : worldPoints;
+  const worldPoints = [];
+  const points = road?.samples ? [] : worldPoints;
   for (let i = 0; i < rollout.points.length; i++) {
     const [x, y] = rollout.points[i];
     const point = (worldPoints[i] ??= [0, 0]);
@@ -328,52 +261,13 @@ function mapRollout(ego, road, rollout, previous) {
   return { points, worldPoints, rollout };
 }
 
-function actionCandidates(bank, ego, road, workspace, lanes) {
-  const rows = continuousSpeedCoefficients(bank, ego.speed, 64);
-  const baselines = lanes.map((lane) => ({
-    lane,
-    coefficients: roadFollowingCoefficients(bank, ego, lane, road),
-  }));
-  let slot = 0;
-  const makePath = (coefficients) => {
-    const previous = workspace?.[slot]?.points.length === bank.frames ? workspace[slot] : null;
-    const rollout = rolloutCoefficients(bank, coefficients, ego.speed, Infinity, previous?.rollout);
-    const path = mapRollout(ego, road, rollout, previous);
-    if (workspace) workspace[slot++] = path;
-    return { ...path, coefficients };
-  };
-  const candidates = baselines.flatMap(({ lane, coefficients: baseline }) =>
-    rows.flatMap((row) =>
-      [1, -1].map((sign) => ({
-        ...makePath(
-          limitCombinedCurvature(
-            bank,
-            row.map((value, i) => (i < 4 ? value : baseline[i] + sign * value)),
-          ),
-        ),
-        lane,
-      })),
-    ),
-  );
-  // Include constant-speed and braking options even when learned actions lack them.
-  for (const { lane, coefficients: baseline } of baselines) {
-    candidates.push({ ...makePath(limitCombinedCurvature(bank, baseline)), lane });
-    for (const deceleration of road?.samples ? [-2, 1, 3, 6] : [3, 6]) {
-      const coefficients = baseline.slice();
-      coefficients[0] = -deceleration / bank.decoder.modes[0][0];
-      candidates.push({ ...makePath(limitCombinedCurvature(bank, coefficients)), lane });
-    }
-  }
-  return { paths: candidates, baselines };
-}
-
 function actionAt({ actions, speeds, headings }, i, hz) {
   if (actions) return actions[i];
   const turn = headings[i + 1] - headings[i];
   return intervalAction(speeds[i], speeds[i + 1], Math.atan2(Math.sin(turn), Math.cos(turn)), hz);
 }
 
-export function planHighway(bank, ego, traffic, road, workspace, planner = 'legendre') {
+export function planHighway(ego, traffic, road) {
   // Accept a route-relative starting pose for standalone planner calls.
   if (road?.samples && ego.station === undefined) {
     ego = { ...ego, station: ego.x, lateral: ego.y, ...worldPose(road, ego.x, ego.y, ego.heading) };
@@ -383,35 +277,23 @@ export function planHighway(bank, ego, traffic, road, workspace, planner = 'lege
     ? Array.from({ length: sampleAt(road, start).lanes }, (_, i) => 0 - 2 * i)
     : [-1, 1];
   const geometry = { roadCenter, roadHeading, laneWidth, outerClearance, speedLimit };
-  const { paths, baselines } =
-    planner === 'quintic'
-      ? { paths: quinticCandidates(bank, ego, road, lanes, geometry), baselines: [] }
-      : planner === 'cubic'
-        ? cubicCandidates(bank, ego, road, lanes, geometry)
-        : actionCandidates(bank, ego, road, workspace, lanes);
+  const paths = quinticCandidates(ego, road, lanes, geometry);
   // A singular projection or excessive curvature can reject even the
   // road-following brakes. A straight stop needs no reference geometry.
-  if (planner === 'quintic' && !paths.length) {
-    const stop = rollout(
-      bank.frames,
-      () => [-vehicleLimits.braking, 0],
-      ego.speed,
-      bank.sample_rate_hz,
-    );
+  if (!paths.length) {
+    const stop = rollout(frames, () => [-vehicleLimits.braking, 0], ego.speed, sampleRate);
     paths.push({ ...mapRollout(ego, road, stop), lane: null, emergency: true });
   }
   const actors = traffic.map((car) => trafficPose(car, road));
-  const predictions = actors.map((car) =>
-    predictTraffic(car, bank.frames, bank.sample_rate_hz, road),
-  );
+  const predictions = actors.map((car) => predictTraffic(car, frames, sampleRate, road));
   const bodyPredictions = predictions.map((points, index) => {
     const headings = trajectoryHeadings(points, actors[index].heading);
     return points.map(([x, y], i) => carBodyCenter(x, y, headings[i]));
   });
   for (const cross of crossingTraffic(road)) {
     const poses = [];
-    for (let i = 0; i < bank.frames; i++) {
-      const time = cross.time + i / bank.sample_rate_hz;
+    for (let i = 0; i < frames; i++) {
+      const time = cross.time + i / sampleRate;
       if (time > cross.endTime) break;
       poses.push(cross.at(time));
     }
@@ -451,8 +333,8 @@ export function planHighway(bank, ego, traffic, road, workspace, planner = 'lege
         roadPenalty += 25000;
       }
       if (i === 1) nextStepOnRoad = !roadInfeasible;
-      if (i > 0 && (path.quintic || sample?.lanes > 1)) {
-        const action = actionAt(path.rollout, i - 1, bank.sample_rate_hz);
+      if (i > 0 && path.quintic) {
+        const action = actionAt(path.rollout, i - 1, sampleRate);
         roadPenalty += 0.08 * Math.max(0, Math.abs(action.lateralAcceleration) - 2.5) ** 2;
       }
       if (sample?.lanes > 1) {
@@ -500,7 +382,7 @@ export function planHighway(bank, ego, traffic, road, workspace, planner = 'lege
     // Strongly discourage sustained speeding while leaving safety penalties dominant.
     const speeds = path.rollout.speeds;
     const speedLimitPenalty =
-      (20 / bank.sample_rate_hz) *
+      (20 / sampleRate) *
       speeds.reduce(
         (sum, speed, i) =>
           sum +
@@ -532,7 +414,7 @@ export function planHighway(bank, ego, traffic, road, workspace, planner = 'lege
       return difference < 0 || (difference === 0 && path.score > current.score) ? path : current;
     });
   }
-  return { paths, best, predictions, baselines };
+  return { paths, best, predictions };
 }
 
 export function initialHighway() {
@@ -572,17 +454,17 @@ export function randomHighway(random = Math.random) {
   };
 }
 
-export function stepHighway(bank, state, workspace, planner) {
+export function stepHighway(state) {
   const { road } = state;
-  const plan = planHighway(bank, state.ego, state.traffic, road, workspace, planner);
+  const plan = planHighway(state.ego, state.traffic, road);
   const { points, rollout } = plan.best;
   const [station, lateral] = points[1];
   const [x, y] = plan.best.worldPoints[1];
   const turn = rollout.headings[1];
   const heading = state.ego.heading + turn;
-  const dt = 1 / bank.sample_rate_hz;
+  const dt = 1 / sampleRate;
   const speed = rollout.speeds[1];
-  const action = actionAt(rollout, 0, bank.sample_rate_hz);
+  const action = actionAt(rollout, 0, sampleRate);
   const ego = {
     x,
     y,

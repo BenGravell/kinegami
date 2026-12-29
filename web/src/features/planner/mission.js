@@ -1,3 +1,4 @@
+import { sampleRate } from './quinticPlanner.js';
 import { blendWeight } from './streetProfiles.js';
 import { city, cityCorners, makeGraph, streetWidth } from './cityMap.js';
 export { makeGraph, streetWidth } from './cityMap.js';
@@ -701,11 +702,11 @@ export function startMission(leg = 0, mission = 'stockholm', trip) {
   };
 }
 
-export function stepMission(bank, state, workspace, planner) {
+export function stepMission(state) {
   const { road, time } = state;
   const { ego } = state;
   const x = ego.station;
-  const dt = 1 / bank.sample_rate_hz;
+  const dt = 1 / sampleRate;
   // Allow for both cars moving between the lifecycle check and the displayed frame.
   const outside = (point) =>
     Math.hypot(point.x - ego.x, point.y - ego.y) > trafficRecycleDistance + 2 * speedLimit * dt;
@@ -796,7 +797,7 @@ export function stepMission(bank, state, workspace, planner) {
         distance: state.distance,
         collision: false,
       }
-    : stepHighway(bank, { ...state, road: activeRoad, traffic }, workspace, planner);
+    : stepHighway({ ...state, road: activeRoad, traffic });
   if (!state.complete && next.ego.station >= road.length) {
     next.ego = stopAtDestination(state.ego, next.ego, road.length);
     next.distance = road.length;

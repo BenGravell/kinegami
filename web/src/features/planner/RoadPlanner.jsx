@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { IconButton } from '@astryxdesign/core/IconButton';
@@ -21,8 +21,8 @@ import {
   StepForward,
   Route,
 } from 'lucide-react';
-import bankUrl from '../../../../data/models/continuous-speed-bank.json?url';
-import { loadStoryJson } from '../../story/preloadStory.js';
+import { duration } from './quinticAxis.js';
+import SpeedGauge from '../../visualization/SpeedGauge.jsx';
 import { carBodyCenter, carLength, carWidth } from '../../visualization/carSprite.js';
 import { trajectoryHeadings } from '../../visualization/trajectoryPose.js';
 import { drawVehicle, strokePath } from '../../visualization/trajectoryDrawing.js';
@@ -329,7 +329,7 @@ function MissionCompletion() {
   );
 }
 
-function Simulation({ bank, running }) {
+export default function HighwayPlanner({ running }) {
   const [visibilityOpen, setVisibilityOpen] = useState(false);
   const [metricsOpen, setMetricsOpen] = useState(false);
   const [minimapOpen, setMinimapOpen] = useState(true);
@@ -340,23 +340,10 @@ function Simulation({ bank, running }) {
     state,
     canvas,
     jump: jumpToLeg,
-    planner,
-    setPlanner,
     failed,
     controls,
-  } = useMissionPlayback(bank, running, (ctx, colors, width, height, frame, map, intro, camera) =>
-    drawPlanner(
-      ctx,
-      colors,
-      width,
-      height,
-      frame,
-      visibility,
-      map,
-      intro,
-      camera,
-      (bank.frames - 1) / bank.sample_rate_hz,
-    ),
+  } = useMissionPlayback(running, (ctx, colors, width, height, frame, map, intro, camera) =>
+    drawPlanner(ctx, colors, width, height, frame, visibility, map, intro, camera, duration),
   );
   if (failed) return <p role="alert">Couldn’t run the planner. Please reload the page.</p>;
   const { ego, plan, road } = state;
@@ -373,7 +360,6 @@ function Simulation({ bank, running }) {
   return (
     <section
       className={`highway-panel${metricsOpen ? ' metrics-open' : ''}`}
-      data-planner={state.planner}
       aria-label="Neighborhood driving simulation"
     >
       <header className="highway-controls">
@@ -544,32 +530,6 @@ function Simulation({ bank, running }) {
             className="highway-visibility-drawer"
             hidden={!visibilityOpen}
           >
-            <strong>Planner</strong>
-            <ToggleButtonGroup
-              className="highway-visibility-group"
-              label="Planner"
-              type="single"
-              orientation="vertical"
-              size="sm"
-              value={planner}
-              onChange={setPlanner}
-            >
-              <ToggleButton
-                className="highway-visibility-toggle"
-                value="legendre"
-                label="Legendre"
-              />
-              <ToggleButton
-                className="highway-visibility-toggle"
-                value="cubic"
-                label="Frenet cubic"
-              />{' '}
-              <ToggleButton
-                className="highway-visibility-toggle"
-                value="quintic"
-                label="Skewed quintic"
-              />
-            </ToggleButtonGroup>
             <strong>Layers</strong>
             <ToggleButtonGroup
               className="highway-visibility-group"
@@ -612,26 +572,3 @@ function Simulation({ bank, running }) {
     </section>
   );
 }
-
-export default function HighwayPlanner({ running }) {
-  const [bank, setBank] = useState(null);
-  const [error, setError] = useState(false);
-  useEffect(() => {
-    let active = true;
-    loadStoryJson(bankUrl)
-      .then((value) => {
-        if (active) setBank(value);
-      })
-      .catch(() => {
-        if (active) setError(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-  if (error)
-    return <p role="alert">Couldn’t load the action dictionary. Please reload the page.</p>;
-  if (!bank) return <p role="status">Loading the action dictionary…</p>;
-  return <Simulation bank={bank} running={running} />;
-}
-import SpeedGauge from '../../visualization/SpeedGauge.jsx';

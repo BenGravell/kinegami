@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import {
   initialHighway,
   randomHighway,
@@ -8,7 +7,6 @@ import {
   planHighway,
   predictTraffic,
   roadCenter,
-  roadFollowingCoefficients,
   roadHeading,
   speedLimit,
   stepHighway,
@@ -18,11 +16,6 @@ import {
   trafficSeparation,
   trafficPose,
 } from './roadPlanner.js';
-import { rolloutCoefficients } from '../../model/rollout.js';
-
-const bank = JSON.parse(
-  readFileSync(new URL('../../../../data/models/continuous-speed-bank.json', import.meta.url)),
-);
 
 test('randomized scenes are reproducible, distinct, and persist while stepping', () => {
   const scene = randomHighway(() => 0.25);
@@ -32,7 +25,7 @@ test('randomized scenes are reproducible, distinct, and persist while stepping',
   assert.notDeepEqual(scene.traffic, other.traffic);
   assert.equal(scene.ego.y, roadCenter(0, scene.road) + 1.7);
   assert.ok(scene.traffic.every((car) => car.speed >= 10 && car.speed <= 18));
-  const next = stepHighway(bank, scene);
+  const next = stepHighway(scene);
   assert.deepEqual(next.road, scene.road);
   assert.ok(next.ego.x > scene.ego.x);
 });
@@ -94,7 +87,7 @@ test('traffic recycling waits until its destination is clear', () => {
     { x: 150, lane: 1, speed: 10 },
     { x: 420, lane: 1, speed: 10 },
   ];
-  const next = stepHighway(bank, state);
+  const next = stepHighway(state);
   assert.ok(next.traffic[0].x < 300);
   assert.ok(next.traffic[1].x - next.traffic[0].x > 200);
 });
@@ -103,13 +96,13 @@ test('traffic recycling stays outside the five-second planning window', () => {
   const nearby = initialHighway();
   nearby.ego = { x: 300, y: roadCenter(300) + 1.7, heading: roadHeading(300), speed: 10 };
   nearby.traffic = [{ x: 220, lane: 1, speed: 10 }];
-  const unchanged = stepHighway(bank, nearby);
+  const unchanged = stepHighway(nearby);
   assert.ok(unchanged.traffic[0].x < unchanged.ego.x);
 
   const state = initialHighway();
   state.ego = { x: 300, y: roadCenter(300) + 1.7, heading: roadHeading(300), speed: 10 };
   state.traffic = [{ x: 100, lane: 1, speed: 10 }];
-  const next = stepHighway(bank, state);
+  const next = stepHighway(state);
   assert.ok(next.traffic[0].x >= next.ego.x + 120);
 });
 
@@ -139,10 +132,10 @@ test('scheduled lane changes wait for a clear target lane', () => {
     { x: 60, lane: 1, speed: 12, nextChange: 0, changeInterval: 30 },
     { x: 65, lane: -1, speed: 12 },
   ];
-  const blocked = stepHighway(bank, state);
+  const blocked = stepHighway(state);
   assert.ok(!blocked.traffic[0].laneChange);
   state.traffic[1].x = 100;
-  const clear = stepHighway(bank, state);
+  const clear = stepHighway(state);
   assert.ok(clear.traffic[0].laneChange);
 });
 
@@ -166,72 +159,13 @@ test('road-aligned separation recognizes lanes through bends', () => {
   }
 });
 
-test('road-following baseline tracks bends and corrects a lateral offset', () => {
-  for (const x of [0, 60, 120, 200]) {
-    const ego = { x, y: roadCenter(x) + 2.2, heading: roadHeading(x), speed: 10 };
-    const coefficients = roadFollowingCoefficients(bank, ego, 1);
-    assert.deepEqual(coefficients.slice(0, 4), [0, 0, 0, 0]);
-    const rollout = rolloutCoefficients(bank, coefficients, ego.speed);
-    const [localX, localY] = rollout.points.at(-1);
-    const worldX = x + localX * Math.cos(ego.heading) - localY * Math.sin(ego.heading);
-    const worldY = ego.y + localX * Math.sin(ego.heading) + localY * Math.cos(ego.heading);
-    assert.ok(Math.abs(worldY - roadCenter(worldX) - 1.7) < 0.8, `baseline at x=${x}`);
-  }
-});
-
-test('lane baselines steer toward their respective lane centers', () => {
-  const ego = { x: 60, y: roadCenter(60), heading: roadHeading(60), speed: 10 };
-  const offsets = [-1, 1].map((lane) => {
-    const rollout = rolloutCoefficients(
-      bank,
-      roadFollowingCoefficients(bank, ego, lane),
-      ego.speed,
-    );
-    const [dx, dy] = rollout.points.at(-1);
-    const x = ego.x + dx * Math.cos(ego.heading) - dy * Math.sin(ego.heading);
-    const y = ego.y + dx * Math.sin(ego.heading) + dy * Math.cos(ego.heading);
-    return y - roadCenter(x);
-  });
-  assert.ok(offsets[0] < -1 && offsets[1] > 1);
-});
-
-test('candidate actions include mirrored deviations around both lane baselines', () => {
-  const state = initialHighway();
-  const { paths, baselines } = planHighway(bank, state.ego, []);
-  assert.deepEqual(
-    baselines.map(({ lane }) => lane),
-    [-1, 1],
-  );
-  assert.notDeepEqual(baselines[0].coefficients, baselines[1].coefficients);
-  for (const [index, { lane, coefficients: baseline }] of baselines.entries()) {
-    const first = paths[index * 128];
-    const mirror = paths[index * 128 + 1];
-    assert.equal(first.lane, lane);
-    assert.deepEqual(first.coefficients.slice(0, 4), mirror.coefficients.slice(0, 4));
-    for (let i = 4; i < 8; i++) {
-      assert.ok(
-        Math.abs((first.coefficients[i] + mirror.coefficients[i]) / 2 - baseline[i]) < 1e-9,
-      );
-    }
-  }
-});
-
-test('scores all dictionary actions and advances one step', () => {
+test('scores skewed quintic candidates and advances one step', () => {
   const state = initialHighway();
   assert.ok(state.traffic.every((car) => car.speed >= 0 && car.speed <= speedLimit));
-  const plan = planHighway(bank, state.ego, state.traffic);
-  assert.equal(plan.paths.length, 262);
-  assert.equal(plan.paths.filter((path) => path.lane === -1).length, 131);
-  assert.equal(plan.paths.filter((path) => path.lane === 1).length, 131);
+  const plan = planHighway(state.ego, state.traffic);
+  assert.ok(plan.paths.some((path) => path.lane === 1 && path.skew > 0));
+  assert.ok(plan.paths.some((path) => path.lane === -1 && path.skew < 0));
   assert.ok(plan.paths.every((path) => Number.isFinite(path.score)));
-  assert.ok(
-    plan.paths.every(
-      (path) =>
-        bank.decoder.scale[1] *
-          path.coefficients.slice(4).reduce((sum, value) => sum + Math.abs(value), 0) <=
-        bank.speed_model.curvature_limit_per_m + 1e-12,
-    ),
-  );
   const feasible = plan.paths.filter((path) => path.safetyFeasible);
   assert.ok(feasible.length > 0 && feasible.length < plan.paths.length);
   const highestScore = Math.max(...feasible.map((path) => path.score));
@@ -239,7 +173,7 @@ test('scores all dictionary actions and advances one step', () => {
     plan.best,
     feasible.find((path) => path.score === highestScore),
   );
-  const next = stepHighway(bank, state);
+  const next = stepHighway(state);
   assert.ok(next.ego.x > state.ego.x);
   assert.ok(next.traffic[0].x > state.traffic[0].x);
   assert.equal(state.ego.x, 0);
@@ -265,8 +199,8 @@ test('predicts the current lane at the five-second constant-speed target', () =>
 test('scores candidates against moving traffic at the matching future time', () => {
   const state = initialHighway();
   const car = { x: 25, lane: 1, speed: 0 };
-  const stopped = planHighway(bank, state.ego, [car]);
-  const moving = planHighway(bank, state.ego, [{ ...car, speed: 10 }]);
+  const stopped = planHighway(state.ego, [car]);
+  const moving = planHighway(state.ego, [{ ...car, speed: 10 }]);
   assert.notDeepEqual(stopped.predictions[0].at(-1), moving.predictions[0].at(-1));
   assert.ok(stopped.paths.some((path, i) => path.score !== moving.paths[i].score));
 });
@@ -276,7 +210,7 @@ test('passes a slow vehicle in a clear lane without colliding', () => {
   state.traffic = [{ x: 40, lane: 1, speed: 5 }];
   let passed = false;
   for (let i = 0; i < 100; i++) {
-    state = stepHighway(bank, state);
+    state = stepHighway(state);
     assert.equal(state.collision, false, `collision at step ${i}`);
     if (state.ego.x > state.traffic[0].x + 5) {
       passed = true;
@@ -295,7 +229,7 @@ test('brakes for vehicles blocking both lanes', () => {
       { x: 18, lane: -1, speed },
     ];
     for (let i = 0; i < 10; i++) {
-      state = stepHighway(bank, state);
+      state = stepHighway(state);
       assert.equal(state.collision, false, `lead speed ${speed}, step ${i}`);
       assert.ok(state.ego.x < state.traffic[0].x - 4.5);
     }
@@ -306,14 +240,14 @@ test('brakes for vehicles blocking both lanes', () => {
 test('reports collision areas and keeps advancing after a collision', () => {
   const state = initialHighway();
   state.traffic = [{ x: 0, lane: 1, speed: 0 }];
-  const first = stepHighway(bank, state);
+  const first = stepHighway(state);
   assert.ok(first.collisions.some((collision) => collision.type === 'traffic'));
-  const second = stepHighway(bank, first);
+  const second = stepHighway(first);
   assert.notDeepEqual(second.ego, first.ego);
 
   state.traffic = [];
   state.ego.y = roadCenter(state.ego.x) + 4;
-  const offRoad = stepHighway(bank, state);
+  const offRoad = stepHighway(state);
   assert.ok(offRoad.collisions.some((collision) => collision.type === 'road boundary'));
 });
 
@@ -322,8 +256,8 @@ test('retains off-road candidates for plotting and uses a fallback when all are 
   state.traffic = [];
   state.ego.y = roadCenter(state.ego.x) + 4;
   state.ego.speed = 0;
-  const plan = planHighway(bank, state.ego, state.traffic);
-  assert.equal(plan.paths.length, 262);
+  const plan = planHighway(state.ego, state.traffic);
+  assert.ok(plan.paths.length > 0);
   assert.ok(plan.paths.every((path) => Number.isFinite(path.score)));
   assert.ok(plan.paths.every((path) => path.roadInfeasible && !path.safetyFeasible));
   assert.ok(plan.paths.includes(plan.best));
@@ -335,9 +269,9 @@ test('retains off-road candidates for plotting and uses a fallback when all are 
 
 test('breaks ties in emergency safety cost by score when all candidates collide', () => {
   const state = initialHighway();
-  const clear = planHighway(bank, state.ego, []);
-  const blocked = planHighway(bank, state.ego, [{ x: 0, lane: 1, speed: 0 }]);
-  assert.equal(blocked.paths.length, 262);
+  const clear = planHighway(state.ego, []);
+  const blocked = planHighway(state.ego, [{ x: 0, lane: 1, speed: 0 }]);
+  assert.equal(blocked.paths.length, clear.paths.length);
   assert.ok(blocked.paths.every((path, i) => path.score < clear.paths[i].score));
   assert.ok(blocked.paths.every((path) => path.trafficInfeasible && !path.safetyFeasible));
   const safetyCost = (path) => path.costTerms.roadPenalty + path.costTerms.trafficPenalty;
@@ -349,9 +283,9 @@ test('breaks ties in emergency safety cost by score when all candidates collide'
 
 test('distant traffic ahead and behind does not change candidate scores', () => {
   const state = initialHighway();
-  const clear = planHighway(bank, state.ego, []);
+  const clear = planHighway(state.ego, []);
   for (const x of [-1000, 1000]) {
-    const distant = planHighway(bank, state.ego, [{ x, lane: 1, speed: 0 }]);
+    const distant = planHighway(state.ego, [{ x, lane: 1, speed: 0 }]);
     assert.deepEqual(
       distant.paths.map((path) => path.score),
       clear.paths.map((path) => path.score),
@@ -362,14 +296,14 @@ test('distant traffic ahead and behind does not change candidate scores', () => 
 test('speed limit is a soft cost for candidate and selected trajectories', () => {
   const state = initialHighway();
   state.ego.speed = speedLimit + 2;
-  const plan = planHighway(bank, state.ego, []);
+  const plan = planHighway(state.ego, []);
   assert.ok(plan.paths.some((path) => path.rollout.speeds[1] > speedLimit));
   for (const path of plan.paths) {
     const { progress, roadPenalty, trafficPenalty, speedLimitPenalty } = path.costTerms;
     assert.ok(speedLimitPenalty > 0);
     assert.equal(path.score, progress - roadPenalty - trafficPenalty - speedLimitPenalty);
   }
-  const below = planHighway(bank, initialHighway().ego, []);
+  const below = planHighway(initialHighway().ego, []);
   assert.ok(below.paths.some((path) => path.costTerms.speedLimitPenalty === 0));
 });
 
@@ -378,7 +312,7 @@ test('straight-road progress does not reward speeding', () => {
   state.road = { straight: true };
   state.traffic = [];
   state.ego = { x: 0, y: 1.7, heading: 0, speed: speedLimit };
-  const plan = planHighway(bank, state.ego, [], state.road);
+  const plan = planHighway(state.ego, [], state.road);
   const straight = plan.paths.filter((path) => path.costTerms.roadPenalty < 1e-8);
   const legal = straight.filter((path) => path.costTerms.speedLimitPenalty === 0);
   const speeding = straight.filter((path) => path.costTerms.speedLimitPenalty > 0);
@@ -386,7 +320,7 @@ test('straight-road progress does not reward speeding', () => {
   assert.ok(
     Math.max(...legal.map((path) => path.score)) > Math.max(...speeding.map((path) => path.score)),
   );
-  const next = stepHighway(bank, state);
+  const next = stepHighway(state);
   assert.ok(next.ego.speed <= speedLimit + 1e-6);
   assert.ok(next.ego.speed > speedLimit - 1);
 });
