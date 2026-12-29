@@ -1,19 +1,30 @@
 import { stopAtDestination, worldPose } from './mission.js';
-import { trafficPose, crossingTraffic } from './roadPlanner.js';
+import { trafficPose } from './roadPlanner.js';
+import { pedestrianPose } from './destinationActors.js';
 
 // Keep functions, the route graph and candidate paths in the worker.
-export function missionFrame({ road, traffic, ego, plan, time, distance, complete }) {
+export function missionFrame({
+  road,
+  traffic,
+  pedestrians = [],
+  ego,
+  plan,
+  time,
+  distance,
+  complete,
+}) {
   const pose = ({ x, y, heading, world }) => world ?? worldPose(road, x, y, heading);
-  const actors = [
-    ...traffic.map((car) => ({ ...pose(trafficPose(car, road)), id: car.id })),
-    ...crossingTraffic(road).map((car) => ({ ...pose(car), id: 'cross-' + car.arrival })),
-  ];
+  const actors = [...traffic.map((car) => ({ ...pose(trafficPose(car, road)), id: car.id }))];
   const frame = { ego, car: ego, actors, time, distance, complete };
+  for (const [i, p] of pedestrians.entries()) {
+    const prediction = plan?.pedestrianPredictions[i].map(({ x, y }) => [x, y]);
+    actors.push({ ...pedestrianPose(p, time), id: p.id, radius: p.radius, prediction });
+  }
   if (!plan) return frame;
   // Project once per tick and keep the forecast with its actor, even when
   // another vehicle leaves the scene and the array indices shift.
-  actors.forEach((actor, index) => {
-    actor.prediction = plan.predictions[index].map(([s, d, world]) => {
+  plan.predictions.forEach((points, index) => {
+    actors[index].prediction = points.map(([s, d, world]) => {
       const { x, y } = world ?? worldPose(road, s, d);
       return [x, y];
     });
@@ -106,8 +117,8 @@ export function interpolateFrame(from, to, t) {
       const next = to.actors.find((a) => a.id === actor.id);
       if (!next) return actor;
       return {
+        ...actor,
         ...interpolatePose(actor, next, t),
-        id: actor.id,
         prediction: interpolatePath(actor.prediction, next.prediction, t),
       };
     }),

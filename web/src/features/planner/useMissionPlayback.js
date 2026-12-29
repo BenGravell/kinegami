@@ -13,7 +13,7 @@ function initialFrame(leg = 0, mission = 'stockholm', trip) {
   state.traffic.forEach((car, id) => {
     car.id = id;
   });
-  return { ...missionFrame(state), road: state.road, leg, accelerationTrail: [] };
+  return { ...missionFrame(state), seed: state.seed, road: state.road, leg, accelerationTrail: [] };
 }
 
 // Build geometry once per plan, then reuse it for every display refresh.
@@ -74,6 +74,7 @@ export default function useMissionPlayback(running, draw) {
         return;
       }
       // The worker may still be computing one frame for the previous route.
+      update.seed = Math.floor(Math.random() * 2 ** 32);
       clock.worker.postMessage({ update }, update.values ? [update.values.buffer] : []);
       if (update.finish && !clock.queued) clock.pendingFinish = road;
       const replace = (frame, previous) =>
@@ -223,6 +224,7 @@ export default function useMissionPlayback(running, draw) {
     worker.postMessage({
       leg: initial.leg,
       mission: initial.road.mission,
+      seed: initial.seed,
       trip: initial.road.trip,
     });
     return () => worker.terminate();

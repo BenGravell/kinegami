@@ -1,4 +1,5 @@
 export const vehicleCurvatureLimit = 0.2;
+export const laneWidth = 3.4;
 
 // Invert the midpoint speed and heading update used by model/rollout.js.
 export function intervalAction(speed, nextSpeed, turn, hz) {

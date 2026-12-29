@@ -8,7 +8,7 @@ self.onmessage = ({ data }) => {
     return;
   }
   if (data) {
-    state = startMission(data.leg, data.mission, data.trip);
+    state = startMission(data.leg, data.mission, data.trip, data.seed);
     nextId = 0;
   }
   for (const car of state.traffic) car.id ??= nextId++;

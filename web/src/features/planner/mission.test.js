@@ -1,8 +1,8 @@
-import { sampleRate } from './quinticPlanner.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stockholmRoute, worldPose, startMission, stepMission, streetWidth } from './mission.js';
-import { crossingTraffic, laneWidth, planHighway } from './roadPlanner.js';
+import { laneWidth, planHighway } from './roadPlanner.js';
+import { carLimit, pedestrianLimit } from './destinationActors.js';
 import stockholmMap from './stockholm.json' with { type: 'json' };
 import { carLength, carWidth, rearOverhang } from '../../visualization/carSprite.js';
 
@@ -93,13 +93,13 @@ test('traffic leaves the scene at the end of its own mapped road', () => {
   const state = startMission(road.legs.length);
   const car = state.traffic[0];
   state.traffic = [{ ...car, x: end - 0.1 }];
-  assert.deepEqual(stepMission(state).traffic, []);
+  assert.ok(stepMission(state).traffic.every((other) => other.x < end - 1));
 
   const through = startMission();
   through.traffic = [{ ...through.traffic[0], x: road.throughLength - 0.1 }];
   const next = stepMission(through);
-  assert.deepEqual(next.traffic, []);
-  assert.deepEqual(next.plan.predictions, []);
+  assert.ok(next.traffic.every((other) => other.x < road.throughLength - 1));
+  assert.equal(next.plan.predictions.length, next.traffic.length);
 });
 
 test('Stockholm follows one-way streets and counterclockwise roundabout arcs', () => {
@@ -175,55 +175,32 @@ test('the car stays within the paved Hallvägen to Slakthusgatan turn', () => {
   assert.ok(state.ego.station >= junction + 15);
 });
 
-test('Stockholm neighborhood traffic forms queues, yields to crossing cars and slows the ego car', () => {
+test('Stockholm generates bounded traffic and pedestrians through the neighborhood', () => {
   let state = startMission(2, 'stockholm');
-  assert.equal(state.traffic.length, 2);
-  assert.equal(startMission(4, 'stockholm').traffic.length, 2);
+  assert.deepEqual(state.traffic, startMission(2, 'stockholm').traffic);
+  assert.notDeepEqual(state.traffic, startMission(2, 'stockholm', undefined, 23).traffic);
   const end = stockholmRoute.legs[9].s;
-  let stoppedFrames = 0;
-  let crossingSpeed = Infinity;
-  let crossSlowFrames = 0;
-  let nearLimitFrames = 0;
-  let peakTraffic = 0;
-  let peakCrossing = 0;
+  const crossings = new Set();
+  let crossTraffic = false;
+  let slowest = Infinity;
   for (let i = 0; i < 6000 && state.ego.station < end; i++) {
     state = stepMission(state);
-    const crossing = crossingTraffic(state.road);
-    peakTraffic = Math.max(peakTraffic, state.traffic.length);
-    peakCrossing = Math.max(peakCrossing, crossing.length);
-    if (state.ego.speed < 0.25) stoppedFrames++;
-    if (state.ego.speed < 2) {
-      const { station: x } = state.ego;
-      const crossingOccupied = crossing.some(
-        (car) => Math.abs(car.y) < 4 && car.x > x && car.x - x < 15,
-      );
-      const closeLead = state.traffic.some((car) => !car.through && car.x > x && car.x - x < 20);
-      if (crossingOccupied && !closeLead) {
-        crossSlowFrames++;
-        crossingSpeed = Math.min(crossingSpeed, state.ego.speed);
-      }
-    }
-    if (
-      state.traffic.some((car) => {
-        const limit = state.road.limitAt(car.x);
-        return (
-          car.neighborhood &&
-          car.targetSpeed >= 0.95 * limit &&
-          car.speed >= 0.9 * limit &&
-          car.speed <= 1.1 * limit
-        );
-      })
-    )
-      nearLimitFrames++;
-    assert.equal(state.plan.predictions.length, state.traffic.length + crossing.length);
+    assert.ok(state.traffic.length <= carLimit);
+    assert.ok(state.pedestrians.length <= pedestrianLimit);
+    assert.equal(state.plan.predictions.length, state.traffic.length);
+    assert.equal(state.plan.pedestrianPredictions.length, state.pedestrians.length);
     assert.equal(state.collision, false);
+    crossTraffic ||= state.traffic.some((car) => car.junction !== undefined);
+    for (const p of state.pedestrians) {
+      if (p.startTime === null) continue;
+      crossings.add(p.antagonistic);
+      if (p.antagonistic && p.station > state.ego.station && p.station - state.ego.station < 20)
+        slowest = Math.min(slowest, state.ego.speed);
+    }
   }
-  assert.ok(peakTraffic >= 2 && peakTraffic <= 6);
-  assert.equal(peakCrossing, 4);
-  assert.ok(crossingSpeed < 0.5, 'ego slows to a crawl for cross traffic');
-  assert.ok(crossSlowFrames >= 0.5 * sampleRate, 'ego yields while cross traffic passes');
-  assert.ok(nearLimitFrames >= 5 * sampleRate, 'traffic reaches the local speed limit');
-  assert.ok(stoppedFrames <= 40 * sampleRate);
+  assert.ok(crossTraffic);
+  assert.equal(crossings.size, 2);
+  assert.ok(slowest < 2);
   assert.ok(state.ego.station >= end, 'ego resumes through the neighborhood');
 });
 
@@ -271,7 +248,7 @@ test('the mapped freeway planner overtakes slow traffic and lines up for the ram
   let state = startMission();
   const lead = state.traffic[0];
   let movedLeft = false;
-  for (let i = 0; i < 470 && state.distance < state.road.exit; i++) {
+  for (let i = 0; i < 750 && state.distance < state.road.exit; i++) {
     state = stepMission(state);
     assert.equal(state.collision, false, 'contact at step ' + i);
     if (state.ego.station < lead.x + lead.speed * state.time && state.ego.lateral < -2.5)

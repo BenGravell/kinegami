@@ -89,8 +89,8 @@ test('worker payload transfers world paths and preserves selection without the r
   const state = stepMission(startMission(0, 'stockholm'));
   const frame = missionFrame(state);
   for (const [index, actor] of frame.actors.entries()) {
-    const [s, d] = state.plan.predictions[index][0];
-    const { x, y } = worldPose(state.road, s, d);
+    const [s, d, world] = state.plan.predictions[index][0];
+    const { x, y } = world ?? worldPose(state.road, s, d);
     assert.deepEqual(actor.prediction[0], [x, y]);
   }
   const { plan } = structuredClone(frame, { transfer: [frame.plan.coordinates.buffer] });

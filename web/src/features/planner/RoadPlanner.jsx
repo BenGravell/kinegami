@@ -252,10 +252,10 @@ function drawPlanner(ctx, colors, width, height, state, visibility, map, intro, 
       if (!actor.prediction?.length) continue;
       strokePath(
         ctx,
-        predictionRibbon(actor.prediction, actor.heading),
-        colors.secondary,
-        carWidth,
-        0.16,
+        actor.radius ? actor.prediction : predictionRibbon(actor.prediction, actor.heading),
+        actor.radius ? colors.ink : colors.secondary,
+        actor.radius ? 2 * actor.radius : carWidth,
+        actor.radius ? 0.32 : 0.16,
       );
     }
   }
@@ -280,7 +280,17 @@ function drawPlanner(ctx, colors, width, height, state, visibility, map, intro, 
   ctx.shadowOffsetY = scale * 0.26;
   if (visibility.actors) {
     for (const actor of actors) {
-      drawVehicle(ctx, actor.x, actor.y, actor.heading, colors, { actor: true });
+      if (actor.radius) {
+        ctx.beginPath();
+        ctx.arc(actor.x, actor.y, actor.radius, 0, 2 * Math.PI);
+        ctx.fillStyle = colors.ink;
+        ctx.fill();
+        ctx.lineWidth = 0.12;
+        ctx.strokeStyle = colors.surface;
+        ctx.stroke();
+      } else {
+        drawVehicle(ctx, actor.x, actor.y, actor.heading, colors, { actor: true });
+      }
     }
   }
   if (visibility.ego) drawVehicle(ctx, car.x, car.y, car.heading, colors, { body: colors.accent });

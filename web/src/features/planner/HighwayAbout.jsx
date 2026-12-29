@@ -42,7 +42,7 @@ function Drive({ plan }) {
           <ListItem
             startContent={<i className="guide-key traffic" />}
             label="Traffic predictions"
-            description={<Text>Gray bands show where traffic is headed at its current speed.</Text>}
+            description={<Text>Gray bands show where the planner expects traffic to move.</Text>}
           />
           <ListItem
             startContent={<i className="guide-key candidates" />}
@@ -286,12 +286,17 @@ function Traffic() {
           Traffic cars use the Intelligent Driver Model. Each one adjusts its acceleration based on
           its desired speed, the gap ahead and how quickly it’s closing that gap.
         </Text>
-        <Heading level={3}>A busier return trip</Heading>
+        <Heading level={3}>Traffic along the route</Heading>
         <Text as="p">
-          The first freeway stretch leaves a passing lane open. On the way back, two slow cars drive
-          side by side. In Slakthusområdet, queues form at junctions and a platoon from
-          Charkmästargatan crosses Slakthusgatan. Watch for cross traffic slipping through gaps
-          between the lead cars.
+          New cars enter the route ahead as others fall behind. Drivers can cross at junctions where
+          streets connect. The default trip repeats the same traffic pattern. Choosing a destination
+          generates a fresh one.
+        </Text>
+        <Heading level={3}>Pedestrians</Heading>
+        <Text as="p">
+          On local streets, pedestrians appear as disks. Some cross on their own schedule. Others
+          time their crossing to your approach and pause in your lane. Watch their predicted paths
+          as the car slows.
         </Text>
       </VStack>
       <Following />
