@@ -62,7 +62,7 @@ function Drive({ plan }) {
               limits.
             </Text>
             <Text as="p">
-              Drag to pan, scroll or pinch to zoom, and twist two fingers or Shift-drag horizontally
+              Drag to pan, scroll or pinch to zoom, and twist two fingers or right-drag horizontally
               to rotate. Center on ego puts the car near the bottom, facing up. Ego lock follows it.
               Unlock to hold the view still.
             </Text>

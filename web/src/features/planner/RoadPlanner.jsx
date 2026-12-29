@@ -551,7 +551,7 @@ export default function HighwayPlanner({ running, guideTitle, onCloseGuide }) {
         <canvas
           ref={canvas}
           role="img"
-          aria-label={`Stockholm driving map. ${controls.instruction} Drag to pan, pinch or scroll to zoom, and twist or Shift-drag to rotate.`}
+          aria-label={`Stockholm driving map. ${controls.instruction} Drag to pan, pinch or scroll to zoom, and twist or right-drag to rotate.`}
         />
         <nav className="map-camera" aria-label="Map controls">
           <IconButton

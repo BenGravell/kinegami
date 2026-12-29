@@ -789,12 +789,10 @@ test('Stockholm reroutes from the car and keeps drag, wheel and follow separate 
   await center.click();
   await expect(center).toBeDisabled();
   await expect(lock).toHaveAttribute('aria-pressed', 'true');
-  await page.keyboard.down('Shift');
   await page.mouse.move(x, y);
-  await page.mouse.down();
+  await page.mouse.down({ button: 'right' });
   await page.mouse.move(x + 90, y);
-  await page.mouse.up();
-  await page.keyboard.up('Shift');
+  await page.mouse.up({ button: 'right' });
   await expect(center).toBeEnabled();
   await button('Show all Stockholm').click();
   await expect(choose).toHaveText('');

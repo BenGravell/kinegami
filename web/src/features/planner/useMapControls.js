@@ -188,10 +188,12 @@ export default function useMapControls(canvas, paint, playback, onRoute, cancelR
         : { center: a, span: 1, angle: 0 };
     }
     function down(e) {
-      if (e.button !== 0 || pointers.size >= 2) return;
+      const rightMouse = e.pointerType === 'mouse' && e.button === 2;
+      if ((!rightMouse && e.button !== 0) || pointers.size >= 2 || (rightMouse && pointers.size))
+        return;
       surface.setPointerCapture(e.pointerId);
       origin = local(e);
-      rotating = e.pointerType === 'mouse' && e.shiftKey;
+      rotating = rightMouse;
       drag = rotating || pointers.size > 0;
       pointers.set(e.pointerId, origin);
     }
@@ -260,6 +262,7 @@ export default function useMapControls(canvas, paint, playback, onRoute, cancelR
       pointerup: up,
       pointercancel: cancel,
       lostpointercapture: cancel,
+      contextmenu: (e) => e.preventDefault(),
       wheel,
     };
     for (const [type, fn] of Object.entries(events))
