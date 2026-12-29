@@ -1,20 +1,45 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { cityBounds, snapDestination } from './city.js';
-import { mapCamera } from './stockholmAtlas.js';
+import { egoCamera, mapCamera } from './stockholmAtlas.js';
+
+function rotateOffset(x, y, angle) {
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  return { x: x * cos - y * sin, y: x * sin + y * cos };
+}
 
 function world(camera, u, v) {
   const { width, anchor, angle, scale, x, y } = camera;
-  const dx = (u - width / 2) / scale,
-    dy = (v - anchor) / scale;
+  const offset = rotateOffset((u - width / 2) / scale, (v - anchor) / scale, -angle);
+  return { x: x + offset.x, y: y + offset.y };
+}
+
+function relativePose(pose, ego) {
+  const offset = rotateOffset(pose.x - ego.x, pose.y - ego.y, ego.angle);
+  return { ...offset, angle: pose.angle - ego.angle, scale: pose.scale };
+}
+
+function worldPose(pose, ego) {
+  const offset = rotateOffset(pose.x, pose.y, -ego.angle);
   return {
-    x: x + dx * Math.cos(angle) + dy * Math.sin(angle),
-    y: y - dx * Math.sin(angle) + dy * Math.cos(angle),
+    x: ego.x + offset.x,
+    y: ego.y + offset.y,
+    angle: ego.angle + pose.angle,
+    scale: pose.scale,
   };
+}
+
+function isCentered(pose, ego) {
+  const distance = Math.hypot(pose.x - ego.x, pose.y - ego.y) * pose.scale;
+  const turn = pose.angle - ego.angle;
+  return distance <= 8 && Math.cos(turn) >= Math.cos(Math.PI / 60);
 }
 
 export default function useMapControls(canvas, paint, playback, onRoute, cancelRoute) {
   const view = useRef(null);
   const last = useRef(null);
+  const [locked, setLocked] = useState(true);
+  const [centered, setCentered] = useState(false);
   const [notice, setNotice] = useState('');
   const [selecting, setSelecting] = useState(false);
   const toggleDestination = useCallback(() => {
@@ -23,23 +48,32 @@ export default function useMapControls(canvas, paint, playback, onRoute, cancelR
     setSelecting(!selecting);
   }, [selecting, cancelRoute]);
   function camera(frame, width, height, intro) {
-    const c = view.current
-      ? { ...view.current, anchor: height / 2 }
-      : mapCamera(frame, width, height, intro);
+    const ego = egoCamera(frame.ego, height);
+    const manual = view.current;
+    let c = mapCamera(ego, width, height, intro);
+    if (manual) c = manual.locked ? worldPose(manual.pose, ego) : manual.pose;
+    const aligned = isCentered(c, ego);
+    if (aligned !== last.current?.aligned) setCentered(aligned);
     last.current = {
       ...c,
+      ego,
+      aligned,
       width,
       height,
-      radius: Math.hypot(width / 2, Math.max(c.anchor, height - c.anchor)) / c.scale,
-      manual: !!view.current,
+      anchor: height / 2,
+      radius: Math.hypot(width, height) / (2 * c.scale),
+      manual: !!manual,
       selecting,
     };
     return last.current;
   }
   const change = useCallback(
-    (next) => {
+    (pose, lock = view.current?.locked ?? true) => {
       playback.current.intro = 1;
-      view.current = next;
+      view.current = pose
+        ? { locked: lock, pose: lock ? relativePose(pose, last.current.ego) : pose }
+        : null;
+      setLocked(lock);
       paint.current?.();
     },
     [paint, playback],
@@ -64,9 +98,18 @@ export default function useMapControls(canvas, paint, playback, onRoute, cancelR
     },
     [change],
   );
-  function zoom(factor) {
+  function toggleLock() {
     const c = last.current;
-    if (c) transform([c.width / 2, c.height / 2], [c.width / 2, c.height / 2], factor);
+    if (!c) return;
+    const { x, y, angle, scale } = c;
+    change({ x, y, angle, scale }, !locked);
+  }
+  function center() {
+    const c = last.current;
+    if (!c) return;
+    // Return from the city overview at driving scale.
+    const scale = c.scale < 1 ? c.ego.scale : c.scale;
+    change({ ...c.ego, scale });
   }
   const rotate = useCallback(
     (turn) => {
@@ -80,12 +123,15 @@ export default function useMapControls(canvas, paint, playback, onRoute, cancelR
   function overview() {
     const c = last.current;
     if (c)
-      change({
-        x: cityBounds.x,
-        y: cityBounds.y,
-        scale: Math.min(c.width, c.height) / (2.1 * cityBounds.radius),
-        angle: 0,
-      });
+      change(
+        {
+          x: cityBounds.x,
+          y: cityBounds.y,
+          scale: Math.min(c.width, c.height) / (2.1 * cityBounds.radius),
+          angle: 0,
+        },
+        false,
+      );
   }
   useLayoutEffect(() => {
     if (!selecting) return;
@@ -108,7 +154,11 @@ export default function useMapControls(canvas, paint, playback, onRoute, cancelR
       drag = false;
     function local(event) {
       const rect = surface.getBoundingClientRect();
-      return [event.clientX - rect.left, event.clientY - rect.top];
+      // Match the integer canvas dimensions even when layout uses fractional pixels.
+      return [
+        ((event.clientX - rect.left) * surface.clientWidth) / rect.width,
+        ((event.clientY - rect.top) * surface.clientHeight) / rect.height,
+      ];
     }
     function gesture() {
       const [a, b] = pointers.values();
@@ -195,10 +245,12 @@ export default function useMapControls(canvas, paint, playback, onRoute, cancelR
   }, [canvas, playback, onRoute, transform, rotate]);
   return {
     camera,
-    zoom,
-    rotate,
+    locked,
+    toggleLock,
+    centered,
+    center,
     overview,
-    follow: () => change(null),
+    follow: () => change(null, true),
     notice,
     selecting,
     toggleDestination,

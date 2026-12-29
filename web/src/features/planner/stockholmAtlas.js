@@ -3,6 +3,7 @@ import { blend } from './mapDetail.js';
 import { worldPose } from './mission.js';
 import { referenceLine } from './frenetReference.js';
 import { vehicleLimits } from './roadGeometry.js';
+import { carBodyCenter } from '../../visualization/carSprite.js';
 
 const districts = [
   [2180, -2770, 'Gamla stan'],
@@ -33,28 +34,28 @@ const landmarks = [
   [3260, 320, 'Gullmarsplan'],
 ];
 
-export function mapCamera({ road, ego, car }, width, height, progress) {
-  // A chord across the upcoming curve absorbs small steering corrections.
-  const span = 5 + ego.speed * 0.45;
-  const rear = worldPose(road, ego.station - span, 0, 0, true);
-  const ahead = worldPose(road, ego.station + span * 1.65, 0, 0, true);
-  const bearing = Math.atan2(ahead.y - rear.y, ahead.x - rear.x);
-  const angle = -Math.PI / 2 - bearing;
+export function egoCamera(ego, height) {
+  const [x, y] = carBodyCenter(ego.x, ego.y, ego.heading);
+  return {
+    x,
+    y,
+    angle: -Math.PI / 2 - ego.heading,
+    scale: height / (72 + ego.speed * 2.7),
+  };
+}
+
+export function mapCamera(ego, width, height, progress) {
+  if (progress === 1) return ego;
   const travel = Math.max(0, (progress - 0.22) / 0.78);
   const t = travel * travel * (3 - 2 * travel);
-  const close = height / (72 + ego.speed * 2.7);
   const wide = Math.min(width / 2020, height / 1930);
-  const scale = wide * (close / wide) ** t;
-  const anchor = height * (0.5 + 0.23 * t);
   // Move toward the start before zooming past the city scale.
   const mix = 1 - (1 - t) ** 4;
   return {
-    x: 2688 + (car.x - 2688) * mix,
-    y: 461 + (car.y - 461) * mix,
-    scale,
-    anchor,
-    angle: Math.atan2(Math.sin(angle), Math.cos(angle)) * t,
-    radius: Math.hypot(width / 2, anchor) / scale,
+    x: 2688 + (ego.x - 2688) * mix,
+    y: 461 + (ego.y - 461) * mix,
+    scale: wide * (ego.scale / wide) ** t,
+    angle: Math.atan2(Math.sin(ego.angle), Math.cos(ego.angle)) * t,
   };
 }
 

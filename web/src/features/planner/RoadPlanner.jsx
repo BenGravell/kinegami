@@ -6,9 +6,9 @@ import { ToggleButton, ToggleButtonGroup } from '@astryxdesign/core/ToggleButton
 import {
   ChartColumn,
   Goal,
-  Plus,
-  Minus,
   LocateFixed,
+  Lock,
+  LockOpen,
   Maximize,
   Eye,
   EyeOff,
@@ -16,8 +16,6 @@ import {
   Map as MapIcon,
   MoveHorizontal,
   MoveVertical,
-  RotateCcw,
-  RotateCw,
   Undo2,
   StepBack,
   StepForward,
@@ -514,39 +512,23 @@ function Simulation({ bank, running }) {
         <nav className="map-camera" aria-label="Map controls">
           <IconButton
             className="highway-scene-button"
-            label="Zoom in"
-            icon={<Plus size={18} />}
-            onClick={() => controls.zoom(2)}
-          />
-          <IconButton
-            className="highway-scene-button"
-            label="Zoom out"
-            icon={<Minus size={18} />}
-            onClick={() => controls.zoom(0.5)}
-          />
-          <IconButton
-            className="highway-scene-button"
-            label="Rotate left"
-            icon={<RotateCcw size={17} />}
-            onClick={() => controls.rotate(-Math.PI / 12)}
-          />
-          <IconButton
-            className="highway-scene-button"
-            label="Rotate right"
-            icon={<RotateCw size={17} />}
-            onClick={() => controls.rotate(Math.PI / 12)}
-          />
-          <IconButton
-            className="highway-scene-button"
             label="Show all Stockholm"
             icon={<Maximize size={17} />}
             onClick={controls.overview}
           />
           <IconButton
             className="highway-scene-button"
-            label="Follow vehicle"
+            label="Center on ego"
             icon={<LocateFixed size={18} />}
-            onClick={controls.follow}
+            isDisabled={controls.centered}
+            onClick={controls.center}
+          />
+          <IconButton
+            className="highway-scene-button"
+            label="Ego lock"
+            icon={controls.locked ? <Lock size={17} /> : <LockOpen size={17} />}
+            aria-pressed={controls.locked}
+            onClick={controls.toggleLock}
           />
         </nav>
         {controls.notice && <output className="map-notice">{controls.notice}</output>}

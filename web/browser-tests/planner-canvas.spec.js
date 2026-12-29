@@ -688,7 +688,16 @@ test('Stockholm reroutes from the car and keeps drag, wheel and follow separate 
   await page.goto('/#highway');
   const canvas = page.locator('.highway-figure > canvas');
   const button = (name) => page.getByRole('button', { name, exact: true });
+  const center = button('Center on ego');
+  const lock = button('Ego lock');
+  await expect(
+    page.getByRole('navigation', { name: 'Map controls' }).getByRole('button'),
+  ).toHaveCount(3);
+  await expect(lock).toHaveAttribute('aria-pressed', 'true');
+  await expect(center).toBeDisabled();
   await button('Show all Stockholm').click();
+  await expect(lock).toHaveAttribute('aria-pressed', 'false');
+  await expect(center).toBeEnabled();
   const b = await canvas.boundingBox();
   const x = b.x + b.width / 2,
     y = b.y + b.height / 2;
@@ -699,14 +708,16 @@ test('Stockholm reroutes from the car and keeps drag, wheel and follow separate 
   await page.mouse.wheel(0, -150);
   await expect(button('Reset mission')).toHaveCount(0);
   await button('Show all Stockholm').click();
-  await button('Rotate left').click();
-  await button('Rotate right').click();
+  await center.click();
+  await expect(center).toBeDisabled();
   await page.keyboard.down('Shift');
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + 90, y);
   await page.mouse.up();
   await page.keyboard.up('Shift');
+  await expect(center).toBeEnabled();
+  await button('Show all Stockholm').click();
   const choose = button('Choose destination');
   await expect(choose).toHaveText('');
   await expect(choose.locator('svg.lucide-goal')).toBeVisible();
@@ -723,15 +734,22 @@ test('Stockholm reroutes from the car and keeps drag, wheel and follow separate 
   await page.mouse.click(x + 135 * scale, y);
   await expect(legs.last()).toContainText('Munkbroleden');
   await expect(choose).toHaveAttribute('aria-pressed', 'true');
-  await button('Follow vehicle').click();
+  await center.click();
+  await lock.click();
+  await expect(lock).toHaveAttribute('aria-pressed', 'true');
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, -150);
   await page.locator('.story-playback').click();
   await expect(page.locator('.highway-distance .highway-kpi-copy strong').first()).not.toHaveText(
     '0 m',
   );
-  await button('Show all Stockholm').click();
   const progress = page.locator('.highway-distance .highway-kpi-copy strong').first();
   const distance = async () => parseInt(await progress.textContent(), 10);
   await expect.poll(distance).toBeGreaterThan(15);
+  await expect(center).toBeDisabled();
+  await lock.click();
+  await expect(center).toBeEnabled();
+  await button('Show all Stockholm').click();
   const before = await distance();
   const planner = page.workers().find((worker) => worker.url().includes('mission.worker'));
   expect(planner).toBeDefined();
@@ -742,7 +760,7 @@ test('Stockholm reroutes from the car and keeps drag, wheel and follow separate 
   await expect.poll(distance).toBeGreaterThan(before + 10);
   await choose.click();
   await expect(choose).toHaveAttribute('aria-pressed', 'false');
-  await button('Follow vehicle').click();
+  await center.click();
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await button('Reset mission').click();
   await expect(legs).toHaveCount(12);
@@ -784,7 +802,11 @@ test('Stockholm touch gestures pan and pinch without selecting a road', async ({
   await expect(page.locator('.map-notice')).toHaveCount(0);
   await all.tap();
   const detail = page.waitForResponse(/atlas\/city\/\d+-\d+\.webp$/);
-  for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Zoom in' }).tap();
+  for (let i = 0; i < 3; i++) {
+    await touch('touchStart', x - 24, x + 24);
+    await touch('touchMove', x - 96, x + 96);
+    await touch('touchEnd');
+  }
   expect((await detail).ok()).toBe(true);
   const choose = page.getByRole('button', { name: 'Choose destination' });
   await choose.tap();

@@ -2043,6 +2043,7 @@ footer a {
   color: var(--color-text-secondary);
 }
 .highway-visibility .highway-visibility-toggle[aria-pressed='true'],
+.map-camera .highway-scene-button[aria-pressed='true'],
 .highway-scene-button[aria-expanded='true'] {
   border-color: var(--color-text-primary);
   background-color: color-mix(
@@ -2178,11 +2179,14 @@ footer a {
   border: var(--border-width) solid currentColor;
 }
 
-.highway-scene-button[aria-expanded='true'] svg {
+.highway-scene-button[aria-expanded='true'] svg,
+.map-camera .highway-scene-button[aria-pressed='true'] svg {
   stroke-width: 2.75;
 }
 
-.highway-scene-button[aria-expanded='false'] {
+.highway-scene-button[aria-expanded='false'],
+.map-camera .highway-scene-button[aria-pressed='false'],
+.map-camera .highway-scene-button:disabled {
   background: var(--color-background-muted);
   color: var(--color-text-secondary);
   border-color: var(--color-border);
@@ -2646,11 +2650,12 @@ footer a {
   gap: var(--spacing-1);
 }
 .map-camera > button {
-  inline-size: min(
-    var(--spacing-10),
-    calc((100cqw - var(--spacing-10) - 3 * var(--spacing-2) - 5 * var(--spacing-1)) / 6)
-  );
+  inline-size: var(--spacing-10);
   block-size: var(--spacing-10);
+}
+.map-camera .highway-scene-button:enabled:not([aria-pressed]) {
+  color: var(--color-text-accent);
+  background: color-mix(in srgb, var(--color-text-accent) 12%, var(--color-background-surface));
 }
 .map-notice {
   position: absolute;
