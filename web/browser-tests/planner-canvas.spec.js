@@ -42,6 +42,37 @@ test('planner stays on a single page with no space reserved for the closed drawe
   }
 });
 
+test('emergency mode switches in place and follows leg changes', async ({ page }) => {
+  await page.goto('/#highway');
+  const siren = page.getByRole('button', { name: 'Emergency mode', exact: true });
+  const limit = page.locator('.highway-kpi-secondary strong').first();
+  const distance = page.locator('.highway-distance .highway-kpi-copy strong').first();
+  const canvas = page.locator('.highway-figure > canvas');
+  await expect(siren).toHaveAttribute('aria-pressed', 'false');
+  await expect(limit).toHaveText('20 m/s');
+  const overlay = () => canvas.evaluate((surface) => surface.toDataURL());
+  const normal = await overlay();
+  await siren.click();
+  await expect(siren).toHaveAttribute('aria-pressed', 'true');
+  await expect(limit).toHaveText('30 m/s');
+  expect(await overlay()).not.toBe(normal);
+  await page.locator('.story-playback').click();
+  await expect(distance).not.toHaveText('0 m');
+  await page.locator('.story-playback').click();
+  const progress = await distance.textContent();
+  await siren.click();
+  await expect(distance).toHaveText(progress);
+  await expect(limit).toHaveText('20 m/s');
+  await siren.click();
+  await page.getByRole('button', { name: 'Next leg' }).click();
+  await expect(limit).toHaveText('21 m/s');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await siren.click();
+  await expect(siren).toHaveAttribute('aria-pressed', 'false');
+  await page.getByRole('button', { name: 'Show metrics' }).click();
+  await expect(limit).toHaveText('14 m/s');
+});
+
 test('Stockholm opens on the route and follows the car using local tiles', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   const errors = [];
@@ -733,7 +764,7 @@ test('Stockholm reroutes from the car and keeps drag, wheel and follow separate 
   const lock = button('Ego lock');
   await expect(
     page.getByRole('navigation', { name: 'Map controls' }).getByRole('button'),
-  ).toHaveCount(3);
+  ).toHaveCount(4);
   await expect(lock).toHaveAttribute('aria-pressed', 'true');
   await expect(center).toBeDisabled();
   const choose = button('Choose destination');

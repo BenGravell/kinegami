@@ -2553,6 +2553,11 @@ footer a {
 .map-camera .map-center-button:enabled svg {
   stroke-width: 2.75;
 }
+.map-camera .emergency-mode[aria-pressed='true'] {
+  color: var(--color-background-surface);
+  background: color-mix(in srgb, var(--color-smoothed-reference) 80%, var(--color-text-primary));
+  border-color: var(--color-text-primary);
+}
 .map-notice {
   position: absolute;
   bottom: calc(var(--spacing-10) + var(--spacing-4));

@@ -17,6 +17,7 @@ const outerClearance = (laneWidth - carWidth) / 2;
 // The body center leads the rear axle slightly as the heading settles at the edge.
 const boundaryTolerance = 0.001;
 export const speedLimit = 20;
+export const egoLimit = (limit, emergencyMode) => (emergencyMode ? limit * 1.5 : limit);
 // Five seconds at the speed limit, with clearance for the vehicle's footprint.
 export const trafficRecycleDistance = 5 * speedLimit + 20;
 
@@ -60,6 +61,31 @@ function sampleAt(road, station) {
 function boundaryOffset(sample, offset) {
   if (!sample) return Math.abs(offset) - laneWidth / 2;
   return Math.max(offset, -(sample.lanes - 1) * laneWidth - offset);
+}
+
+// Measured pavement often extends past the nominal street width. Include the
+// shoulders and opposing lanes, stopping at gaps such as a divided carriageway.
+function pavedReach(road, station, side) {
+  const { halfWidth, offset } = sampleAt(road, station);
+  const width = halfWidth - side * offset;
+  const step = laneWidth / 10;
+  let reach = 0;
+  // Limit probing at open junctions, where a cross street can extend for miles.
+  while (reach < width + laneWidth && road.onPavement(station, (reach + step) * side, 0))
+    reach += step;
+  return Math.max(reach, width - carWidth / 2);
+}
+
+function fullPavement(ego, road) {
+  return (ego.emergencyMode || ego.returningToLane) && !!road?.onWorldPavement;
+}
+
+export function setEmergencyMode(ego, road, enabled) {
+  ego.emergencyMode = enabled;
+  // Switching off mid-pass restores the limit immediately. Give the car room
+  // to merge without declaring its initial position a collision.
+  ego.returningToLane =
+    !enabled && boundaryOffset(sampleAt(road, ego.station), ego.lateral) > laneTrackingMargin;
 }
 
 function laneOffset(car, road, x) {
@@ -343,10 +369,25 @@ export function planHighway(ego, traffic, road, pedestrians = [], time = 0) {
     ego = { ...ego, station: ego.x, lateral: ego.y, ...worldPose(road, ego.x, ego.y, ego.heading) };
   }
   const start = ego.station ?? ego.x;
+  const unrestricted = fullPavement(ego, road);
+  const limitAt = (s) => egoLimit(road?.limitAt?.(s) ?? speedLimit, ego.emergencyMode);
   const lanes = road?.samples
     ? Array.from({ length: sampleAt(road, start).lanes }, (_, i) => 0 - 2 * i)
     : [-1, 1];
-  const geometry = { roadCenter, roadHeading, laneWidth, outerClearance, speedLimit };
+  const geometry = {
+    roadCenter,
+    roadHeading,
+    laneWidth,
+    outerClearance,
+    speedLimit: limitAt(start),
+  };
+  if (unrestricted) {
+    const left = pavedReach(road, start, -1);
+    const right = pavedReach(road, start, 1);
+    while (lanes.length * laneWidth <= left) lanes.push(-2 * lanes.length);
+    geometry.leftClearance = Math.max(outerClearance, left - (lanes.length - 1) * laneWidth);
+    geometry.rightClearance = Math.max(outerClearance, right);
+  }
   const paths = quinticCandidates(ego, road, lanes, geometry);
   // A singular projection or excessive curvature can reject even the
   // road-following brakes. A straight stop needs no reference geometry.
@@ -395,7 +436,7 @@ export function planHighway(ego, traffic, road, pedestrians = [], time = 0) {
       const offset = y - center;
       const sample = road?.samples && sampleAt(road, x);
       const outside = boundaryOffset(sample, offset);
-      roadInfeasible ||= outside > outerClearance + boundaryTolerance;
+      roadInfeasible ||= !unrestricted && outside > outerClearance + boundaryTolerance;
       if (
         !roadInfeasible &&
         road?.onWorldPavement &&
@@ -409,7 +450,11 @@ export function planHighway(ego, traffic, road, pedestrians = [], time = 0) {
         const action = actionAt(path.rollout, i - 1, sampleRate);
         roadPenalty += 0.08 * Math.max(0, Math.abs(action.lateralAcceleration) - 2.5) ** 2;
       }
-      if (sample?.lanes > 1) {
+      if (unrestricted) {
+        // Prefer returning to the route when clear, without enforcing lane edges.
+        const weight = ego.returningToLane ? 1 : 0.02;
+        roadPenalty += (weight * Math.abs(offset)) / laneWidth;
+      } else if (sample?.lanes > 1) {
         const closingLane = Math.max(0, -offset - sample.laneSpan);
         roadPenalty += 10 * closingLane ** 2;
         const laneError = offset - laneWidth * Math.round(offset / laneWidth);
@@ -453,6 +498,7 @@ export function planHighway(ego, traffic, road, pedestrians = [], time = 0) {
         trafficPenalty += trafficCollisionCost(longitudinal, lateral);
         // Prefer overtaking on the left when approaching a slower car.
         if (
+          !unrestricted &&
           sample?.lanes > 1 &&
           lateral < -2.3 &&
           traffic[actor]?.x > start &&
@@ -461,7 +507,18 @@ export function planHighway(ego, traffic, road, pedestrians = [], time = 0) {
           trafficPenalty += 0.35;
       }
     }
-    const progress = points.at(-1)[0] - start;
+    const [end, lateral] = points.at(-1);
+    const progress = end - start;
+    if (unrestricted && !roadInfeasible) {
+      // Avoid committing to a separate branch at a fork. A painted divider
+      // costs nothing, but a physical gap would prevent rejoining the route.
+      for (let d = carWidth / 2; d < Math.abs(lateral); d += carWidth / 2) {
+        if (!road.onPavement(end, d * Math.sign(lateral), 0)) {
+          roadPenalty += 25000;
+          break;
+        }
+      }
+    }
     // Strongly discourage sustained speeding while leaving safety penalties dominant.
     const speeds = path.rollout.speeds;
     const speedLimitPenalty =
@@ -470,7 +527,7 @@ export function planHighway(ego, traffic, road, pedestrians = [], time = 0) {
         (sum, speed, i) =>
           sum +
           (i === 0 || i === speeds.length - 1 ? 0.5 : 1) *
-            Math.max(0, speed - (road?.limitAt?.(points[i][0]) ?? speedLimit)),
+            Math.max(0, speed - limitAt(points[i][0])),
         0,
       );
     path.costTerms = { progress, roadPenalty, trafficPenalty, speedLimitPenalty };
@@ -554,6 +611,7 @@ export function stepHighway(state) {
     y,
     heading,
     speed,
+    ...(state.ego.emergencyMode && { emergencyMode: true }),
     ...(road?.samples && { station, lateral }),
     ...(plan.best.quintic && { quintic: plan.best.quintic }),
     longitudinalAcceleration: action.acceleration,
@@ -590,8 +648,9 @@ export function stepHighway(state) {
   }
   const offset = bodyY - roadCenter(bodyX, road);
   const outside = boundaryOffset(road?.samples && sampleAt(road, bodyX), offset);
+  if (state.ego.returningToLane && outside > laneTrackingMargin) ego.returningToLane = true;
   if (
-    outside > outerClearance + boundaryTolerance ||
+    (!fullPavement(state.ego, road) && outside > outerClearance + boundaryTolerance) ||
     road?.onWorldPavement?.(x, y, heading, station) === false
   ) {
     collisions.push({

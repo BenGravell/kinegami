@@ -74,7 +74,15 @@ function constantAccelerationCurve(line, start, speed, yaw, acceleration, target
 
 // Keep exact lane centers first for score ties. Fill each gap once, including
 // the divider, and divide the usable outer margins evenly as well.
-function* lateralTargets(lanes, { laneWidth: width, outerClearance }) {
+function* lateralTargets(
+  lanes,
+  {
+    laneWidth: width,
+    outerClearance,
+    leftClearance = outerClearance,
+    rightClearance = outerClearance,
+  },
+) {
   const targetSpacing = 0.35;
   const half = Math.ceil(width / 2 / targetSpacing);
   const step = width / (2 * half);
@@ -89,11 +97,17 @@ function* lateralTargets(lanes, { laneWidth: width, outerClearance }) {
       if (offset) yield { lane, target: (lane * width) / 2 + offset * step, offset };
     }
   }
-  const outerSteps = Math.ceil(outerClearance / targetSpacing);
-  for (let i = 1; i <= outerSteps; i++) {
-    const shift = (i * outerClearance) / outerSteps;
-    yield { lane: low, target: (low * width) / 2 - shift, offset: -i };
-    yield { lane: high, target: (high * width) / 2 + shift, offset: i };
+  const leftSteps = Math.ceil(leftClearance / targetSpacing);
+  const rightSteps = Math.ceil(rightClearance / targetSpacing);
+  for (let i = 1; i <= Math.max(leftSteps, rightSteps); i++) {
+    if (i <= leftSteps)
+      yield { lane: low, target: (low * width) / 2 - (i * leftClearance) / leftSteps, offset: -i };
+    if (i <= rightSteps)
+      yield {
+        lane: high,
+        target: (high * width) / 2 + (i * rightClearance) / rightSteps,
+        offset: i,
+      };
   }
 }
 
@@ -150,7 +164,7 @@ function generatePaths(ego, road, geometry, targets, lanes) {
     if (!(scale > 0.1 && delta >= 0)) return;
     return { distance, lateral, speed, delta, rate: speed / scale };
   }
-  const limit = road?.limitAt?.(station) ?? geometry.speedLimit;
+  const limit = geometry.speedLimit;
   const anchors = lanes.length
     ? [...new Set([forward, limit, 0])].map((speed) => [speed - forward, 0])
     : [];

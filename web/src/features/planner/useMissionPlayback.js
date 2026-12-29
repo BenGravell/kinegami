@@ -38,6 +38,7 @@ export const accelerationTrailSamples = 25;
 export default function useMissionPlayback(running, draw) {
   const [initial, setInitial] = useState(initialFrame);
   const [state, setState] = useState(initial);
+  const [emergencyMode, setEmergencyMode] = useState(false);
   const [failed, setFailed] = useState(false);
   const canvas = useRef(null);
   const paint = useRef(null);
@@ -221,14 +222,20 @@ export default function useMissionPlayback(running, draw) {
         worker.postMessage(null);
       } else clock.queued = data;
     };
-    worker.postMessage({
+    clock.start = {
       leg: initial.leg,
       mission: initial.road.mission,
       seed: initial.seed,
       trip: initial.road.trip,
-    });
+    };
     return () => worker.terminate();
   }, [initial]);
+
+  useLayoutEffect(() => {
+    const clock = playback.current;
+    clock.worker.postMessage({ ...clock.start, emergencyMode });
+    clock.start = null;
+  }, [initial, emergencyMode]);
 
   useLayoutEffect(() => {
     camera.current = controls.camera;
@@ -285,5 +292,5 @@ export default function useMissionPlayback(running, draw) {
     setInitial(frame);
     setState(frame);
   }
-  return { state, canvas, jump, failed, controls };
+  return { state, canvas, jump, failed, controls, emergencyMode, setEmergencyMode };
 }

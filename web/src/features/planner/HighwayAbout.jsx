@@ -57,6 +57,11 @@ function Drive({ plan }) {
               hatching. Jump to a leg to start fresh traffic there.
             </Text>
             <Text as="p">
+              Tap the siren for Emergency mode. The ambulance can use the full paved width,
+              including oncoming lanes. Its speed limit rises by 50%. Other traffic keeps its usual
+              limits.
+            </Text>
+            <Text as="p">
               Drag to pan, scroll or pinch to zoom, and twist two fingers or Shift-drag horizontally
               to rotate. Center on ego puts the car near the bottom, facing up. Ego lock follows it.
               Unlock to hold the view still.

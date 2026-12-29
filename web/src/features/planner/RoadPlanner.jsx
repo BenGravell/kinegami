@@ -16,6 +16,7 @@ import {
   Map as MapIcon,
   MoveHorizontal,
   MoveVertical,
+  Siren,
   Undo2,
   StepBack,
   StepForward,
@@ -26,6 +27,7 @@ import SpeedGauge from '../../visualization/SpeedGauge.jsx';
 import { carBodyCenter, carLength, carWidth } from '../../visualization/carSprite.js';
 import { trajectoryHeadings } from '../../visualization/trajectoryPose.js';
 import { drawVehicle, strokePath } from '../../visualization/trajectoryDrawing.js';
+import { drawAmbulance } from './ambulance.js';
 import useMissionPlayback, { accelerationTrailSamples } from './useMissionPlayback.js';
 import {
   drawCrossings,
@@ -38,7 +40,7 @@ import { blend } from './mapDetail.js';
 import { selectedTrajectory } from './missionFrame.js';
 import CostSwarm from './CostSwarm.jsx';
 import HighwayAbout from './HighwayAbout.jsx';
-import { speedLimit } from './roadPlanner.js';
+import { egoLimit, speedLimit } from './roadPlanner.js';
 import { missions } from './mission.js';
 
 function predictionRibbon(points, heading) {
@@ -206,7 +208,19 @@ const sceneLayers = {
 
 const hiddenByDefault = new Set(['candidates', 'infeasible', 'reference']);
 
-function drawPlanner(ctx, colors, width, height, state, visibility, map, intro, camera, horizon) {
+function drawPlanner(
+  ctx,
+  colors,
+  width,
+  height,
+  state,
+  visibility,
+  map,
+  intro,
+  camera,
+  horizon,
+  emergencyMode,
+) {
   const { ego, road, actors, car, plan } = state;
   const { scale, radius, x, y, anchor, angle } = camera;
   const detail = blend(scale, 0.65, 1.15) * (camera.manual ? 1 : blend(intro, 0.78, 0.88));
@@ -227,7 +241,7 @@ function drawPlanner(ctx, colors, width, height, state, visibility, map, intro, 
     ctx.globalAlpha = 1 - detail;
     ctx.beginPath();
     ctx.arc(car.x, car.y, 6 / scale, 0, 2 * Math.PI);
-    ctx.fillStyle = colors.ink;
+    ctx.fillStyle = emergencyMode ? colors.smoothedReference : colors.ink;
     ctx.fill();
     ctx.lineWidth = 2 / scale;
     ctx.strokeStyle = colors.surface;
@@ -293,7 +307,10 @@ function drawPlanner(ctx, colors, width, height, state, visibility, map, intro, 
       }
     }
   }
-  if (visibility.ego) drawVehicle(ctx, car.x, car.y, car.heading, colors, { body: colors.accent });
+  if (visibility.ego) {
+    if (emergencyMode) drawAmbulance(ctx, car, state.time);
+    else drawVehicle(ctx, car.x, car.y, car.heading, colors, { body: colors.accent });
+  }
   ctx.restore();
   if (visibility.city) drawLabels(ctx, camera, width, height, road, ego, colors);
 }
@@ -353,12 +370,26 @@ export default function HighwayPlanner({ running, guideTitle, onCloseGuide }) {
     jump: jumpToLeg,
     failed,
     controls,
+    emergencyMode,
+    setEmergencyMode,
   } = useMissionPlayback(running, (ctx, colors, width, height, frame, map, intro, camera) =>
-    drawPlanner(ctx, colors, width, height, frame, visibility, map, intro, camera, duration),
+    drawPlanner(
+      ctx,
+      colors,
+      width,
+      height,
+      frame,
+      visibility,
+      map,
+      intro,
+      camera,
+      duration,
+      emergencyMode,
+    ),
   );
   if (failed) return <p role="alert">Couldn’t run the planner. Please reload the page.</p>;
   const { ego, plan, road } = state;
-  const currentLimit = road.limitAt(ego.station);
+  const currentLimit = egoLimit(road.limitAt(ego.station), emergencyMode);
   const leg = road.legs.findLastIndex((l) => l.s <= ego.station);
   const next = road.legs[leg + 1];
   const legRemaining = Math.max(0, Math.ceil((next?.s ?? road.length) - ego.station));
@@ -376,7 +407,13 @@ export default function HighwayPlanner({ running, guideTitle, onCloseGuide }) {
       <header className="highway-controls">
         <section id="planner-metrics" className="highway-metrics" aria-label="Planner metrics">
           <KpiCard
-            icon={<SpeedGauge value={ego.speed} max={speedGaugeMax} limit={currentLimit} />}
+            icon={
+              <SpeedGauge
+                value={ego.speed}
+                max={egoLimit(speedGaugeMax, emergencyMode)}
+                limit={currentLimit}
+              />
+            }
             label="Speed"
             value={Math.round(ego.speed)}
             unit="m/s"
@@ -436,7 +473,7 @@ export default function HighwayPlanner({ running, guideTitle, onCloseGuide }) {
                   cx={ego.x}
                   cy={ego.y}
                   r={road.trip ? road.trip.size / 35 : mission.marker[wide ? 0 : 1]}
-                  fill="black"
+                  fill={emergencyMode ? 'var(--color-smoothed-reference)' : 'black'}
                 />
               </svg>
               <select
@@ -524,6 +561,18 @@ export default function HighwayPlanner({ running, guideTitle, onCloseGuide }) {
             icon={controls.locked ? <Lock size={17} /> : <LockOpen size={17} />}
             aria-pressed={controls.locked}
             onClick={controls.toggleLock}
+          />
+          <IconButton
+            className="highway-scene-button emergency-mode"
+            label="Emergency mode"
+            tooltip={
+              emergencyMode
+                ? 'Turn off emergency mode'
+                : 'Emergency mode · Full road width and 50% higher limit'
+            }
+            icon={<Siren size={18} />}
+            aria-pressed={emergencyMode}
+            onClick={() => setEmergencyMode((active) => !active)}
           />
         </nav>
         {controls.notice && <output className="map-notice">{controls.notice}</output>}

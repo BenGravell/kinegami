@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stockholmRoute, worldPose, startMission, stepMission, streetWidth } from './mission.js';
-import { laneWidth, planHighway } from './roadPlanner.js';
+import { laneWidth, planHighway, setEmergencyMode, stepHighway } from './roadPlanner.js';
 import { carLimit, pedestrianLimit } from './destinationActors.js';
 import stockholmMap from './stockholm.json' with { type: 'json' };
 import { carLength, carWidth, rearOverhang } from '../../visualization/carSprite.js';
@@ -259,6 +259,40 @@ test('the mapped freeway planner overtakes slow traffic and lines up for the ram
   assert.ok(state.distance >= state.road.exit);
   assert.ok(Math.abs(state.ego.lateral) < 0.45);
   assert.ok(state.plan.paths.every(({ lane }) => lane === 0));
+});
+
+test('the ambulance can pass on opposing pavement but still rejects curbs and traffic', () => {
+  const road = stockholmRoute;
+  const x = 2400;
+  const ego = { x, y: 0, speed: road.limitAt(x), heading: 0 };
+  const traffic = [{ x: x + 23, lane: 0, speed: 3 }];
+  const normal = planHighway(ego, traffic, road);
+  const ambulance = planHighway({ ...ego, emergencyMode: true }, traffic, road);
+  assert.ok(normal.paths.every((path) => path.lane === 0));
+  assert.ok(ambulance.best.safetyFeasible);
+  assert.ok(ambulance.best.points.at(-1)[1] < -laneWidth / 2);
+  assert.ok(ambulance.best.costTerms.progress > normal.best.costTerms.progress);
+  assert.ok(ambulance.paths.some((path) => path.trafficInfeasible));
+  assert.ok(ambulance.paths.some((path) => path.roadInfeasible));
+});
+
+test('only the ambulance gets the higher limit and it can merge back when switched off', () => {
+  const road = stockholmRoute;
+  const station = 2400;
+  const lateral = -laneWidth;
+  const ego = { ...worldPose(road, station, lateral), station, lateral, speed: 14 };
+  setEmergencyMode(ego, road, true);
+  let state = stepHighway({ ego, road, traffic: [] });
+  assert.equal(road.limitAt(station), 11);
+  assert.equal(state.plan.best.terminal.speed, 16.5);
+  assert.equal(state.plan.best.costTerms.speedLimitPenalty, 0);
+  assert.equal(state.collision, false);
+  assert.ok(state.ego.emergencyMode);
+  setEmergencyMode(state.ego, road, false);
+  state = stepHighway(state);
+  assert.ok(state.plan.best.costTerms.speedLimitPenalty > 0);
+  assert.equal(state.collision, false);
+  assert.ok(Math.abs(state.plan.best.points.at(-1)[1]) < laneWidth / 2);
 });
 
 test('the planner reaches every lane from the middle of a clear carriageway', () => {
