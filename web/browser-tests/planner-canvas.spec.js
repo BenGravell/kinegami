@@ -211,7 +211,7 @@ test('mission map follows the car and supports jumping between legs', async ({ p
   await expect(jump).toHaveValue('11');
   await expect(skip).toBeEnabled();
   await expect(previous).toBeEnabled();
-  await expect(page.getByRole('button', { name: 'Reset mission' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Default mission' })).toHaveCount(0);
   const box = await map.boundingBox();
   const view = await page.locator('.highway-figure').boundingBox();
   expect(box.x + box.width).toBeLessThan(view.x + view.width / 2);
@@ -221,10 +221,11 @@ test('mission map follows the car and supports jumping between legs', async ({ p
   await expect(marker).not.toHaveAttribute('cx', lastLegStart);
   await expect(page.locator('.highway-distance .highway-kpi-secondary strong')).toHaveText('0 m');
   await expect(page.getByText('Mission complete!')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Choose destination' })).toHaveAttribute('aria-pressed', 'true');
   await expect(skip).toBeDisabled();
   await expect(previous).toBeEnabled();
   await expect(jump).toBeEnabled();
-  await page.getByRole('button', { name: 'Reset mission' }).click();
+  await page.getByRole('button', { name: 'Default mission' }).click();
   await expect(jump).toHaveValue('0');
   await expect(skip).toBeEnabled();
 });
@@ -241,7 +242,7 @@ test('Stockholm mission supports leg navigation', async ({ page }, testInfo) => 
   await expect(jump.locator('option:checked')).toHaveText('5. Slakthusgatan');
   await jump.selectOption({ label: '12. Nynäsvägen north · Hammarbyslussen' });
   await page.getByRole('button', { name: 'Next leg' }).click();
-  await page.getByRole('button', { name: 'Reset mission' }).click();
+  await page.getByRole('button', { name: 'Default mission' }).click();
   await expect(jump).toHaveValue('0');
   for (const colorScheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme });
@@ -385,7 +386,7 @@ test('mission completion celebrates at the top while the simulator keeps running
   const jump = map.getByLabel('Jump to leg');
   const next = map.getByRole('button', { name: 'Next leg' });
   const previous = map.getByRole('button', { name: 'Previous leg' });
-  const reset = page.getByRole('button', { name: 'Reset mission' });
+  const reset = page.getByRole('button', { name: 'Default mission' });
   const scene = page.locator('.highway-figure');
   const canvas = scene.locator(':scope > canvas');
   await jump.selectOption({ label: '12. Nynäsvägen north · Hammarbyslussen' });
@@ -703,10 +704,11 @@ test('Stockholm reroutes from the car and keeps drag, wheel and follow separate 
   await page.mouse.move(x + 50, y + 30, { steps: 4 });
   await page.mouse.up();
   await page.mouse.wheel(0, -150);
-  await expect(button('Reset mission')).toHaveCount(0);
+  await expect(button('Default mission')).toHaveCount(0);
   await button('Show all Stockholm').click();
   await center.click();
   await expect(center).toBeDisabled();
+  await expect(lock).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.down('Shift');
   await page.mouse.move(x, y);
   await page.mouse.down();
@@ -730,9 +732,8 @@ test('Stockholm reroutes from the car and keeps drag, wheel and follow separate 
   const scale = Math.min(b.width, b.height) / (2.1 * 5750);
   await page.mouse.click(x + 135 * scale, y);
   await expect(legs.last()).toContainText('Munkbroleden');
-  await expect(choose).toHaveAttribute('aria-pressed', 'true');
+  await expect(choose).toHaveAttribute('aria-pressed', 'false');
   await center.click();
-  await lock.click();
   await expect(lock).toHaveAttribute('aria-pressed', 'true');
   await page.mouse.move(x, y);
   await page.mouse.wheel(0, -150);
@@ -750,16 +751,16 @@ test('Stockholm reroutes from the car and keeps drag, wheel and follow separate 
   const before = await distance();
   const planner = page.workers().find((worker) => worker.url().includes('mission.worker'));
   expect(planner).toBeDefined();
+  await choose.click();
   await page.mouse.click(x + 40, y - 80);
   await expect(legs.last()).not.toContainText('Munkbroleden');
   expect(page.workers()).toContain(planner);
   expect(await distance()).toBeGreaterThanOrEqual(before);
   await expect.poll(distance).toBeGreaterThan(before + 10);
-  await choose.click();
   await expect(choose).toHaveAttribute('aria-pressed', 'false');
   await center.click();
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
-  await button('Reset mission').click();
+  await button('Default mission').click();
   await expect(legs).toHaveCount(12);
 });
 
@@ -813,8 +814,6 @@ test('Stockholm touch gestures pan and pinch without selecting a road', async ({
   const scale = (Math.min(b.width, b.height) / (2.1 * 5750)) * 2 ** 6;
   await page.touchscreen.tap(x - 40 * scale, y + 5 * scale);
   await expect(page.locator('.map-notice')).toContainText('Destination');
-  await expect(choose).toHaveAttribute('aria-pressed', 'true');
-  await choose.tap();
   await expect(choose).toHaveAttribute('aria-pressed', 'false');
   await page.close();
 });

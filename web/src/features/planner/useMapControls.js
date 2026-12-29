@@ -109,7 +109,7 @@ export default function useMapControls(canvas, paint, playback, onRoute, cancelR
     if (!c) return;
     // Return from the city overview at driving scale.
     const scale = c.scale < 1 ? c.ego.scale : c.scale;
-    change({ ...c.ego, scale });
+    change({ ...c.ego, scale }, true);
   }
   const rotate = useCallback(
     (turn) => {
@@ -209,13 +209,14 @@ export default function useMapControls(canvas, paint, playback, onRoute, cancelR
         setNotice('Choose a point on a road');
         return;
       }
-      onRoute(end, (ok) =>
+      onRoute(end, (ok) => {
+        if (ok) setSelecting(false);
         setNotice(
           ok
             ? 'Destination · ' + (end.street.name || 'Selected road')
             : 'Choose a destination with a route onward',
-        ),
-      );
+        );
+      });
     }
     function cancel(e) {
       pointers.delete(e.pointerId);
@@ -254,5 +255,6 @@ export default function useMapControls(canvas, paint, playback, onRoute, cancelR
     notice,
     selecting,
     toggleDestination,
+    setSelecting,
   };
 }

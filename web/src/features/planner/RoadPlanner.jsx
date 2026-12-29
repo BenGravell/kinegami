@@ -472,7 +472,7 @@ function Simulation({ bank, running }) {
               {(road.trip || state.complete) && (
                 <Button
                   className="mission-reset-button highway-scene-button"
-                  label="Reset mission"
+                  label="Default mission"
                   icon={<Undo2 size={15} />}
                   size="sm"
                   onClick={() => {
@@ -509,7 +509,7 @@ function Simulation({ bank, running }) {
         />
         <nav className="map-camera" aria-label="Map controls">
           <IconButton
-            className="highway-scene-button"
+            className="highway-scene-button map-overview-button"
             label="Show all Stockholm"
             icon={<Maximize size={17} />}
             onClick={controls.overview}
@@ -518,7 +518,7 @@ function Simulation({ bank, running }) {
             className="highway-scene-button"
             label="Center on ego"
             icon={<LocateFixed size={18} />}
-            isDisabled={controls.centered}
+            isDisabled={controls.centered && controls.locked}
             onClick={controls.center}
           />
           <IconButton

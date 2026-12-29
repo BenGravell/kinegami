@@ -153,6 +153,11 @@ export default function useMissionPlayback(bank, running, draw) {
   }, []);
   const controls = useMapControls(canvas, paint, playback, route, cancelRoute);
   const camera = useRef(controls.camera);
+  const { setSelecting } = controls;
+
+  useLayoutEffect(() => {
+    if (state.complete) setSelecting(true);
+  }, [state.complete, setSelecting]);
 
   useLayoutEffect(() => {
     const surface = canvas.current;
@@ -283,6 +288,8 @@ export default function useMissionPlayback(bank, running, draw) {
   }, [running, initial, bank, failed]);
 
   function jump(leg, mission = state.road.mission) {
+    cancelRoute();
+    controls.setSelecting(false);
     controls.follow();
     const frame = initialFrame(leg, mission, mission === 'custom' ? state.road.trip : undefined);
     setInitial(frame);
