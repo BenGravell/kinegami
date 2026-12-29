@@ -276,6 +276,39 @@ test('the ambulance can pass on opposing pavement but still rejects curbs and tr
   assert.ok(ambulance.paths.some((path) => path.roadInfeasible));
 });
 
+test('the ambulance needs room to steer back before the Slakthusområdet split', () => {
+  const road = stockholmRoute;
+  const lateral = -2.38;
+  const speed = 5.7;
+  function passingPaths(x) {
+    const ego = { x, y: lateral, heading: 0, speed, emergencyMode: true };
+    const { paths } = planHighway(ego, [], road);
+    return paths.filter(
+      (path) => path.terminal.lateral === lateral && Math.abs(path.terminal.speed - speed) < 0.01,
+    );
+  }
+  const early = passingPaths(1876);
+  assert.ok(early.length > 1 && early.every((path) => path.safetyFeasible));
+
+  const late = passingPaths(1883);
+  assert.equal(late.length, early.length);
+  for (const path of late) {
+    // The entire rollout fits, including its endpoint. The remaining
+    // pavement runs out before a forward turn can reach the route.
+    assert.ok(
+      path.worldPoints.every(([x, y], i) =>
+        road.onWorldPavement(
+          x,
+          y,
+          worldPose(road, 1883).heading + path.rollout.headings[i],
+          path.points[i][0],
+        ),
+      ),
+    );
+    assert.ok(path.roadInfeasible && !path.trafficInfeasible && !path.safetyFeasible);
+  }
+});
+
 test('only the ambulance gets the higher limit and it can merge back when switched off', () => {
   const road = stockholmRoute;
   const station = 2400;

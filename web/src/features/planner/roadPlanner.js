@@ -1,6 +1,6 @@
 import { intervalAction, laneTrackingMargin, laneWidth, vehicleLimits } from './roadGeometry.js';
 import { projectRoute, worldPose } from './worldPose.js';
-import { quinticCandidates, frames, sampleRate } from './quinticPlanner.js';
+import { canRejoin, quinticCandidates, frames, sampleRate } from './quinticPlanner.js';
 import { rollout } from '../../model/rollout.js';
 import {
   carBodyCenter,
@@ -380,6 +380,14 @@ export function planHighway(ego, traffic, road, pedestrians = [], time = 0) {
     laneWidth,
     outerClearance,
     speedLimit: limitAt(start),
+    onRoad(x, y, heading, station) {
+      if (road?.onWorldPavement?.(x, y, heading, station) === false) return false;
+      if (unrestricted) return true;
+      const body = carBodyCenter(x, y, heading);
+      const [s, d] = road?.samples ? projectRoute(road, ...body, station + carCenterOffset) : body;
+      const sample = road?.samples && sampleAt(road, s);
+      return boundaryOffset(sample, d - roadCenter(s, road)) <= outerClearance + boundaryTolerance;
+    },
   };
   if (unrestricted) {
     const left = pavedReach(road, start, -1);
@@ -416,6 +424,16 @@ export function planHighway(ego, traffic, road, pedestrians = [], time = 0) {
     }
     return points;
   });
+  // Skew changes the timing of a quintic, but moving variants share the
+  // same terminal pose. Stopped variants can retain different headings.
+  const returns = new Map();
+  function hasReturn(path) {
+    const shared = path.constantAcceleration === null && path.terminal.speed > 1e-6;
+    if (shared && returns.has(path.terminal)) return returns.get(path.terminal);
+    const feasible = canRejoin(road, geometry, path, ego.heading + path.rollout.headings.at(-1));
+    if (shared) returns.set(path.terminal, feasible);
+    return feasible;
+  }
   const scorePath = (path) => {
     const { points } = path;
     let roadPenalty = 0;
@@ -507,17 +525,11 @@ export function planHighway(ego, traffic, road, pedestrians = [], time = 0) {
           trafficPenalty += 0.35;
       }
     }
-    const [end, lateral] = points.at(-1);
+    const [end] = points.at(-1);
     const progress = end - start;
-    if (unrestricted && !roadInfeasible) {
-      // Avoid committing to a separate branch at a fork. A painted divider
-      // costs nothing, but a physical gap would prevent rejoining the route.
-      for (let d = carWidth / 2; d < Math.abs(lateral); d += carWidth / 2) {
-        if (!road.onPavement(end, d * Math.sign(lateral), 0)) {
-          roadPenalty += 25000;
-          break;
-        }
-      }
+    if (!roadInfeasible && !hasReturn(path)) {
+      roadInfeasible = true;
+      roadPenalty += 25000;
     }
     // Strongly discourage sustained speeding while leaving safety penalties dominant.
     const speeds = path.rollout.speeds;

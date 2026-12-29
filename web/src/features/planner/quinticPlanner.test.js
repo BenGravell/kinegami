@@ -138,6 +138,26 @@ test('constant braking covers crawling and highway speeds and holds after stoppi
   }
 });
 
+test('normal driving rejects a terminal pose too close to a narrowing to return', () => {
+  const road = {
+    straight: true,
+    samples: Array.from({ length: 100 }, (_, x) => ({ x, y: 0, tangent: 0, offset: 0, lanes: 1 })),
+    onWorldPavement: (x, y) => x <= 26 || Math.abs(y) <= 0.1,
+  };
+  const ego = { x: 0, y: 0.8, speed: 5, heading: 0 };
+  const { paths, best } = planHighway(ego, [], road);
+  const cruise = paths.find(
+    (path) =>
+      path.constantAcceleration === null &&
+      path.terminal.speed === 5 &&
+      path.terminal.lateral > 0.79,
+  );
+  assert.ok(cruise.worldPoints.every(([x, y]) => road.onWorldPavement(x, y)));
+  assert.ok(cruise.roadInfeasible && !cruise.safetyFeasible);
+  assert.ok(best.safetyFeasible);
+  assert.ok(Math.abs(best.terminal.lateral) <= 0.1);
+});
+
 test('a stopped queue ranks feasible brakes by score', () => {
   const road = {
     straight: true,

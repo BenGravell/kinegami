@@ -123,6 +123,109 @@ export function quinticCandidates(ego, road, lanes, geometry) {
   return generatePaths(ego, road, geometry, lateralTargets(lanes, geometry), lanes);
 }
 
+// A return is a spatial curve, so a stopped vehicle can also have a valid
+// continuation. Match the terminal heading and curvature, then join the
+// smoothed route with zero lateral displacement, slope and second derivative.
+export function canRejoin(road, geometry, path, heading) {
+  const [station] = path.points.at(-1);
+  if (station >= road?.length) return true;
+  const [x, y] = path.worldPoints.at(-1);
+  const line = referenceLine(road, geometry);
+  const { speeds, actions } = path.rollout;
+  const speed = speeds.at(-1);
+  // Moving quintics already end parallel to the reference with zero
+  // lateral derivatives. All their timing variants share this endpoint.
+  if (speed > 1e-6 && path.constantAcceleration === null) {
+    const { q, lateral: d } = path.terminal;
+    return d === 0 || checkReturn(road, line, geometry, { q, d, slope: 0, second: 0, speed, x, y });
+  }
+  // Tracking and braking paths can finish with residual heading error.
+  const start = projectStart(line, { x, y, station });
+  if (!start) return false;
+  const { q, d, h, frame } = start;
+  const yaw = angle(heading - Math.atan2(frame.sin, frame.cos));
+  if (Math.cos(yaw) <= 0) return false;
+  const slope = h * Math.tan(yaw);
+  // A stationary tail has no turn rate. Use the last moving interval.
+  const last = actions?.findLast((_, i) => speeds[i] > 0);
+  const curvature = last?.curvature ?? 0;
+  const drift = frameMotion(frame, d, 1, slope);
+  const second = (curvature * Math.hypot(h, slope) ** 3 + slope * drift.along) / h - drift.across;
+  return checkReturn(road, line, geometry, { q, d, slope, second, speed, x, y });
+}
+
+function checkReturn(road, line, geometry, { q, d, slope, second, speed, x, y }) {
+  // Try short merges before longer ones. A short gap can close before a
+  // gentle merge completes, while a wider offset needs more steering room.
+  const remaining = (road?.length ?? Infinity) - q;
+  const mergeSpeed = 5;
+  const acceleration = speed > mergeSpeed ? -2 : 1;
+  // The straight-line distance to the join is a lower bound on travel.
+  // If braking would reach the speed floor, use the initial speed as a
+  // conservative upper bound for the whole interval.
+  const brakingToFloor = acceleration < 0 && speed + acceleration * duration < mergeSpeed;
+  const reach = brakingToFloor
+    ? speed * duration
+    : speed * duration + 0.5 * acceleration * duration ** 2;
+  for (const distance of [6, 10, 12, 20, 32, 50, 80]) {
+    const length = Math.min(distance, remaining);
+    if (length <= 0) return false;
+    const end = line(q + length);
+    if (Math.hypot(end.x - x, end.y - y) > reach + 1e-6) {
+      if (length === remaining) break;
+      continue;
+    }
+    const scale = length / duration;
+    const lateral = axis(d, slope * scale, second * scale ** 2, 0, 0);
+    const steps = Math.ceil(2 * length);
+    let previousX = x,
+      previousY = y,
+      travel = 0;
+    let elapsed = 0;
+    let previousSpeed = speed;
+    let feasible = true;
+    for (let i = 1; i <= steps; i++) {
+      const s = q + (length * i) / steps;
+      const f = i === steps ? end : line(s);
+      const offset = lateral((duration * i) / steps);
+      const along = f.length - offset.p * f.turn;
+      const across = offset.v / scale;
+      const motion = frameMotion(f, offset.p, 1, across);
+      const turn =
+        (along * (offset.a / scale ** 2 + motion.across) - across * motion.along) /
+        Math.hypot(along, across) ** 3;
+      const px = f.x - offset.p * f.sin;
+      const py = f.y + offset.p * f.cos;
+      const step = Math.hypot(px - previousX, py - previousY);
+      travel += step;
+      // Accelerate from rest or brake toward a moderate merge speed.
+      const speedSquared =
+        speed > mergeSpeed
+          ? Math.max(mergeSpeed ** 2, speed ** 2 + 2 * acceleration * travel)
+          : Math.min(mergeSpeed ** 2, speed ** 2 + 2 * acceleration * travel);
+      const nextSpeed = Math.sqrt(speedSquared);
+      elapsed += (2 * step) / (previousSpeed + nextSpeed);
+      previousSpeed = nextSpeed;
+      const direction = Math.atan2(f.sin, f.cos) + Math.atan2(across, along);
+      if (
+        elapsed > duration ||
+        !(along > 0.1) ||
+        Math.abs(turn) > limits.curvature ||
+        Math.abs(turn) * speedSquared > limits.lateral ||
+        !geometry.onRoad(px, py, direction, s)
+      ) {
+        feasible = false;
+        break;
+      }
+      previousX = px;
+      previousY = py;
+    }
+    if (feasible) return true;
+    if (length === remaining) break;
+  }
+  return false;
+}
+
 function generatePaths(ego, road, geometry, targets, lanes) {
   const mapped = !!road?.samples;
   const station = ego.station ?? ego.x;
@@ -162,7 +265,7 @@ function generatePaths(ego, road, geometry, targets, lanes) {
     const end = line(q + delta);
     const scale = end.length - lateral * end.turn;
     if (!(scale > 0.1 && delta >= 0)) return;
-    return { distance, lateral, speed, delta, rate: speed / scale };
+    return { terminal: { distance, lateral, speed, q: q + delta }, rate: speed / scale };
   }
   const limit = geometry.speedLimit;
   const anchors = lanes.length
@@ -178,13 +281,13 @@ function generatePaths(ego, road, geometry, targets, lanes) {
       const speed = Math.max(0, forward + dv);
       const distance = (duration * (forward + speed)) / 2 + residual;
       if (distance < 0) continue;
-      const terminal = endpoint(distance, target, speed);
-      if (!terminal) continue;
+      const end = endpoint(distance, target, speed);
+      if (!end) continue;
       const profile = index - anchors.length;
       for (const [phase, skew] of skews.entries()) {
         // Keep every timing at lane centers and for cruise, limit and stop.
         if (offset && profile >= 0 && (profile + offset - phase) % skews.length !== 0) continue;
-        sample(terminal, lane, skew, acceleration);
+        sample(end.terminal, end.rate, lane, skew, acceleration);
       }
     }
   }
@@ -200,10 +303,10 @@ function generatePaths(ego, road, geometry, targets, lanes) {
   }
   return paths;
 
-  function sample({ distance, lateral, speed, delta, rate }, lane, skew, initial) {
-    const S = axis(q, stationSpeed, initial.along, q + delta, rate);
-    const D = axis(d0, lateralSpeed, initial.across, lateral, 0, skew);
-    rollout((t) => ({ s: S(t), d: D(t) }), lane, skew, null, { distance, lateral, speed });
+  function sample(terminal, rate, lane, skew, initial) {
+    const S = axis(q, stationSpeed, initial.along, terminal.q, rate);
+    const D = axis(d0, lateralSpeed, initial.across, terminal.lateral, 0, skew);
+    rollout((t) => ({ s: S(t), d: D(t) }), lane, skew, null, terminal);
   }
 
   function rollout(curve, lane, skew, constantAcceleration, terminal) {
