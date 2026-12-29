@@ -1,9 +1,9 @@
 """Bake the Stockholm Canvas basemap. Run from repo root with Pillow, rasterio, shapely, numpy.
 Append --vectors to generate the driving-scale vector tiles instead.
 
-python -m scripts.stockholm_map west.osm east.osm
-Use OSM API map extracts (lon,lat bounds 18.045,59.288,18.066,59.310 and
-18.064,59.287,18.097,59.313). The optional --rgb cache holds the ESA crop.
+python -m scripts.stockholm_map .tools/city.osm.pbf --rgb .tools/stockholm-rgb.npy
+Use the city extract or overlapping OSM files covering the entire sheet
+(lon,lat bounds 18.057,59.285,18.098,59.306). The optional --rgb cache holds the ESA crop.
 Map coordinates match stockholm.json. Keep OSM and ESA credits in HighwayAbout.
 """
 
@@ -11,15 +11,24 @@ import argparse
 import json
 import math
 import random
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import numpy as np
+import osmium
 import rasterio
 from PIL import Image, ImageDraw
 from rasterio.windows import from_bounds
-from shapely import LineString, Point, Polygon, box
+from shapely import LineString, Point, Polygon, box, orient_polygons
 from shapely.ops import linemerge, polygonize
+
+from scripts.stockholm_areas import (
+    SURFACES,
+    draw_polygon,
+    draw_shadow,
+    lake_lines,
+    map_areas,
+    polygon_pixels,
+)
 
 OUT = Path("web/src/features/planner/atlas")
 S = 3
@@ -54,37 +63,44 @@ def satellite(cache):
     return ground.resize((SIZE, SIZE), Image.Resampling.BICUBIC).convert("RGB")
 
 
-def tags(element):
-    return {i.get("k"): i.get("v") for i in element.findall("tag")}
+def xy(lon, lat):
+    return (lon - 18.03) * 56800, (59.3 - lat) * 111000
 
 
 def features(files):
+    frame = box(1536, -640, 3840, 1664)
     nodes, ways, trees, crossings, water = {}, {}, set(), set(), set()
     for file in files:
-        root = ET.parse(file).getroot()
-        for n in root.findall("node"):
-            key = n.get("id")
-            nodes[key] = (
-                (float(n.attrib["lon"]) - 18.03) * 56800,
-                (59.3 - float(n.attrib["lat"])) * 111000,
+        features = (
+            osmium.FileProcessor(file)
+            .with_locations()
+            .with_filter(
+                osmium.filter.KeyFilter(
+                    "natural", "highway", "building", "barrier", "railway", "water"
+                )
             )
-            t = tags(n)
-            if t.get("natural") == "tree":
-                trees.add(key)
-            if t.get("highway") == "crossing" and t.get("crossing") != "unmarked":
-                crossings.add(key)
-        for w in root.findall("way"):
-            ways[w.get("id")] = (tags(w), [i.get("ref") for i in w.findall("nd")])
-        for lake in root.findall("relation[@id='1433877']"):
-            water.update(i.get("ref") for i in lake.findall("member"))
+        )
+        for obj in features:
+            if isinstance(obj, osmium.osm.Node):
+                if obj.tags.get("natural") == "tree":
+                    trees.add(obj.id)
+                    nodes[obj.id] = xy(obj.lon, obj.lat)
+                if obj.tags.get("highway") == "crossing" and obj.tags.get("crossing") != "unmarked":
+                    crossings.add(obj.id)
+            elif isinstance(obj, osmium.osm.Way):
+                points = [(n.ref, xy(n.lon, n.lat)) for n in obj.nodes if n.location.valid()]
+                if len(points) < 2:
+                    continue
+                if not any(1400 < x < 4000 and -800 < y < 1800 for _, (x, y) in points):
+                    continue
+                nodes.update(points)
+                ways[obj.id] = (dict(obj.tags), [ref for ref, _ in points])
+            elif isinstance(obj, osmium.osm.Relation) and obj.id == 1433877:
+                water.update(member.ref for member in obj.members)
     layers = {
         k: []
         for k in [
             "shore",
-            "water",
-            "green",
-            "wood",
-            "parking",
             "path",
             "fence",
             "rail",
@@ -93,33 +109,21 @@ def features(files):
             "crossing",
         ]
     }
-    layers["trees"] = [nodes[i] for i in sorted(trees)]
-    for key, (t, ids) in ways.items():
+    layers["trees"] = [nodes[i] for i in sorted(trees) if frame.contains(Point(nodes[i]))]
+    for t, ids in ways.values():
         p = [nodes[i] for i in ids]
         if len(p) < 2 or t.get("location") == "underground":
             continue
         h = t.get("highway")
-        if key in water or t.get("natural") == "coastline":
+        if t.get("natural") == "coastline":
             layers["shore"].append(LineString(p))
-        elif t.get("building") and ids[0] == ids[-1]:
-            layers["roof"].append((p, t.get("name")))
-        elif t.get("natural") == "water":
-            layers["water"].append(p)
-        elif t.get("landuse") == "forest" or t.get("natural") == "wood":
-            layers["wood"].append(p)
-        elif (
-            t.get("landuse") in ("grass", "meadow", "recreation_ground", "village_green")
-            or t.get("leisure") in ("park", "garden", "pitch", "playground")
-            or t.get("natural") in ("scrub", "grassland")
-        ):
-            layers["green"].append(p)
-        elif t.get("amenity") in ("parking", "parking_space") and t.get("parking") != "underground":
-            layers["parking"].append(p)
+        elif t.get("building") not in (None, "no") and ids[0] == ids[-1]:
+            layers["roof"].append((Polygon(p), t.get("name")))
         elif t.get("tunnel") == "yes":
             continue
         elif t.get("railway") in ("rail", "light_rail", "tram", "subway"):
             layers["rail"].append(p)
-        elif h in ("path", "footway", "pedestrian", "cycleway", "steps"):
+        elif h in ("path", "footway", "pedestrian", "cycleway", "steps") and t.get("area") != "yes":
             layers["path"].append(p)
         elif t.get("barrier") in ("wall", "fence", "hedge", "retaining_wall", "kerb"):
             layers["fence"].append(p)
@@ -141,11 +145,15 @@ def features(files):
                     )
                     crossings.remove(i)
     # Close lake and Baltic shorelines at the edge of the printed sheet.
-    frame = box(1536, -640, 3840, 1664)
+    outlines = [shape.exterior.coords for shape, _ in layers["roof"]]
+    layers.update(map_areas(files, frame, outlines, xy))
+    if water:
+        for file in files:
+            layers["shore"].extend(lake_lines(file, water, xy))
     lines = linemerge(layers["shore"]).intersection(frame)
     for poly in polygonize(lines.union(frame.boundary)):
         if poly.contains(Point(2600, -315)) or poly.contains(Point(3000, -450)):
-            layers["water"].append(list(poly.exterior.coords))
+            layers["water"].insert(0, poly)
     return layers
 
 
@@ -156,19 +164,24 @@ def pixels(points):
 def write_details(layers):
     # Keep roof seams crisp at driving scale without loading larger image tiles.
     roofs = []
-    for points, name in layers["roof"]:
-        if name in ("Avicii Arena", "3Arena") or len(points) < 4:
+    for shape, name in layers["roof"] + [(p, None) for p in layers["extra_roofs"]]:
+        if name in ("Avicii Arena", "3Arena"):
             continue
-        shape = Polygon(points)
         if shape.area < 45 or not shape.intersects(box(1536, -640, 3840, 1664)):
             continue
+        if shape.interiors:
+            shape = orient_polygons(shape)
+        points = list(shape.exterior.coords)
         a, b = max(zip(points, points[1:], strict=False), key=lambda pair: math.dist(*pair))
         angle = math.atan2(b[1] - a[1], b[0] - a[0])
-        path = "M" + " ".join(f"{x:.1f},{y:.1f}" for x, y in points[:-1]) + "Z"
+        path = "".join(
+            "M" + " ".join(f"{x:.1f},{y:.1f}" for x, y in list(ring.coords)[:-1]) + "Z"
+            for ring in [shape.exterior, *shape.interiors]
+        )
         roofs.append([*[round(v) for v in shape.bounds], round(angle, 3), path])
     OUT.mkdir(exist_ok=True)
     for name, rows in [("roofs", roofs), ("crossings", layers["crossing"])]:
-        (OUT / f"{name}.json").write_text("[\n  " + ",\n  ".join(map(json.dumps, rows)) + "\n]\n")
+        (OUT / f"{name}.json").write_text(json.dumps(rows, indent=2) + "\n", newline="\n")
 
 
 def bake(layers, image, vector=False):
@@ -183,18 +196,13 @@ def bake(layers, image, vector=False):
         d = detail
     else:
         d = ImageDraw.Draw(image)
-    for name, color, edge in [
-        ("green", "#cdd9b9", "#bbc9ac"),
-        ("wood", "#b6cba8", "#a7bda0"),
-        ("water", "#9bc6d3", "#6496a5"),
-        ("parking", "#cccccc", "#b5b5b5"),
-    ]:
-        for p in layers[name]:
-            if len(p) < 3:
-                continue
-            q = pixels(p)
-            d.polygon(q, color)
-            d.line(q, edge, width=2)
+    for name, (color, edge) in SURFACES.items():
+        for surface in layers[name]:
+            poly = polygon_pixels(surface, pixels)
+            q = list(poly.exterior.coords)
+            draw_polygon(d, poly, color)
+            for ring in [poly.exterior, *poly.interiors]:
+                d.line(list(ring.coords), edge, width=2)
             if name == "parking":
                 a, b = max(zip(q, q[1:], strict=False), key=lambda pair: math.dist(*pair))
                 length = math.dist(a, b)
@@ -204,7 +212,7 @@ def bake(layers, image, vector=False):
                     u, v = a[0] + x * i, a[1] + y * i
                     d.line((u, v, u - y * sign * 12, v + x * sign * 12), "#eaeaea", 1)
             if name == "water":
-                poly = Polygon(q).buffer(-6)
+                poly = poly.buffer(-6)
                 for _ in range(4000):
                     x, y = rng.randrange(SIZE), rng.randrange(1400)
                     if poly.contains(Point(x, y)):
@@ -224,16 +232,22 @@ def bake(layers, image, vector=False):
             x, y = line.interpolate(i).coords[0]
             a, b = line.interpolate(i + 1).coords[0]
             d.line((x - (b - y) * 4, y + (a - x) * 4, x + (b - y) * 4, y - (a - x) * 4), "#878787")
-    roofs = [(pixels(p), name) for p, name in layers["roof"]]
-    for p, _ in roofs:
-        d.polygon([(x + 5, y + 8) for x, y in p], "#ababab")
-    for p, name in sorted(roofs, key=lambda item: item[1] == "Avicii Arena"):
-        poly = Polygon(p)
-        d.polygon(
-            p,
-            rng.choice(["#f3f3f3", "#e9e9e9", "#d6d6d6", "#e1e1e1", "#f8f8f8"]),
+    roofs = [(polygon_pixels(shape, pixels), name) for shape, name in layers["roof"]]
+    roofs.sort(key=lambda item: item[1] == "Avicii Arena")
+    roofs.extend((polygon_pixels(shape, pixels), None) for shape in layers["extra_roofs"])
+    for poly, _ in roofs:
+        draw_shadow(d, poly)
+    # Keep the existing tree positions and colors when the number of roofs changes.
+    extra_rng = random.Random(75)
+    for index, (poly, name) in enumerate(roofs):
+        palette = rng if index < len(layers["roof"]) else extra_rng
+        draw_polygon(
+            d,
+            poly,
+            palette.choice(["#f3f3f3", "#e9e9e9", "#d6d6d6", "#e1e1e1", "#f8f8f8"]),
         )
-        d.line(p, "#939393", width=2)
+        for ring in [poly.exterior, *poly.interiors]:
+            d.line(list(ring.coords), "#939393", width=2)
         if name == "Avicii Arena":
             x, y = poly.centroid.coords[0]
             for r in range(165, 0, -12):
@@ -243,12 +257,11 @@ def bake(layers, image, vector=False):
         elif poly.area > 180:
             inner = poly.buffer(-4)
             if inner.geom_type == "Polygon" and not inner.is_empty:
-                d.line(list(inner.exterior.coords), "#c2c2c2", 1)
+                for ring in [inner.exterior, *inner.interiors]:
+                    d.line(list(ring.coords), "#c2c2c2", 1)
     trees = pixels(layers["trees"])
-    for p in layers["wood"]:
-        if len(p) < 3:
-            continue
-        forest = Polygon(pixels(p)).intersection(box(0, 0, SIZE, SIZE))
+    for shape in layers["wood"]:
+        forest = polygon_pixels(shape, pixels).buffer(0).intersection(box(0, 0, SIZE, SIZE))
         if forest.is_empty:
             continue
         a, b, c, e = forest.bounds

@@ -15,9 +15,17 @@ import numpy as np
 import osmium
 import rasterio
 from PIL import Image, ImageDraw
-from shapely import LineString, Point, Polygon, box, contains_xy, prepare
+from shapely import LineString, Point, Polygon, box, contains_xy, get_parts, prepare
 from shapely.ops import linemerge, polygonize
 
+from scripts.stockholm_areas import (
+    SURFACES,
+    draw_polygon,
+    draw_shadow,
+    lake_lines,
+    map_areas,
+    polygon_pixels,
+)
 from scripts.stockholm_map import ESA, OUT
 from scripts.stockholm_vectors import ROOT, VectorTile
 
@@ -110,22 +118,8 @@ def ground():
 base = ground()
 
 
-def lake_lines():
-    ids = next(p for k, t, p in map(json.loads, cache.open(encoding="utf8")) if k == "lake")
-    for w in (
-        osmium.FileProcessor(source)
-        .with_locations()
-        .with_filter(osmium.filter.EntityFilter(osmium.osm.WAY))
-        .with_filter(osmium.filter.IdFilter(ids))
-    ):
-        if not isinstance(w, osmium.osm.Way):
-            continue
-        p = [xy(n.lon, n.lat) for n in w.nodes if n.location.valid()]
-        if len(p) > 1:
-            yield LineString(p)
-
-
-shore = list(lake_lines())
+lake_ids = next(p for k, t, p in map(json.loads, cache.open(encoding="utf8")) if k == "lake")
+shore = list(lake_lines(source, lake_ids, xy))
 for _, t, p in map(json.loads, cache.open(encoding="utf8")):
     if t.get("natural") == "coastline" and len(p) > 1:
         shore.append(LineString([a[1:] for a in p]))
@@ -140,7 +134,7 @@ T = SIZE // N
 tiles = [[] for _ in range(N * N)]
 
 
-def add(layer, p):
+def add(layer, p, holes=()):
     xs, ys = zip(*p, strict=False)
     for j in range(
         max(0, int((min(ys) - TOP - 10) // T)), min(N, 1 + int((max(ys) - TOP + 10) // T))
@@ -148,7 +142,7 @@ def add(layer, p):
         for i in range(
             max(0, int((min(xs) - LEFT - 10) // T)), min(N, 1 + int((max(xs) - LEFT + 10) // T))
         ):
-            tiles[j * N + i].append((layer, p))
+            tiles[j * N + i].append((layer, p, holes))
 
 
 for poly in polys:
@@ -159,6 +153,7 @@ for poly in polys:
 nodes = {}
 ways: list[tuple[str, str, int, list[int], int | None, float | None]] = []
 crossings = set()
+outlines = []
 for k, t, pts in map(json.loads, cache.open(encoding="utf8")):
     if k == "lake" or not pts:
         continue
@@ -256,23 +251,12 @@ for k, t, pts in map(json.loads, cache.open(encoding="utf8")):
             )
     elif t.get("location") == "underground" or t.get("tunnel") == "yes":
         continue
-    elif t.get("building") and len(p) > 3 and p[0] == p[-1]:
+    elif t.get("building") not in (None, "no") and len(p) > 3 and p[0] == p[-1]:
+        outlines.append(p)
         add("roof", p)
-    elif nature == "water" and p[0] == p[-1]:
-        add("water", p)
-    elif nature == "wood" or t.get("landuse") == "forest":
-        add("wood", p)
-    elif (
-        nature in ("scrub", "grassland")
-        or t.get("leisure") in ("park", "garden", "pitch", "playground")
-        or t.get("landuse") in ("grass", "meadow", "recreation_ground", "village_green")
-    ):
-        add("green", p)
-    elif t.get("amenity") == "parking":
-        add("parking", p)
     elif t.get("railway") in ("rail", "light_rail", "tram", "subway"):
         add("rail", p)
-    elif h in ("path", "footway", "pedestrian", "cycleway", "steps"):
+    elif h in ("path", "footway", "pedestrian", "cycleway", "steps") and t.get("area") != "yes":
         add("path", p)
     elif t.get("barrier") in ("wall", "fence", "hedge", "retaining_wall", "kerb"):
         add("fence", p)
@@ -336,6 +320,12 @@ print(len(nodes), len(idx), len(roads), flush=True)
 
 if "--roads-only" in sys.argv:
     sys.exit()
+areas = map_areas([source], FRAME, outlines, xy)
+for roof in areas.pop("extra_roofs"):
+    add("roof", roof.exterior.coords, roof.interiors)
+for name, shapes in areas.items():
+    for shape in shapes:
+        add(name, shape.exterior.coords, shape.interiors)
 if vector:
     ROOT.mkdir(exist_ok=True)
     base.save(ROOT / "ground.webp", lossless=True)
@@ -362,23 +352,37 @@ for index, features in enumerate(tiles):
     )
     d = VectorTile(size) if vector else ImageDraw.Draw(image)
     layers = {}
-    for layer, p in features:
-        layers.setdefault(layer, []).append(
-            [(round((u - x) * 3) + 6, round((v - y) * 3) + 6) for u, v in p]
-        )
+
+    def pixels(points, x=x, y=y):
+        return [(round((u - x) * 3) + 6, round((v - y) * 3) + 6) for u, v in points]
+
+    surfaces = {name: [] for name in SURFACES}
+    roofs = []
+    for layer, p, holes in features:
+        if layer == "roof":
+            roofs.append(Polygon(pixels(p), [pixels(ring.coords) for ring in holes]))
+        elif layer in surfaces:
+            surfaces[layer].append(Polygon(p, holes))
+        else:
+            layers.setdefault(layer, []).append(pixels(p))
     for layer, color, edge in [
         ("sea", "#9bc6d3", "#6496a5"),
         ("island", "#dedede", "#6496a5"),
-        ("green", "#cdd9b9", "#bbc9ac"),
-        ("wood", "#b6cba8", "#a7bda0"),
-        ("water", "#9bc6d3", "#6496a5"),
-        ("parking", "#cccccc", "#b5b5b5"),
     ]:
         for p in layers.get(layer, []):
-            if len(p) < 3:
-                continue
             d.polygon(p, color)
             d.line(p, edge, 2)
+    # Keep artificial clip edges outside the gutter and preserve islands and clearings.
+    clip = box(x - 10, y - 10, x + T + 10, y + T + 10)
+    for name, (color, edge) in SURFACES.items():
+        for shape in surfaces[name]:
+            for part in get_parts(shape.intersection(clip)):
+                if part.geom_type != "Polygon" or part.is_empty:
+                    continue
+                poly = polygon_pixels(part, pixels)
+                draw_polygon(d, poly, color)
+                for ring in [poly.exterior, *poly.interiors]:
+                    d.line(list(ring.coords), edge, 2)
     for layer, color, width in [
         ("path", "#c4c4c4", 7),
         ("path", "#f5f5f5", 5),
@@ -388,21 +392,25 @@ for index, features in enumerate(tiles):
     ]:
         for p in layers.get(layer, []):
             d.line(p, color, width)
-    for p in layers.get("roof", []):
-        d.polygon([(a + 5, b + 8) for a, b in p], "#ababab")
-    for p in layers.get("roof", []):
-        rng = random.Random(str((p[0][0] + x * 3, p[0][1] + y * 3)))
-        d.polygon(
-            p, rng.choice(["#f3f3f3", "#e9e9e9", "#d6d6d6", "#e1e1e1", "#f8f8f8"]), "#939393", 2
+    for roof in roofs:
+        draw_shadow(d, roof)
+    for roof in roofs:
+        a, b = roof.exterior.coords[0]
+        rng = random.Random(str((int(a) + x * 3, int(b) + y * 3)))
+        draw_polygon(
+            d,
+            roof,
+            rng.choice(["#f3f3f3", "#e9e9e9", "#d6d6d6", "#e1e1e1", "#f8f8f8"]),
+            "#939393",
+            2,
         )
-        inner = Polygon(p).buffer(-5)
+        inner = roof.buffer(-5)
         if inner.geom_type == "Polygon" and not inner.is_empty:
-            d.line(list(inner.exterior.coords), "#c2c2c2", 2)
+            for ring in [inner.exterior, *inner.interiors]:
+                d.line(list(ring.coords), "#c2c2c2", 2)
     trees = [p[0] for p in layers.get("tree", [])]
-    for p in layers.get("wood", []):
-        if len(p) < 3:
-            continue
-        forest = Polygon(p).buffer(0).intersection(box(0, 0, size, size))
+    for shape in surfaces["wood"]:
+        forest = polygon_pixels(shape, pixels).buffer(0).intersection(box(0, 0, size, size))
         if forest.is_empty:
             continue
         a, b, c, e = forest.bounds

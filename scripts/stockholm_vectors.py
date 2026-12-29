@@ -36,8 +36,11 @@ class VectorTile:
             return
         self.record(points, fill, stroke, width)
 
-    def record(self, points, fill, stroke, width):
+    def record(self, points, fill, stroke, width, holes=()):
         coords = [[round(x), round(y)] for x, y in points]
+        path = "M" + " ".join(f"{x} {y}" for x, y in coords) + ("Z" if fill else "")
+        for ring in holes:
+            path += "M" + " ".join(f"{round(x)} {round(y)}" for x, y in ring.coords) + "Z"
         self.commands.append(
             [
                 min(x for x, y in coords),
@@ -47,7 +50,7 @@ class VectorTile:
                 fill,
                 stroke,
                 width,
-                "M" + " ".join(f"{x} {y}" for x, y in coords) + ("Z" if fill else ""),
+                path,
             ]
         )
 
