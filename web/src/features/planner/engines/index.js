@@ -6,10 +6,8 @@ export function createMap(surface, repaint) {
   host.setAttribute('aria-hidden', 'true');
   Object.assign(host.style, { position: 'absolute', inset: '0', pointerEvents: 'none' });
   surface.before(host);
-  const previousPosition = surface.style.position;
   const parent = surface.parentElement;
   const background = parent.style.backgroundColor;
-  surface.style.position = 'relative';
   const scene = createScene();
   let renderer;
   let disposed = false;
@@ -38,7 +36,6 @@ export function createMap(surface, repaint) {
       renderer?.dispose();
       host.remove();
       parent.style.backgroundColor = background;
-      surface.style.position = previousPosition;
       delete surface.dataset.renderer;
     },
   };

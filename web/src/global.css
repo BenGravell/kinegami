@@ -1959,6 +1959,8 @@ footer a {
   min-height: 0;
 }
 .highway-figure > canvas {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
@@ -2341,6 +2343,9 @@ footer a {
 .mission-location-controls > button {
   flex: 1;
 }
+.mission-location-controls [role='tooltip'] {
+  pointer-events: none;
+}
 .mission-leg-controls > button:disabled,
 .mission select:disabled,
 .highway-metrics-trigger[aria-disabled='true'] {
@@ -2385,10 +2390,6 @@ footer a {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
-}
-.highway-figure:has(.mission-completion) > canvas {
-  position: absolute;
-  inset: 0;
 }
 @container (max-width: 40rem) {
   .mission-completion {

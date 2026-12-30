@@ -200,7 +200,7 @@ test('mission map follows the car and supports jumping between legs', async ({ p
   await page.setViewportSize({ width: 1366, height: 850 });
   await page.goto('/#highway');
   const map = page.getByRole('navigation', { name: 'Stockholm mission' });
-  const marker = map.locator('circle');
+  const marker = map.locator(':scope > svg > circle');
   await expect(marker).toBeVisible();
   await expect(marker).toHaveCSS('fill', 'rgb(0, 0, 0)');
   await expect(marker).toHaveCSS('stroke', 'none');
@@ -457,6 +457,8 @@ test('mission completion celebrates at the top while the simulator keeps running
     }
     const surface = await canvas.boundingBox();
     const box = await banner.boundingBox();
+    const background = await scene.locator(':scope > section[aria-hidden="true"]').boundingBox();
+    expect(surface).toEqual(background);
     expect(box.x + box.width / 2).toBeCloseTo(surface.x + surface.width / 2, 0);
     expect(box.y - surface.y).toBeLessThan(20);
     expect(box.height).toBeLessThan(surface.height / 2);
@@ -477,6 +479,24 @@ test('mission completion celebrates at the top while the simulator keeps running
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(scene.locator('.mission-confetti')).toBeHidden();
   await expect(banner).toBeVisible();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  const surface = await canvas.boundingBox();
+  const x = surface.x + surface.width / 2;
+  const y = surface.y + surface.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, 100);
+  await page.mouse.down();
+  await page.mouse.move(x + 50, y, { steps: 4 });
+  await page.mouse.up();
+  await expect(banner).toBeVisible();
+  // Select Johanneshovsbron about 25 metres ahead of the stopped car.
+  await page.mouse.click(x + 40, y - surface.height * 0.095);
+  await expect(scene.locator('.map-notice')).toHaveText('Destination · Johanneshovsbron');
+  await expect(banner).toBeHidden();
+  const points = await map.locator('polyline').getAttribute('points');
+  const [east, north] = points.split(' ').at(-1).split(',').map(Number);
+  expect(Math.hypot(east - 2700, north + 383)).toBeLessThan(3);
+
   await reset.click();
   await expect(banner).toBeHidden();
   await expect(reset).toHaveCount(0);
