@@ -1,6 +1,6 @@
 import { sampleRate } from './quinticPlanner.js';
 import { carLimit, fillTraffic, updatePedestrians } from './destinationActors.js';
-import { junctionTraffic } from './junctionTraffic.js';
+import { junctionTraffic, oncomingExit } from './junctionTraffic.js';
 import { blendWeight } from './streetProfiles.js';
 import { city, cityCorners, makeGraph, streetWidth } from './cityMap.js';
 export { makeGraph, streetWidth } from './cityMap.js';
@@ -329,10 +329,15 @@ function projectActor(road, point, x) {
 }
 
 function attachActorProjection(road) {
+  const exits = new Map();
+  road.oncomingExit = (station) => {
+    if (!exits.has(station)) exits.set(station, oncomingExit(road, station, buildRoute));
+    return exits.get(station);
+  };
   road.actorPose = (car, s) => {
     const pose = trafficPose({ ...car, track: undefined, x: s }, car.track);
     const world = pose.world ?? worldPose(car.track, pose.x, pose.y, pose.heading);
-    return { ...projectActor(road, world, car.junction ?? s), station: s };
+    return { ...projectActor(road, world, car.junction ?? car.exitStation ?? s), station: s };
   };
 }
 
@@ -639,13 +644,14 @@ export function stepMission(state) {
   }
   const visibleCars = next.traffic.map((car) => {
     if (!onTrafficRoad(car, road)) return false;
-    if (car.track || (car.through && car.x > road.exit)) {
-      const point = trafficPose(car, road).world;
-      return (
-        Math.hypot(point.x - ego.x, point.y - ego.y) <= trafficRecycleDistance + 2 * speedLimit * dt
-      );
-    }
-    return car.x >= x - trafficRecycleDistance && car.x <= x + 200;
+    const detached = car.track || (car.through && car.x > road.exit);
+    const inWindow = car.x >= x - trafficRecycleDistance && car.x <= x + 200;
+    if (!detached && (inWindow || !car.oncoming)) return inWindow;
+    // A bend can put an oncoming car close to ego despite the distance along the road.
+    const pose = trafficPose(car, road);
+    const point = pose.world ?? worldPose(road, pose.x, pose.y);
+    const range = car.exitStation > x ? 200 : trafficRecycleDistance;
+    return Math.hypot(point.x - ego.x, point.y - ego.y) <= range + 2 * speedLimit * dt;
   });
   const visiblePedestrians = pedestrians.map(
     (p) => p.startTime === null || time + dt < p.startTime + p.duration,

@@ -144,6 +144,81 @@ test('the approach triggers a pause in the lane, while an independent walker fol
   assert.equal(started.pedestrians[0].startTime, walker.scheduled);
 });
 
+test('a waiting pedestrian steps clear of the ambulance and crosses after it passes', () => {
+  let state = drive();
+  state.traffic = [];
+  const {
+    pedestrians: [walker],
+    nextCrossing,
+  } = updatePedestrians(state);
+  state.ego.emergencyMode = true;
+  state.nextCrossing = nextCrossing;
+  state.pedestrians = [
+    {
+      ...walker,
+      antagonistic: false,
+      scheduled: 1,
+      pause: 0,
+      duration: walker.duration - walker.pause,
+    },
+  ];
+  let waiting;
+  for (let i = 0; i < 80; i++) {
+    state = stepMission(state);
+    assert.equal(state.collision, false);
+    const [p] = state.pedestrians;
+    if (p.startTime !== null) break;
+    waiting = p;
+    assert.ok(p.waitingForAmbulance);
+    if (state.time > 2) {
+      const forecast = state.plan.pedestrianPredictions[0];
+      assert.deepEqual(forecast.at(-1), pedestrianPose(p, state.time));
+    }
+  }
+  const [crossing] = state.pedestrians;
+  assert.ok(state.ego.station > walker.station + 4.5);
+  assert.ok(crossing.startTime > walker.scheduled);
+  const clear = pedestrianPose(waiting, crossing.startTime);
+  assert.ok(Math.hypot(clear.x - walker.start.x, clear.y - walker.start.y) > 1);
+  assert.deepEqual(pedestrianPose(crossing, crossing.startTime), clear);
+  const end = pedestrianPose(crossing, crossing.startTime + crossing.duration);
+  const originalEnd = pedestrianPose({ ...walker, startTime: 0 }, walker.duration);
+  assert.ok(Math.hypot(end.x - originalEnd.x, end.y - originalEnd.y) < 1e-6);
+});
+
+test('a pedestrian paused in the lane clears it when the siren comes on', () => {
+  let state = drive();
+  state.traffic = [];
+  const {
+    pedestrians: [walker],
+    nextCrossing,
+  } = updatePedestrians(state);
+  const paused = { ...walker, startTime: 0 };
+  state.time = walker.pauseAt + 0.5;
+  state.nextCrossing = nextCrossing;
+  state.ego = {
+    ...worldPose(state.road, 28),
+    station: 28,
+    lateral: 0,
+    speed: 0,
+    emergencyMode: true,
+  };
+  state.pedestrians = [paused];
+  const before = pedestrianPose(paused, state.time);
+  state = stepMission(state);
+  const [clearing] = state.pedestrians;
+  assert.deepEqual(pedestrianPose(clearing, state.time - 0.1), before);
+  const after = pedestrianPose(clearing, state.time);
+  assert.ok(Math.hypot(after.x - before.x, after.y - before.y) > 0.1);
+  assert.deepEqual(state.plan.pedestrianPredictions[0][1], after);
+  for (let i = 0; i < 50; i++) {
+    state = stepMission(state);
+    assert.equal(state.collision, false);
+  }
+  assert.ok(state.ego.station > walker.station);
+  assert.equal(state.pedestrians.length, 0);
+});
+
 test('disk contact includes rounded corners and respects the car heading', () => {
   const clearance = (x, y) => pedestrianClearance(0, 0, Math.PI / 2, { x, y }, 0.4);
   assert.ok(clearance(1.1, 2.45) < 0);

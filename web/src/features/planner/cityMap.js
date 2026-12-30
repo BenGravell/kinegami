@@ -1,4 +1,4 @@
-import { prepareStreets } from './streetProfiles.js';
+import { prepareStreets, radiusAt } from './streetProfiles.js';
 import corners from './atlas/city/corners.json' with { type: 'json' };
 import map from './atlas/city/roads.json' with { type: 'json' };
 import nvdb from './atlas/city/nvdb.json' with { type: 'json' };
@@ -90,10 +90,27 @@ export function makeGraph({ nodes, ways, widths }, overlay) {
 const [x, y, radius] = map.bounds;
 export const cityBounds = { x, y, radius };
 export const city = makeGraph(map, nvdb);
-export const cityCrossings = [...map.crossings];
-export const crosswalk = { width: 3, stripeCount: 7, spacing: 0.82, stripeWidth: 0.4 };
-export const crossingHalfLength =
-  ((crosswalk.stripeCount - 1) * crosswalk.spacing + crosswalk.stripeWidth) / 2;
+export const crosswalk = { width: 3, spacing: 0.82, stripeWidth: 0.4 };
+
+// Recorded crossings are vertices on the street that supplied the bearing.
+// Use the rendered pavement radius, including any widening near a junction.
+function recordedCrossings() {
+  const marks = new Map(map.crossings.map((mark) => [mark.slice(0, 2).join(), mark]));
+  const crossings = [];
+  for (const street of city.streets) {
+    for (const [i, point] of street.points.entries()) {
+      const key = point.join();
+      const mark = marks.get(key);
+      if (!mark) continue;
+      const halfLength = street.surface?.[street.indices[i]][2] ?? streetWidth(street) / 2;
+      crossings.push([...mark, halfLength]);
+      marks.delete(key);
+    }
+  }
+  return crossings;
+}
+
+export const cityCrossings = recordedCrossings();
 
 const tile = (x) => Math.floor(x / 128);
 const crossingTiles = new Map();
@@ -125,9 +142,9 @@ function inferCrossings() {
     if (neighbors.some(({ street }) => !local.has(street.kind) || streetWidth(street) > 8))
       continue;
     const [x, y] = city.nodes[node];
-    const arms = neighbors.map(({ to, length }) => {
+    const arms = neighbors.map(({ to, length, street }) => {
       const [u, v] = city.nodes[to];
-      return { angle: Math.atan2(v - y, u - x), length };
+      return { angle: Math.atan2(v - y, u - x), length, street, to };
     });
     for (const arm of arms) {
       const { angle, length } = arm;
@@ -138,7 +155,12 @@ function inferCrossings() {
       const v = y + setback * Math.sin(angle);
       const nearby = crossingTiles.get(tile(u) * 10000 + tile(v)) ?? [];
       if (nearby.some(([a, b]) => Math.hypot(a - u, b - v) < setback)) continue;
-      const mark = [u, v, angle];
+      const { street, to } = arm;
+      const fromIndex = street.points.indexOf(city.nodes[node]);
+      const toIndex = street.points.indexOf(city.nodes[to]);
+      const t = fromIndex < toIndex ? setback / length : 1 - setback / length;
+      const halfLength = radiusAt(street, Math.max(fromIndex, toIndex), t, streetWidth(street) / 2);
+      const mark = [u, v, angle, halfLength];
       cityCrossings.push(mark);
       indexCrossing(mark);
     }
@@ -150,7 +172,7 @@ inferCrossings();
 // on a nearby side street must not trigger a crossing across the ego lane.
 export function crosswalkAt({ x, y, tangent, offset }) {
   const marks = crossingTiles.get(tile(x) * 10000 + tile(y)) ?? [];
-  for (const [u, v, angle] of marks) {
+  for (const [u, v, angle, halfLength] of marks) {
     const dx = x - u;
     const dy = y - v;
     if (Math.hypot(dx, dy) > crosswalk.width / 2) continue;
@@ -159,7 +181,7 @@ export function crosswalkAt({ x, y, tangent, offset }) {
     const along = dx * Math.cos(tangent) + dy * Math.sin(tangent);
     if (Math.abs(along) > 0.5) continue;
     const lane = (dy * Math.cos(tangent) - dx * Math.sin(tangent) + offset) / alignment;
-    if (Math.abs(lane) < crossingHalfLength) return { x: u, y: v, angle, lane };
+    if (Math.abs(lane) < halfLength) return { x: u, y: v, angle, lane, halfLength };
   }
 }
 

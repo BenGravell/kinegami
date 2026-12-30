@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import nvdb from './atlas/city/nvdb.json' with { type: 'json' };
-import { makeGraph, streetWidth } from './cityMap.js';
+import { cityCrossings, makeGraph, streetWidth } from './cityMap.js';
 import { city, cityBounds, routeTrip, snapRoad } from './city.js';
 import { pedestrianPose, updatePedestrians } from './destinationActors.js';
 import { drawCrossings } from './stockholmAtlas.js';
@@ -31,6 +31,35 @@ test('NVDB indices match the Stockholm export and all roads have usable widths',
     }
   }
   assert.ok(city.streets.some((s) => s.widthSource === 'NVDB' && s.name === 'Hammarbytunneln'));
+});
+
+test('narrow, widened and inferred crosswalks span the local pavement exactly', () => {
+  for (const [x, y, halfWidth] of [
+    [-1949.7, -29.5, 2.4],
+    [1447, -4901.6, 6],
+    [2648.023887483724, -4289.915167985918, 2.4387755102040845],
+  ]) {
+    const mark = cityCrossings.find(([u, v]) => Math.hypot(u - x, v - y) < 0.01);
+    assert.ok(Math.abs(mark[3] - halfWidth) < 1e-6);
+    const stripes = [];
+    let selected = false;
+    drawCrossings(
+      {
+        save() {},
+        restore() {},
+        translate(u, v) {
+          selected = u === mark[0] && v === mark[1];
+        },
+        rotate() {},
+        fillRect(left, top, width, height) {
+          if (selected) stripes.push([top, top + height]);
+        },
+      },
+      { x, y, radius: 0 },
+    );
+    assert.ok(Math.abs(stripes[0][0] + halfWidth) < 1e-6);
+    assert.ok(Math.abs(stripes.at(-1)[1] - halfWidth) < 1e-6);
+  }
 });
 
 test('pedestrians traverse the rendered stripes on mapped crossing ways and unmarked crossings', () => {

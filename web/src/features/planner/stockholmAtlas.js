@@ -130,17 +130,19 @@ export function mapCamera(ego, width, height, progress) {
 }
 
 export function drawCrossings(ctx, { x, y, radius }) {
-  const { width, stripeCount, spacing, stripeWidth } = crosswalk;
+  const { width, spacing, stripeWidth } = crosswalk;
   ctx.save();
   ctx.fillStyle = '#a7a7a7';
-  for (const [u, v, angle] of crossings) {
-    if (Math.abs(x - u) > radius + 4 || Math.abs(y - v) > radius + 4) continue;
+  for (const [u, v, angle, halfLength] of crossings) {
+    const reach = radius + halfLength + width / 2;
+    if (Math.abs(x - u) > reach || Math.abs(y - v) > reach) continue;
     ctx.save();
     ctx.translate(u, v);
     ctx.rotate(angle);
-    for (let i = 0; i < stripeCount; i++) {
-      const center = (i - (stripeCount - 1) / 2) * spacing;
-      ctx.fillRect(-width / 2, center - stripeWidth / 2, width, stripeWidth);
+    const span = 2 * halfLength - stripeWidth;
+    const intervals = Math.max(1, Math.round(span / spacing));
+    for (let i = 0; i <= intervals; i++) {
+      ctx.fillRect(-width / 2, -halfLength + (i * span) / intervals, width, stripeWidth);
     }
     ctx.restore();
   }

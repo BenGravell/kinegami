@@ -13,8 +13,7 @@ export const plannerCostTerms = [
     label: 'Road Safety',
     limit: 50000,
     Icon: Fence,
-    description:
-      'Road boundary penalty grows quadratically when a path approaches or crosses the edge.',
+    description: 'Driving close to the road edge costs more at higher speeds.',
   },
   {
     term: 'trafficPenalty',
@@ -22,7 +21,7 @@ export const plannerCostTerms = [
     limit: 50000,
     Icon: CarFront,
     description:
-      'Traffic penalty grows quadratically as predicted separation from another car shrinks.',
+      'The planner weighs the closest approach to each car, relative speed and the gap to a lead car.',
   },
   {
     term: 'speedLimitPenalty',

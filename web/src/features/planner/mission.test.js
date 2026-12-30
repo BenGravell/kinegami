@@ -11,6 +11,7 @@ import {
 } from './roadPlanner.js';
 import { carLimit, pedestrianLimit } from './destinationActors.js';
 import { inSirenSector } from './siren.js';
+import { missionFrame } from './missionFrame.js';
 import { crosswalkAt } from './cityMap.js';
 import stockholmMap from './stockholm.json' with { type: 'json' };
 import { carLength, carWidth, rearOverhang } from '../../visualization/carSprite.js';
@@ -111,17 +112,41 @@ test('traffic leaves the scene at the end of its own mapped road', () => {
   assert.equal(next.plan.predictions.length, next.traffic.length);
 });
 
-test('oncoming traffic and its forecast stop at the one-way approach to Hallvägen', () => {
-  const state = startMission(2);
+test('oncoming traffic keeps its identity and forecast as it turns off Hallvägen', () => {
+  let state = startMission(2);
   const { road } = state;
   const start = road.samples.findIndex((sample) => sample.twoWay);
-  const car = state.traffic.find((car) => car.oncoming);
-  assert.ok(car.x >= start);
-  state.traffic = [{ ...car, x: start, speed: 10 }];
+  const car = { ...state.traffic.find((car) => car.oncoming), id: 1, x: start + 1, speed: 5 };
+  const station = start - 28;
+  state.ego = { ...state.ego, ...worldPose(road, station), station };
+  state.traffic = [car];
+  let actor = missionFrame(state).actors[0];
+  for (let i = 0; i < 50; i++) {
+    state = stepMission(state);
+    const next = missionFrame(state).actors.find((a) => a.id === car.id);
+    assert.ok(next);
+    assert.ok(Math.hypot(next.x - actor.x, next.y - actor.y) < 1.5);
+    assert.ok(next.prediction.length > 50);
+    assert.equal(state.collision, false);
+    actor = next;
+  }
+  assert.equal(state.traffic[0].track.legs[0].name, 'Arenavägen');
+  assert.ok(actor.y > road.samples[start].y + 20);
+});
+
+test('a nearby oncoming car stays visible around a bend beyond the route window', () => {
+  const state = startMission(4);
+  const { road } = state;
+  const station = 2374;
+  state.ego = { ...state.ego, ...worldPose(road, station), station };
+  const car = { ...state.traffic.find((car) => car.oncoming), x: 2253, id: 1 };
+  state.traffic = [car];
+  const actor = missionFrame(state).actors[0];
+  assert.ok(Math.hypot(actor.x - state.ego.x, actor.y - state.ego.y) < 100);
   const next = stepMission(state);
-  assert.ok(next.traffic.every((car) => !car.oncoming));
-  assert.equal(next.plan.predictions.length, next.traffic.length);
-  assert.ok(next.plan.predictions.every((points) => points[0][1] === 0));
+  assert.equal(next.traffic[0].id, car.id);
+  assert.ok(next.traffic[0].x < car.x);
+  assert.ok(next.plan.predictions[0].length > 0);
 });
 
 test('Stockholm follows one-way streets and counterclockwise roundabout arcs', () => {
@@ -366,6 +391,40 @@ test('a stalled ambulance gets room to restart after five seconds', () => {
   }
   assert.ok(state.ego.station > station);
   assert.ok(state.traffic.slice(0, 2).every((car) => car.speed === 0));
+});
+
+test('the ambulance can restart between yielding cars on Slakthusgatan', () => {
+  const road = stockholmRoute;
+  const station = 2357.18;
+  const lateral = -2.5345;
+  const ego = {
+    ...worldPose(road, station, lateral, 0.1577),
+    station,
+    lateral,
+    speed: 0,
+    emergencyMode: true,
+    stoppedTicks: 50,
+  };
+  const traffic = [
+    { x: 2353.16, speed: 0.27, pace: 0.85, targetSpeed: 9.5, lane: 0 },
+    { x: 2359.9, speed: 0, pace: 0.85, targetSpeed: 9.35, lane: 0.4, yielding: true },
+    {
+      x: 2367.93,
+      speed: 0,
+      pace: 0.85,
+      targetSpeed: 9.35,
+      lane: -2.4,
+      oncoming: true,
+      yielding: true,
+    },
+  ];
+  let state = { ego, traffic, road };
+  for (let i = 0; i < 55; i++) {
+    state = stepHighway(state);
+    assert.ok(state.plan.best.safetyFeasible);
+    assert.equal(state.collision, false);
+  }
+  assert.ok(state.ego.station > traffic[2].x + carLength);
 });
 
 test('the ambulance can pass on opposing pavement but still rejects curbs and traffic', () => {

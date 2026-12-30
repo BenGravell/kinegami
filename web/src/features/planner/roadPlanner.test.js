@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { carCenterOffset } from '../../visualization/carSprite.js';
 import {
   initialHighway,
   randomHighway,
@@ -145,6 +146,63 @@ test('traffic envelope fades smoothly and is zero for a clear pass', () => {
   assert.ok(trafficCollisionCost(7, 0) > 0);
   assert.ok(trafficCollisionCost(0, 1.9) > 0);
   assert.ok(trafficCollisionCost(0, 0) > trafficCollisionCost(4, 0));
+});
+
+test('a close pass is feasible up to body contact and still incurs a traffic penalty', () => {
+  const road = { straight: true };
+  const traffic = [{ x: 0, lane: 0, speed: 0 }];
+  for (const [y, speed] of [
+    [1.8, 0],
+    [1.85, 0.5],
+  ]) {
+    const ego = { x: 0, y, heading: 0, speed };
+    const next = stepHighway({ ego, traffic, road });
+    assert.ok(next.plan.best.safetyFeasible);
+    assert.ok(next.plan.best.costTerms.trafficPenalty > 0);
+    assert.equal(next.collision, false);
+  }
+  const ego = { x: 0, y: 1.79, heading: 0, speed: 0 };
+  const next = stepHighway({ ego, traffic, road });
+  assert.ok(next.plan.paths.every((path) => path.trafficInfeasible));
+  assert.equal(next.collision, true);
+});
+
+test('the same closest approach costs more as relative speed increases', () => {
+  const ego = { x: 0, y: 1.85, heading: 0, speed: 0 };
+  const road = { straight: true };
+  function penalty(speed) {
+    const plan = planHighway(ego, [{ x: 0, lane: 0, speed }], road);
+    const hold = plan.paths.find((path) => path.constantAcceleration === 0);
+    assert.ok(hold.safetyFeasible);
+    return hold.costTerms.trafficPenalty;
+  }
+  const stationary = penalty(0);
+  const creeping = penalty(1.5);
+  assert.ok(stationary > 0 && stationary < creeping && creeping < penalty(8));
+});
+
+test('feasibility and collision reports use the actual orientation of a crossing car', () => {
+  const ego = { x: 0, y: 0, heading: 0, speed: 0 };
+  const traffic = [{ x: 0, lane: 0, speed: 0, track: {} }];
+  for (const [dx, dy, overlap] of [
+    [3.2, 0, false],
+    [0, 3.2, false],
+    [0, 2.5, true],
+    [3.15, 3.15, false],
+    [3.14, 3.14, true],
+  ]) {
+    const road = {
+      straight: true,
+      actorPose: () => ({ x: carCenterOffset + dx, y: dy - carCenterOffset, heading: Math.PI / 2 }),
+    };
+    const next = stepHighway({ ego, traffic, road });
+    const hold = next.plan.paths.find((path) => path.costTerms.progress === 0);
+    assert.equal(hold.trafficInfeasible, overlap);
+    assert.equal(
+      next.collisions.some((collision) => collision.type === 'traffic'),
+      overlap,
+    );
+  }
 });
 
 test('road-aligned separation recognizes lanes through bends', () => {

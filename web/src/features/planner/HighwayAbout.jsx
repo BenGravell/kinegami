@@ -303,8 +303,8 @@ function Traffic() {
         <Text as="p">
           Pedestrians appear as disks at crosswalks. The map shows recorded crossings and adds
           stripes at some small intersections. Some pedestrians cross on their own schedule. Others
-          time their crossing to your approach and pause in your lane. Watch their predicted paths
-          as the car slows.
+          time their crossing to your approach and pause in your lane. When they hear the siren,
+          pedestrians wait at the curb or finish crossing to clear the ambulance’s path.
         </Text>
       </VStack>
       <Following />

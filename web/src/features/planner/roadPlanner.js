@@ -9,7 +9,12 @@ import {
   carWidth,
 } from '../../visualization/carSprite.js';
 import { trajectoryHeadings } from '../../visualization/trajectoryPose.js';
-import { pedestrianClearance, pedestrianPose, travelDirection } from './destinationActors.js';
+import {
+  pedestrianClearance,
+  pedestrianDeparture,
+  pedestrianPose,
+  travelDirection,
+} from './destinationActors.js';
 import { inSirenSector } from './siren.js';
 
 export { laneWidth };
@@ -50,10 +55,48 @@ export function trafficSeparation(x, y, actorX, actorY, road) {
   };
 }
 
+function footprint(x, y, heading) {
+  const cos = Math.cos(heading);
+  const sin = Math.sin(heading);
+  return { x: x + carCenterOffset * cos, y: y + carCenterOffset * sin, cos, sin };
+}
+
+// Separating axes of the two oriented rectangles. A shared edge or corner
+// has zero overlap. The tolerance only absorbs roundoff at exact contact.
+function vehiclesOverlap(a, b) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  if (dx * dx + dy * dy >= carLength ** 2 + carWidth ** 2) return false;
+  const parallel = Math.abs(a.cos * b.cos + a.sin * b.sin);
+  const transverse = Math.abs(a.cos * b.sin - a.sin * b.cos);
+  const length = (carLength * (1 + parallel) + carWidth * transverse) / 2;
+  const width = (carWidth * (1 + parallel) + carLength * transverse) / 2;
+  const tolerance = 1e-10;
+  return (
+    Math.abs(dx * a.cos + dy * a.sin) < length - tolerance &&
+    Math.abs(dy * a.cos - dx * a.sin) < width - tolerance &&
+    Math.abs(dx * b.cos + dy * b.sin) < length - tolerance &&
+    Math.abs(dy * b.cos - dx * b.sin) < width - tolerance
+  );
+}
+
+// Distance of closest encounter in the planner's longitudinal/lateral envelope.
+// The closest sample has the largest intrusion into this envelope.
 export function trafficCollisionCost(longitudinal, lateral) {
   const distance = Math.max(Math.abs(longitudinal) / 8, Math.abs(lateral) / 2.3);
-  return 50000 * Math.max(0, 1 - distance) ** 2;
+  return Math.max(0, 1 - distance) ** 2;
 }
+
+const standstillGap = 2;
+const timeHeadway = 1.5;
+
+function encounterWeight(relativeSpeed, speed) {
+  // Even a small relative speed at highway speed leaves little time to react.
+  const approachSpeed = Math.max(relativeSpeed, speed / 2);
+  const fast = Math.min(1, Math.max(0, (approachSpeed - 4) / 2));
+  return 2 * approachSpeed ** 2 + 50000 * fast ** 2;
+}
+
 function sampleAt(road, station) {
   const { samples } = road;
   return samples[Math.max(0, Math.min(samples.length - 1, Math.round(station)))];
@@ -160,6 +203,24 @@ export function trafficPose(car, road) {
   };
 }
 
+// Transfer the same actor onto its own road when the opposing lane turns away.
+function takeOncomingExit(car, previousX, road) {
+  const track = car.track ?? road;
+  if (!track.oncomingExit) return;
+  let start = Math.max(0, Math.round(car.x));
+  while (start < previousX && !track.samples[start].twoWay) start++;
+  const station = Math.max(0, start - 0.5);
+  car.track = track.oncomingExit(station);
+  car.exitStation = station;
+  car.x = station - car.x;
+  car.oncoming = false;
+  car.lane = -2 - car.lane;
+  if (car.laneChange) {
+    const change = car.laneChange;
+    car.laneChange = { ...change, from: -2 - change.from, to: -2 - change.to };
+  }
+}
+
 // Advance a scheduled traffic maneuver.
 export function advanceTraffic(car, dt, road) {
   const speed = Math.max(0, car.speed + (car.acceleration ?? 0) * dt);
@@ -200,10 +261,10 @@ export function idmAcceleration(car, leader) {
   const gap = Math.max(0.1, (leader.x - car.x) * travelDirection(car) - carLength);
   const closingSpeed = car.speed - leader.speed;
   const desiredGap =
-    2 +
+    standstillGap +
     Math.max(
       0,
-      car.speed * 1.5 +
+      car.speed * timeHeadway +
         (car.speed * closingSpeed) / (2 * Math.sqrt(acceleration * comfortableBraking)),
     );
   return Math.max(-12, acceleration * (freeRoad - (desiredGap / gap) ** 2));
@@ -382,11 +443,16 @@ export function stepTraffic(traffic, dt, ego, road, pedestrians = [], time = 0) 
       acceleration = Math.min(acceleration, idmAcceleration(car, stop));
     }
     const moved = advanceTraffic({ ...car, acceleration }, dt, road);
-    if (leader && (next[leaderIndex].x - moved.x) * direction < 5) {
+    if (
+      leader &&
+      sameRoad(car, next[leaderIndex], road) &&
+      (next[leaderIndex].x - moved.x) * direction < 5
+    ) {
       moved.x = direction * Math.max(stations[index], direction * next[leaderIndex].x - 5);
       moved.speed = Math.min(moved.speed, next[leaderIndex].speed);
       moved.acceleration = (moved.speed - car.speed) / dt;
     }
+    if (car.oncoming && !onTrafficRoad(moved, road)) takeOncomingExit(moved, car.x, road);
     next[index] = moved;
   }
   return next;
@@ -411,7 +477,8 @@ function predictMappedTraffic(traffic, ego, road, pedestrians, time) {
       const car = cars[j];
       if (predictions[j].length !== i || !onTrafficRoad(car, road)) continue;
       const pose = trafficPose(car, road);
-      predictions[j].push([pose.x, pose.y, pose.world]);
+      const world = pose.world ?? worldPose(road, pose.x, pose.y, pose.heading);
+      predictions[j].push([pose.x, pose.y, world]);
     }
     if (i === frames - 1) break;
     cars = stepTraffic(cars, 1 / sampleRate, driver, road, pedestrians, time + i / sampleRate);
@@ -431,7 +498,8 @@ export function predictTraffic(car, frames, rate, road) {
       const future = { ...car, x };
       if (!onTrafficRoad(future, road)) break;
       const pose = trafficPose(future, road);
-      points.push([pose.x, pose.y, pose.world]);
+      const world = pose.world ?? worldPose(road, pose.x, pose.y, pose.heading);
+      points.push([pose.x, pose.y, world]);
     }
     return points;
   }
@@ -533,21 +601,34 @@ export function planHighway(ego, traffic, road, pedestrians = [], time = 0) {
   }
   const actors = traffic.map((car) => trafficPose(car, road));
   const predictions =
-    road?.samples && (ego.emergencyMode || traffic.some((car) => car.pace || car.yielding))
+    road?.samples &&
+    (ego.emergencyMode || traffic.some((car) => car.pace || car.yielding || car.oncoming))
       ? predictMappedTraffic(traffic, ego, road, pedestrians, time)
       : actors.map((car) => predictTraffic(car, frames, sampleRate, road));
   const bodyPredictions = predictions.map((points, index) => {
     const headings = trajectoryHeadings(points, actors[index].heading);
-    return points.map(([x, y], i) => carBodyCenter(x, y, headings[i]));
+    const bodies = points.map(([x, y, world], i) => {
+      const body = world
+        ? footprint(world.x, world.y, world.heading)
+        : footprint(x, y, i === 0 ? actors[index].heading : headings[i]);
+      // The soft proximity cost still uses road-aligned distances.
+      const [actorX, actorY] = carBodyCenter(x, y, headings[i]);
+      return { body, actorX, actorY, center: roadCenter(actorX, road) };
+    });
+    for (let i = 0; i < bodies.length; i++) {
+      const before = bodies[Math.max(0, i - 1)].body;
+      const after = bodies[Math.min(i + 1, bodies.length - 1)].body;
+      const rate = i === 0 || i === bodies.length - 1 ? sampleRate : sampleRate / 2;
+      bodies[i].vx = (after.x - before.x) * rate;
+      bodies[i].vy = (after.y - before.y) * rate;
+    }
+    return bodies;
   });
-  const predictionCenters = bodyPredictions.map((prediction) =>
-    prediction.map(([x]) => roadCenter(x, road)),
-  );
   const pedestrianPredictions = pedestrians.map((p) => {
     const points = [];
+    const departure = pedestrianDeparture(p);
     for (let i = 0; i < frames; i++) {
       const at = time + i / sampleRate;
-      const departure = p.startTime ?? p.scheduled;
       if (departure !== null && at > departure + p.duration) break;
       points.push(pedestrianPose(p, at));
     }
@@ -571,11 +652,12 @@ export function planHighway(ego, traffic, road, pedestrians = [], time = 0) {
     let trafficInfeasible = false;
     let nextStepOnRoad = true;
     const projectedBody = [0, 0];
+    const closest = new Float64Array(traffic.length);
     for (let i = 0; i < points.length; i++) {
       const [rearX, rearY] = path.worldPoints[i];
       const heading = ego.heading + path.rollout.headings[i];
-      const bodyX = rearX + carCenterOffset * Math.cos(heading);
-      const bodyY = rearY + carCenterOffset * Math.sin(heading);
+      const body = footprint(rearX, rearY, heading);
+      const { x: bodyX, y: bodyY } = body;
       const [x, y] = road?.samples
         ? projectRoute(road, bodyX, bodyY, points[i][0] + carCenterOffset, projectedBody)
         : [bodyX, bodyY];
@@ -583,6 +665,9 @@ export function planHighway(ego, traffic, road, pedestrians = [], time = 0) {
       const offset = y - center;
       const sample = road?.samples && sampleAt(road, x);
       const outside = boundaryOffset(sample, offset);
+      const speed = path.rollout.speeds[i];
+      // Avoid rewarding a stop near the edge just because later samples are stationary.
+      const edgeWeight = 20 + 24980 * Math.min(1, Math.max(ego.speed, speed) / 5) ** 2;
       roadInfeasible ||= !unrestricted && outside > outerClearance + boundaryTolerance;
       if (
         !roadInfeasible &&
@@ -607,12 +692,12 @@ export function planHighway(ego, traffic, road, pedestrians = [], time = 0) {
         const laneError = offset - laneWidth * Math.round(offset / laneWidth);
         // Prefer a centred, right-hand lane once there is room to return.
         roadPenalty +=
-          25000 * Math.max(0, outside - 0.45) ** 2 +
+          edgeWeight * Math.max(0, outside - 0.45) ** 2 +
           0.055 * laneError ** 2 +
           (0.026 * Math.abs(offset)) / laneWidth;
       } else {
         roadPenalty +=
-          25000 *
+          edgeWeight *
           Math.max(
             0,
             Math.abs(offset) - (road?.samples ? laneTrackingMargin : roadHalfWidth - 1.5),
@@ -634,15 +719,32 @@ export function planHighway(ego, traffic, road, pedestrians = [], time = 0) {
       }
       for (let actor = 0; actor < bodyPredictions.length; actor++) {
         if (i >= bodyPredictions[actor].length) continue;
-        const [actorX, actorY] = bodyPredictions[actor][i];
+        const other = bodyPredictions[actor][i];
+        const overlap = vehiclesOverlap(body, other.body);
+        trafficInfeasible ||= overlap;
+        if (overlap) trafficPenalty += 50000;
+        const { actorX, actorY } = other;
         // Longitudinal separation is at least the absolute x separation.
         if (Math.abs(actorX - x) >= 8) continue;
         const cosine = Math.cos(roadHeading((x + actorX) / 2, road));
         const longitudinal = (actorX - x) / cosine;
-        const lateral = (actorY - predictionCenters[actor][i] - (y - center)) * cosine;
-        trafficInfeasible ||=
-          Math.abs(longitudinal) < carLength && Math.abs(lateral) < carWidth + 0.1;
-        trafficPenalty += trafficCollisionCost(longitudinal, lateral);
+        const lateral = (actorY - other.center - (y - center)) * cosine;
+        const proximity = trafficCollisionCost(longitudinal, lateral);
+        if (proximity > 0) {
+          closest[actor] = Math.max(closest[actor], proximity);
+          const relativeSpeed = Math.hypot(
+            speed * body.cos - other.vx,
+            speed * body.sin - other.vy,
+          );
+          trafficPenalty += proximity * encounterWeight(relativeSpeed, speed);
+        }
+        const following =
+          !traffic[actor].oncoming && longitudinal > 0 && Math.abs(lateral) < carWidth / 2;
+        if (following) {
+          const gap = Math.max(0, longitudinal - carLength);
+          const desiredGap = standstillGap + timeHeadway * speed;
+          trafficPenalty += 10 * Math.max(0, 1 - gap / desiredGap) ** 2;
+        }
         // Prefer overtaking on the left when approaching a slower car.
         if (
           !unrestricted &&
@@ -655,6 +757,8 @@ export function planHighway(ego, traffic, road, pedestrians = [], time = 0) {
           trafficPenalty += 0.35;
       }
     }
+    // Count static proximity once per actor, even if a slow pass spans many frames.
+    for (const proximity of closest) trafficPenalty += 25 * proximity;
     const [end] = points.at(-1);
     const progress = end - start;
     if (!roadInfeasible && !hasReturn(path)) {
@@ -772,17 +876,20 @@ export function stepHighway(state) {
       car.x = newX;
     }
   }
-  const center = carBodyCenter(x, y, heading);
+  const body = footprint(x, y, heading);
+  const center = [body.x, body.y];
   const [bodyX, bodyY] = road?.samples
     ? projectRoute(road, ...center, station + carCenterOffset)
     : center;
   const collisions = traffic.flatMap((car) => {
     const observed = trafficPose(car, road);
+    const world =
+      observed.world ??
+      (road?.samples ? worldPose(road, observed.x, observed.y, observed.heading) : observed);
+    const other = footprint(world.x, world.y, world.heading);
+    if (!vehiclesOverlap(body, other)) return [];
     const [actorX, actorY] = carBodyCenter(observed.x, observed.y, observed.heading);
-    const gap = trafficSeparation(bodyX, bodyY, actorX, actorY, road);
-    return Math.abs(gap.longitudinal) < carLength && Math.abs(gap.lateral) < carWidth + 0.1
-      ? [{ x: (bodyX + actorX) / 2, y: (bodyY + actorY) / 2, type: 'traffic' }]
-      : [];
+    return [{ x: (bodyX + actorX) / 2, y: (bodyY + actorY) / 2, type: 'traffic' }];
   });
   for (const p of pedestrians) {
     const point = pedestrianPose(p, time + dt);
