@@ -331,6 +331,73 @@ test('the siren reaches 60 metres ahead within the forward sector', () => {
   assert.ok(!inSirenSector(ego, { x: 40, y: 10 }));
 });
 
+test('drivers keep their pace on a narrow ramp in playback and forecasts', () => {
+  const state = startMission(1);
+  const { road, ego } = state;
+  const car = state.traffic[0];
+  assert.equal(road.samples[car.x].halfWidth, laneWidth / 2);
+  state.traffic = [car];
+  const ordinary = stepMission(state);
+  setEmergencyMode(ego, road, true);
+  const emergency = stepMission(state);
+  assert.ok(!emergency.traffic[0].yielding && !emergency.traffic[0].laneChange);
+  assert.equal(emergency.traffic[0].speed, ordinary.traffic[0].speed);
+  assert.deepEqual(emergency.plan.predictions[0], ordinary.plan.predictions[0]);
+});
+
+test('a single lane allows yielding only when there is room beside the pulled-over car', () => {
+  for (const [width, yielding] of [
+    [4.8, false],
+    [5.2, true],
+  ]) {
+    const { road, ego } = startMission(
+      0,
+      'custom',
+      {
+        nodes: [
+          [0, 0],
+          [200, 0],
+        ],
+        segments: [{ kind: 'residential', oneWay: true, width }],
+      },
+      1,
+    );
+    setEmergencyMode(ego, road, true);
+    const car = { x: 30, lane: 0, speed: 5, targetSpeed: 5 };
+    const [next] = stepTraffic([car], 0.1, ego, road);
+    assert.equal(next.yielding, yielding);
+    assert.equal(!!next.laneChange, yielding);
+  }
+});
+
+test('a driver stops yielding on entering a narrow section', () => {
+  const { road, ego } = startMission(
+    0,
+    'custom',
+    {
+      nodes: [
+        [0, 0],
+        [40, 0],
+        [200, 0],
+      ],
+      segments: [
+        { kind: 'residential', oneWay: true, width: 5.2 },
+        { kind: 'residential', oneWay: true, width: 3.4 },
+      ],
+    },
+    1,
+  );
+  setEmergencyMode(ego, road, true);
+  let car = { x: 25, lane: 0, speed: 5, targetSpeed: 5 };
+  for (let i = 0; i < 50; i++) [car] = stepTraffic([car], 0.1, ego, road);
+  assert.equal(car.speed, 0);
+  assert.ok(car.yielding);
+  const [moving] = stepTraffic([{ ...car, x: 41 }], 0.1, ego, road);
+  assert.equal(moving.yielding, false);
+  assert.ok(moving.speed > 0);
+  assert.equal(moving.laneChange.to, 0);
+});
+
 test('the siren makes traffic pull right, stop and wait for the ambulance to clear it', () => {
   const { road, ego, traffic } = startMission();
   setEmergencyMode(ego, road, true);

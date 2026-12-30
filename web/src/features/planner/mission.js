@@ -369,6 +369,7 @@ function attachThroughRoad(route, throughRoad) {
     const turn = Math.atan2(after.y - before.y, after.x - before.x) - sample.tangent;
     sample.laneYaw = Math.atan2(Math.sin(turn), Math.cos(turn));
   }
+  route.throughRoad = throughRoad;
   route.throughLength = throughRoad.length;
   route.throughPose = (station, lane) => {
     const offset = freewayOffset + (lane * laneWidth) / 2;

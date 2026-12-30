@@ -229,11 +229,11 @@ export function routeTrip(start, end, heading, excluded = restrictions) {
   for (let id = goal; id !== origin;) {
     const {
       from,
-      street: { kind, name, oneWay, lanes },
+      street: { kind, name, oneWay, lanes, width },
     } = previous.get(id);
     if (costs.get(id) > costs.get(from)) {
       nodes.push(point(from));
-      segments.push({ kind, name, oneWay, lanes });
+      segments.push({ kind, name, oneWay, lanes, width });
     }
     id = from;
   }

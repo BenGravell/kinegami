@@ -156,7 +156,9 @@ export function onTrafficRoad(car, road) {
 
 // Lane indices are in half-lane units. The last part of a pull-over stays
 // inside the outer lane, leaving a little room between the body and the kerb.
-const shoulder = (2 * (outerClearance - 0.12)) / laneWidth;
+const shoulderBias = outerClearance - 0.12;
+const shoulder = (2 * shoulderBias) / laneWidth;
+const passingSeparation = carWidth + 0.5;
 const stalledTicks = 5 * sampleRate;
 const creepSpeed = 1.5;
 
@@ -300,8 +302,19 @@ function clearLane(car, target, traffic, ego, road) {
   );
 }
 
+function roomToPass(car, road) {
+  const track = car.track ?? road;
+  const sample = sampleAt(car.through && track.throughRoad ? track.throughRoad : track, car.x);
+  const { halfWidth, offset } = sample;
+  // Compare the pulled-over driver's centre with the furthest usable centre
+  // on the other side. One lane in ego's direction can still have an opposing lane.
+  const edge = halfWidth - carWidth / 2;
+  return offset + shoulderBias <= edge && edge + shoulderBias + offset >= passingSeparation;
+}
+
 function shouldYield(car, ego, road) {
   if (!ego?.emergencyMode || ego.complete) return false;
+  if (!roomToPass(car, road)) return false;
   // Keep the response latched through bends and while the ambulance is alongside.
   if (car.yielding && !car.track && (!car.through || ego.station < road.exit))
     return car.x >= ego.station - carLength;
@@ -321,7 +334,7 @@ function yieldingAcceleration(car, ego, road, dt) {
     const pose = trafficPose(car, road);
     const gap = pose.x - ego.station;
     const clearance = Math.abs(pose.y - ego.lateral);
-    if (Math.hypot(gap, clearance) <= 30 && (!car.oncoming || clearance > carWidth + 0.5))
+    if (Math.hypot(gap, clearance) <= 30 && (!car.oncoming || clearance > passingSeparation))
       return Math.max(-12, (creepSpeed - car.speed) / dt);
   }
   if (!car.oncoming) return -4;
