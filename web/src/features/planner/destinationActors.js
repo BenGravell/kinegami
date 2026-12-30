@@ -7,6 +7,8 @@ export const carLimit = 8;
 export const pedestrianLimit = 3;
 const radius = 0.4;
 
+export const travelDirection = (car) => (car.oncoming ? -1 : 1);
+
 // Sample a stable field along the road. Rechecking an occupied spawn point
 // does not advance the random sequence or change another actor's behavior.
 export function variation(seed, station, channel) {
@@ -21,18 +23,39 @@ export function fillTraffic(road, traffic, station, firstGap, seed) {
   const previous = traffic
     .filter((car) => car.track)
     .map((car) => road.actorPose(car, car.x).world);
+  function clearOfPreviousRoad(x, lateral) {
+    if (!previous.length) return true;
+    const pose = worldPose(road, x, lateral);
+    return previous.every((point) => Math.hypot(point.x - pose.x, point.y - pose.y) >= 32);
+  }
   const end = Math.min(road.samples.length - 1, station + 190);
+  // Give approaching traffic its own spacing so a queue in ego's lane can't block it.
+  const oncoming = cars.filter((car) => car.oncoming && !car.track);
+  for (
+    let x = Math.ceil(station + firstGap);
+    x <= end && cars.length < carLimit && oncoming.length < 2;
+    x += 5
+  ) {
+    const sample = road.samples[x];
+    if (!sample.twoWay || oncoming.some((car) => Math.abs(car.x - x) < 70)) continue;
+    if (!clearOfPreviousRoad(x, -2 * sample.offset)) continue;
+    const pace = 0.65 + 0.33 * variation(seed, x, 12);
+    const car = { x, lane: -2, oncoming: true, pace, speed: sample.limit * pace };
+    cars.push(car);
+    oncoming.push(car);
+  }
   for (let x = Math.ceil(station + firstGap); x <= end && cars.length < carLimit; x += 5) {
     const sample = road.samples[x];
     const through = !!road.throughPose && x < road.exit;
     const lanes = 1 + Math.floor(sample.laneSpan / laneWidth);
     const lane = 0 - 2 * Math.floor(variation(seed, x, 0) * lanes);
-    if (cars.some((car) => !car.track && Math.abs(car.x - x) < (car.lane === lane ? 32 : 20)))
+    if (
+      cars.some(
+        (car) => !car.track && !car.oncoming && Math.abs(car.x - x) < (car.lane === lane ? 32 : 20),
+      )
+    )
       continue;
-    if (previous.length) {
-      const pose = worldPose(road, x, (lane * laneWidth) / 2);
-      if (previous.some((point) => Math.hypot(point.x - pose.x, point.y - pose.y) < 32)) continue;
-    }
+    if (!clearOfPreviousRoad(x, (lane * laneWidth) / 2)) continue;
     const pace = sample.walkable
       ? 0.65 + 0.33 * variation(seed, x, 1)
       : 0.48 + 0.5 * variation(seed, x, 1);
@@ -124,7 +147,10 @@ export function updatePedestrians({
     // Let a car already passing the curb clear the crossing before stepping out.
     const occupied =
       gap < 5 + ego.speed * 0.8 ||
-      traffic.some((car) => !car.track && car.x > p.station - 7 && car.x < p.station + 3);
+      traffic.some((car) => {
+        const gap = (p.station - car.x) * travelDirection(car);
+        return !car.track && gap > -3 && gap < 7;
+      });
     return occupied ? { ...p, scheduled: time + 0.2 } : { ...p, startTime: time };
   });
   return { pedestrians: waiting, nextCrossing: station };

@@ -9,7 +9,7 @@ import {
   carWidth,
 } from '../../visualization/carSprite.js';
 import { trajectoryHeadings } from '../../visualization/trajectoryPose.js';
-import { pedestrianClearance, pedestrianPose } from './destinationActors.js';
+import { pedestrianClearance, pedestrianPose, travelDirection } from './destinationActors.js';
 
 export { laneWidth };
 export const roadHalfWidth = laneWidth;
@@ -93,25 +93,35 @@ function laneOffset(car, road, x) {
   return car.pace ? Math.max(offset, -sampleAt(road, x).laneSpan) : offset;
 }
 
-// The route origin shifts toward the ramp while through lanes stay on the main road.
-function freewayY(x, lane, road) {
-  x = Math.min(x, road.samples.length - 1);
+function routeOffset(road, x) {
+  x = Math.max(0, Math.min(x, road.samples.length - 1));
   const i = Math.min(Math.floor(x), road.samples.length - 2);
   const a = road.samples[i].offset;
-  const offset = a + (road.samples[i + 1].offset - a) * (x - i);
+  return a + (road.samples[i + 1].offset - a) * (x - i);
+}
+
+// The route origin shifts toward the ramp while through lanes stay on the main road.
+function freewayY(x, lane, road) {
+  const i = Math.min(Math.floor(x), road.samples.length - 2);
   const span = (road.samples[i].lanes - 1) * laneWidth;
-  return Math.max(-span, (lane * laneWidth + span) / 2 - offset);
+  return Math.max(-span, (lane * laneWidth + span) / 2 - routeOffset(road, x));
 }
 
 // A route can include mapped pavement beyond the ego's destination.
-export function trafficEnd(car, road) {
+export function onTrafficRoad(car, road) {
   const track = car.track ?? road;
-  return car.through ? track.throughLength : track.samples.length - 1;
+  if (car.through) return car.x <= track.throughLength;
+  if (car.x < 0 || car.x > track.samples.length - 1) return false;
+  return !car.oncoming || sampleAt(track, car.x).twoWay;
 }
 
 export function trafficPose(car, road) {
   if (car.track && road.actorPose) return { ...car, ...road.actorPose(car, car.x) };
   if (car.through) return { ...car, ...road.throughPose(car.x, car.lane) };
+  if (car.oncoming) {
+    // Mirror the right-hand lane across the street centre, including narrow streets.
+    return { ...car, y: -2 * routeOffset(road, car.x), heading: Math.PI };
+  }
   const change = car.laneChange;
   const progress = change ? Math.min(1, change.elapsed / change.duration) : 0;
   const blend = progress * progress * (3 - 2 * progress);
@@ -138,7 +148,9 @@ export function advanceTraffic(car, dt, road) {
   const moved = {
     ...car,
     speed,
-    x: car.x + ((car.speed + speed) / 2) * Math.cos(roadHeading(car.x, road)) * dt,
+    x:
+      car.x +
+      travelDirection(car) * ((car.speed + speed) / 2) * Math.cos(roadHeading(car.x, road)) * dt,
   };
   if (car.laneChange) {
     const elapsed = Math.min(car.laneChange.duration, car.laneChange.elapsed + dt);
@@ -153,7 +165,7 @@ export function advanceTraffic(car, dt, road) {
 function occupiedLanes(car, road) {
   if (car.laneChange) return [car.laneChange.from, car.laneChange.to];
   // Start yielding to the right lane before the taper brings the bodies together.
-  if (car.pace && !car.through && car.lane < 0) {
+  if (car.pace && !car.through && !car.oncoming && car.lane < 0) {
     const span = sampleAt(car.track ?? road, car.x + 30).laneSpan;
     if (span < (-car.lane * laneWidth) / 2) return [car.lane, car.lane + 2];
   }
@@ -167,7 +179,7 @@ export function idmAcceleration(car, leader) {
   const desiredSpeed = car.targetSpeed ?? car.speed;
   const freeRoad = desiredSpeed > 0 ? 1 - (car.speed / desiredSpeed) ** 4 : -1;
   if (!leader) return acceleration * freeRoad;
-  const gap = Math.max(0.1, leader.x - car.x - carLength);
+  const gap = Math.max(0.1, (leader.x - car.x) * travelDirection(car) - carLength);
   const closingSpeed = car.speed - leader.speed;
   const desiredGap =
     2 +
@@ -206,13 +218,17 @@ export function stepTraffic(traffic, dt, ego, road, pedestrians = [], time = 0) 
     }
   }
   const next = Array(scheduled.length);
-  const order = scheduled.map((_, index) => index).sort((a, b) => scheduled[b].x - scheduled[a].x);
+  // Process leaders first in each direction so followers can use their updated positions.
+  const stations = scheduled.map((car) => travelDirection(car) * car.x);
+  const order = scheduled.map((_, index) => index).sort((a, b) => stations[b] - stations[a]);
   const lanes = scheduled.map((car) => occupiedLanes(car, road));
   for (const index of order) {
     const car = scheduled[index];
+    const direction = travelDirection(car);
     const leaders = order.filter(
       (other) =>
-        scheduled[other].x > car.x &&
+        stations[other] > stations[index] &&
+        !!scheduled[other].oncoming === !!car.oncoming &&
         scheduled[other].track === car.track &&
         (!road?.samples || !!scheduled[other].through === !!car.through) &&
         lanes[other].some((lane) => lanes[index].includes(lane)),
@@ -220,7 +236,14 @@ export function stepTraffic(traffic, dt, ego, road, pedestrians = [], time = 0) 
     const leaderIndex = leaders.at(-1);
     const leader = leaderIndex === undefined ? null : scheduled[leaderIndex];
     let acceleration = idmAcceleration(car, leader);
-    if (car.pace && !car.track && ego && ego.x > car.x && (!car.through || ego.x < road.exit)) {
+    if (
+      car.pace &&
+      !car.oncoming &&
+      !car.track &&
+      ego &&
+      ego.x > car.x &&
+      (!car.through || ego.x < road.exit)
+    ) {
       const offset = car.through
         ? road.throughPose(car.x, car.lane).y
         : laneOffset(car, road, car.x);
@@ -231,7 +254,7 @@ export function stepTraffic(traffic, dt, ego, road, pedestrians = [], time = 0) 
       // Side-street drivers yield to traffic already approaching the junction.
       const occupied = scheduled.some((other) => {
         if (other.track) return false;
-        const gap = car.junction - other.x;
+        const gap = (car.junction - other.x) * travelDirection(other);
         return gap > -5 && gap < 8 + other.speed * 2;
       });
       if (occupied) {
@@ -246,16 +269,16 @@ export function stepTraffic(traffic, dt, ego, road, pedestrians = [], time = 0) 
         p.startTime === null ||
         p.startTime > time ||
         time >= p.startTime + p.duration ||
-        p.station <= car.x
+        (p.station - car.x) * direction <= 0
       )
         continue;
       // Stop the front bumper short of the disk until the sidewalk is clear.
-      const stop = { x: p.station - p.radius, speed: 0 };
+      const stop = { x: p.station - direction * p.radius, speed: 0 };
       acceleration = Math.min(acceleration, idmAcceleration(car, stop));
     }
     const moved = advanceTraffic({ ...car, acceleration }, dt, road);
-    if (leader && moved.x > next[leaderIndex].x - 5) {
-      moved.x = Math.max(car.x, next[leaderIndex].x - 5);
+    if (leader && (next[leaderIndex].x - moved.x) * direction < 5) {
+      moved.x = direction * Math.max(stations[index], direction * next[leaderIndex].x - 5);
       moved.speed = Math.min(moved.speed, next[leaderIndex].speed);
       moved.acceleration = (moved.speed - car.speed) / dt;
     }
@@ -280,7 +303,7 @@ function predictMappedTraffic(traffic, ego, road, pedestrians, time) {
   for (let i = 0; i < frames; i++) {
     for (let j = 0; j < traffic.length; j++) {
       const car = cars[j];
-      if (car.x > trafficEnd(car, road)) continue;
+      if (predictions[j].length !== i || !onTrafficRoad(car, road)) continue;
       const pose = trafficPose(car, road);
       predictions[j].push([pose.x, pose.y, pose.world]);
     }
@@ -294,16 +317,12 @@ function predictMappedTraffic(traffic, ego, road, pedestrians, time) {
 export function predictTraffic(car, frames, rate, road) {
   if (road?.samples) {
     const points = [];
-    const end = trafficEnd(car, road);
     for (let i = 0; i < frames; i++) {
-      const x = (car.station ?? car.x) + (car.speed * i) / rate;
-      if (x > end) break;
-      if (car.track || car.through) {
-        const pose = car.track ? road.actorPose(car, x) : road.throughPose(x, car.lane);
-        points.push([pose.x, pose.y, pose.world]);
-        continue;
-      }
-      points.push([x, car.freeway ? freewayY(x, car.lane, road) : laneOffset(car, road, x)]);
+      const x = (car.station ?? car.x) + (travelDirection(car) * (car.speed * i)) / rate;
+      const future = { ...car, x };
+      if (!onTrafficRoad(future, road)) break;
+      const pose = trafficPose(future, road);
+      points.push([pose.x, pose.y, pose.world]);
     }
     return points;
   }
@@ -518,6 +537,7 @@ export function planHighway(ego, traffic, road, pedestrians = [], time = 0) {
         if (
           !unrestricted &&
           sample?.lanes > 1 &&
+          !traffic[actor].oncoming &&
           lateral < -2.3 &&
           traffic[actor]?.x > start &&
           path.rollout.speeds[i] > traffic[actor].speed

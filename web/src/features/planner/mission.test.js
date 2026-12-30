@@ -103,6 +103,19 @@ test('traffic leaves the scene at the end of its own mapped road', () => {
   assert.equal(next.plan.predictions.length, next.traffic.length);
 });
 
+test('oncoming traffic and its forecast stop at the one-way approach to Hallvägen', () => {
+  const state = startMission(2);
+  const { road } = state;
+  const start = road.samples.findIndex((sample) => sample.twoWay);
+  const car = state.traffic.find((car) => car.oncoming);
+  assert.ok(car.x >= start);
+  state.traffic = [{ ...car, x: start, speed: 10 }];
+  const next = stepMission(state);
+  assert.ok(next.traffic.every((car) => !car.oncoming));
+  assert.equal(next.plan.predictions.length, next.traffic.length);
+  assert.ok(next.plan.predictions.every((points) => points[0][1] === 0));
+});
+
 test('Stockholm follows one-way streets and counterclockwise roundabout arcs', () => {
   const { nodes } = stockholmMap;
   for (const { from, to, street } of stockholmRoute.edges) {

@@ -16,7 +16,7 @@ import {
   speedLimit,
   trafficRecycleDistance,
   trafficPose,
-  trafficEnd,
+  onTrafficRoad,
 } from './roadPlanner.js';
 
 const distance = ([x, y], [u, v]) => Math.hypot(x - u, y - v);
@@ -240,7 +240,9 @@ function buildRoute(
         ? 1.5
         : laneWidth / 2;
     const walkable = kind !== 'motorway' && !kind.endsWith('_link');
-    return { x, y, heading, offset, limit, lanes, halfWidth: streetWidth(street) / 2, walkable };
+    const halfWidth = streetWidth(street) / 2;
+    const twoWay = !oneWay && halfWidth >= offset + carWidth / 2;
+    return { x, y, heading, offset, limit, lanes, halfWidth, walkable, twoWay };
   });
   // Closely spaced nodes at junctions can leave a sharp bend even
   // after rounding each vertex. Average the path over two metres on either side.
@@ -458,15 +460,17 @@ function liveRoad(trip) {
 
 // Move one buffer between the routing, display and planning threads instead
 // of cloning thousands of per-metre objects twice during a live drive.
-const sampleStride = 9;
+const sampleStride = 10;
 export function packSamples(samples) {
   const values = new Float64Array(samples.length * sampleStride);
-  samples.forEach(({ x, y, tangent, offset, limit, heading, lanes, halfWidth, walkable }, i) => {
-    values.set(
-      [x, y, tangent, offset, limit, heading, lanes, halfWidth, walkable],
-      sampleStride * i,
-    );
-  });
+  samples.forEach(
+    ({ x, y, tangent, offset, limit, heading, lanes, halfWidth, walkable, twoWay }, i) => {
+      values.set(
+        [x, y, tangent, offset, limit, heading, lanes, halfWidth, walkable, twoWay],
+        sampleStride * i,
+      );
+    },
+  );
   return values;
 }
 
@@ -483,6 +487,7 @@ function unpackSamples(values) {
       lanes: values[j + 6],
       halfWidth: values[j + 7],
       walkable: Boolean(values[j + 8]),
+      twoWay: Boolean(values[j + 9]),
     };
   });
 }
@@ -633,7 +638,7 @@ export function stepMission(state) {
     next.distance = road.length;
   }
   const visibleCars = next.traffic.map((car) => {
-    if (car.x > trafficEnd(car, road)) return false;
+    if (!onTrafficRoad(car, road)) return false;
     if (car.track || (car.through && car.x > road.exit)) {
       const point = trafficPose(car, road).world;
       return (
@@ -660,8 +665,9 @@ export function stepMission(state) {
     nextJunction: junction.nextJunction,
     passes:
       state.passes +
-      next.traffic.filter((car, i) => !car.track && traffic[i].x >= x && car.x < next.ego.station)
-        .length,
+      next.traffic.filter(
+        (car, i) => !car.track && !car.oncoming && traffic[i].x >= x && car.x < next.ego.station,
+      ).length,
     time: time + dt,
     complete: next.distance >= road.length,
   };

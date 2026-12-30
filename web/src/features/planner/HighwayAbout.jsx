@@ -293,9 +293,10 @@ function Traffic() {
         </Text>
         <Heading level={3}>Traffic along the route</Heading>
         <Text as="p">
-          New cars enter the route ahead as others fall behind. Drivers can cross at junctions where
-          streets connect. The default trip repeats the same traffic pattern. Choosing a destination
-          generates a fresh one.
+          New cars enter the route ahead as others fall behind. On two-way streets, watch for
+          oncoming cars before passing. Drivers can cross at junctions where streets connect. The
+          default trip repeats the same traffic pattern. Choosing a destination generates a fresh
+          one.
         </Text>
         <Heading level={3}>Pedestrians</Heading>
         <Text as="p">

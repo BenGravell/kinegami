@@ -9,7 +9,7 @@ import {
 } from './destinationActors.js';
 import { startMission, stepMission, worldPose } from './mission.js';
 import { missionFrame, interpolateFrame } from './missionFrame.js';
-import { trafficRecycleDistance } from './roadPlanner.js';
+import { stepTraffic, trafficRecycleDistance } from './roadPlanner.js';
 
 function drive(kind = 'residential') {
   // Align the straight test road with atlas crossings near Strandvägen.
@@ -32,6 +32,7 @@ function drive(kind = 'residential') {
 test('destination drives refill vacant traffic slots beyond the planning horizon', () => {
   let state = drive('motorway');
   assert.ok(state.traffic.length > 3);
+  assert.ok(state.traffic.every((car) => !car.oncoming));
   const initial = state.traffic;
   for (const station of [340, 680, 1020]) {
     state.ego = { ...state.ego, ...worldPose(state.road, station), station };
@@ -43,6 +44,43 @@ test('destination drives refill vacant traffic slots beyond the planning horizon
     assert.equal(state.plan.predictions.length, state.traffic.length);
   }
   assert.ok(state.traffic.every((car) => car.x > initial.at(-1).x));
+});
+
+test('oncoming cars face and travel toward ego in the opposite lane', () => {
+  const state = drive();
+  const { road } = state;
+  const index = state.traffic.findIndex((car) => car.oncoming);
+  assert.ok(index >= 0);
+  const car = state.traffic[index];
+  const actor = missionFrame(state).actors[index];
+  const center = worldPose(road, car.x, 0, 0, true);
+  const lane = worldPose(road, car.x);
+  assert.ok(Math.abs(actor.x + lane.x - 2 * center.x) < 1e-6);
+  assert.ok(Math.abs(actor.y + lane.y - 2 * center.y) < 1e-6);
+  assert.ok(Math.cos(actor.heading - lane.heading) < -0.999);
+
+  const next = stepMission(state);
+  assert.ok(next.traffic[index].x < car.x);
+  const prediction = next.plan.predictions[index];
+  assert.ok(prediction.at(-1)[0] < prediction[0][0]);
+  assert.ok(prediction.every(([, lateral]) => lateral < 0));
+  assert.equal(next.collision, false);
+});
+
+test('oncoming drivers brake for a crossing and their followers keep a gap', () => {
+  const { road, traffic } = drive();
+  const car = traffic.find((car) => car.oncoming);
+  const crossing = { station: 35, startTime: 0, duration: 10, radius: 0.4 };
+  let cars = [
+    { ...car, x: 45 },
+    { ...car, x: 60 },
+  ];
+  for (let i = 0; i < 80; i++) {
+    cars = stepTraffic(cars, 0.1, null, road, [crossing], i / 10);
+    assert.ok(cars[0].x > crossing.station + 4);
+    assert.ok(cars[1].x - cars[0].x >= 4.5);
+  }
+  assert.ok(cars.every((car) => car.speed < 0.1));
 });
 
 test('the approach triggers a pause in the lane, while an independent walker follows a clock', () => {

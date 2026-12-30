@@ -166,6 +166,7 @@ test('live reroutes preserve the car, camera lookahead, traffic and clock across
         viewBox: trip.viewBox,
       });
       assert.equal(redirected.road.samples[join].lanes, samples[0].lanes);
+      assert.equal(redirected.road.samples[join].twoWay, samples[0].twoWay);
       const after = missionFrame(redirected);
       assert.deepEqual(after.car, before.car);
       assert.deepEqual(after.ego, before.ego);
