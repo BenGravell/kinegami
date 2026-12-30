@@ -158,7 +158,7 @@ export default function RolloutDictionary() {
         </svg>
         <figcaption>
           {paths.length} feasible paths over {duration} seconds. Grid spacing {laneWidth} m across
-          lanes and 10 m along the road. <a href="#planning/coverage">See coverage</a>
+          lanes and 10 m along the road. <a href="#dictionary/coverage">See coverage</a>
         </figcaption>
       </figure>
       {lane !== 0 && (

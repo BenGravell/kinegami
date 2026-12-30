@@ -9,8 +9,7 @@ import TrajectoryFigure from './features/fit/TrajectoryFigure.jsx';
 import CoverTrajectories from './features/story/CoverTrajectories.jsx';
 import useStoryCorpus from './features/corpus/useStoryCorpus.js';
 import { preloadStory } from './story/preloadStory.js';
-import { actionBeats } from './features/story/actionBeats.js';
-import { cubicBeats } from './features/story/cubicBeats.js';
+import { trajectoryBeats } from './features/story/trajectoryBeats.js';
 import FitSceneIntro from './features/fit/FitSceneIntro.jsx';
 
 const CorpusExplorer = lazy(() => import('./features/corpus/CorpusExplorer.jsx'));
@@ -37,13 +36,6 @@ class FigureBoundary extends Component {
     return this.props.children;
   }
 }
-
-const chapterBeats = {
-  'car-drive': actionBeats.slice(0, 1),
-  'action-representation': actionBeats.slice(1),
-  cubics: cubicBeats,
-  planning: [{ id: 'model' }, { id: 'coverage' }],
-};
 
 const dictionaryExplanations = [
   {
@@ -81,23 +73,21 @@ const chapters = [
     title: 'What Makes a Car Drive?',
   },
   {
-    id: 'action-representation',
+    id: 'trajectory',
+    label: 'Trajectory representation',
     title: 'Representing a Trajectory',
+    scenes: trajectoryBeats,
   },
   {
-    id: 'cubics',
-    label: 'Position polynomials',
-    title: 'Finding Lagom',
-  },
-  {
-    id: 'planning',
+    id: 'dictionary',
+    scenes: [{ id: '' }, { id: 'coverage' }],
     label: 'Motion planning',
     title: 'Writing a Dictionary',
     introduction:
       'Which five-second paths should the planner try? We learn a dictionary of skewed quintics from Argoverse 2 drives.',
   },
   {
-    id: 'highway',
+    id: 'journey',
     label: 'Neighborhood planner',
     title: 'A Journey of a Thousand Miles',
     introduction:
@@ -106,18 +96,17 @@ const chapters = [
 ];
 
 function readRoute() {
-  const [route, beat] = window.location.hash.slice(1).split('/');
-  const id =
-    route === 'good-representation' ||
-    (route === 'action-representation' &&
-      ['actionSamples', 'maneuver', 'polynomials'].includes(beat))
-      ? 'cubics'
-      : route;
-  const page = chapters.some((chapter) => chapter.id === id) ? id : chapters[0].id;
+  const [id, sceneId] = window.location.hash.slice(1).split('/');
+  const chapter = chapters.find((chapter) => chapter.id === id) ?? chapters[0];
   return {
-    page,
-    beat: Math.max(0, chapterBeats[page]?.findIndex((scene) => scene.id === beat) ?? 0),
+    page: chapter.id,
+    beat: Math.max(0, chapter.scenes?.findIndex((scene) => scene.id === sceneId) ?? 0),
   };
+}
+
+function chapterRoute(chapter, scene = chapter?.scenes?.[0]) {
+  if (scene?.id) return `${chapter.id}/${scene.id}`;
+  return chapter?.id;
 }
 
 export default function App() {
@@ -136,18 +125,16 @@ export default function App() {
   const previous = chapters[index - 1];
   const next = chapters[index + 1];
   const cover = page === 'cover';
-  const scenes = chapterBeats[page];
-  const coverage = page === 'planning' && scenes[beat].id === 'coverage';
-  const fitScene = page === 'cubics' || page === 'action-representation' ? scenes[beat] : null;
-  const nextBeat = scenes?.[beat + 1];
-  const previousBeat = scenes?.[beat - 1];
-  const lastPreviousBeat = chapterBeats[previous?.id]?.at(-1);
-  const previousRoute = previousBeat
-    ? `${page}/${previousBeat.id}`
-    : lastPreviousBeat
-      ? `${previous.id}/${lastPreviousBeat.id}`
-      : previous?.id;
-  const nextRoute = nextBeat ? `${page}/${nextBeat.id}` : next?.id;
+  const scenes = chapter.scenes;
+  const coverage = page === 'dictionary' && scenes[beat].id === 'coverage';
+  const fitScene = page === 'trajectory' ? scenes[beat] : null;
+  const previousRoute =
+    beat > 0
+      ? chapterRoute(chapter, scenes[beat - 1])
+      : chapterRoute(previous, previous?.scenes?.at(-1));
+  const nextRoute = scenes?.[beat + 1]
+    ? chapterRoute(chapter, scenes[beat + 1])
+    : chapterRoute(next);
   const dataset = page === 'dataset';
   const { catalog, representatives, catalogError } = useStoryCorpus(page);
   useEffect(() => {
@@ -195,13 +182,13 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (page === 'highway' || page === 'car-drive') {
+    if (page === 'journey' || page === 'car-drive') {
       setPlaying(!window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     }
   }, [page]);
 
   function toggleStoryPlayback() {
-    if (page === 'highway' || page === 'car-drive') {
+    if (page === 'journey' || page === 'car-drive') {
       setPlaying((current) => !current);
       return;
     }
@@ -227,8 +214,8 @@ export default function App() {
 
   useEffect(() => {
     prose.current?.scrollTo(0, 0);
-    if (chapterBeats[page]) window.scrollTo(0, 0);
-  }, [page, beat]);
+    if (scenes) window.scrollTo(0, 0);
+  }, [page, beat, scenes]);
 
   return (
     <article className="story">
@@ -238,8 +225,13 @@ export default function App() {
           label="Story chapters"
           startContent={
             <section className="story-chapter-links">
-              {chapters.map(({ id, title }) => (
-                <TopNavItem key={id} label={title} href={`#${id}`} isSelected={id === page} />
+              {chapters.map((item) => (
+                <TopNavItem
+                  key={item.id}
+                  label={item.title}
+                  href={`#${chapterRoute(item)}`}
+                  isSelected={item.id === page}
+                />
               ))}
             </section>
           }
@@ -271,7 +263,7 @@ export default function App() {
             isIconOnly
             variant="primary"
             size="lg"
-            isDisabled={!['dataset', 'car-drive', 'highway'].includes(page)}
+            isDisabled={!['dataset', 'car-drive', 'journey'].includes(page)}
             onClick={toggleStoryPlayback}
             icon={<Icon icon={playing ? Pause : Play} color="inherit" />}
           />
@@ -291,7 +283,7 @@ export default function App() {
             isIconOnly
             variant="primary"
             size="lg"
-            href={nextRoute ? `#${chapters.at(-1).id}` : undefined}
+            href={nextRoute ? `#${chapterRoute(chapters.at(-1))}` : undefined}
             isDisabled={!nextRoute}
             icon={<Icon icon={SkipForward} color="inherit" />}
           />
@@ -320,13 +312,13 @@ export default function App() {
         </section>
       ) : (
         <section
-          className={`story-spread${dataset ? ' story-paths' : fitScene ? ' story-fit' : page === 'highway' ? ' story-road' : ''}`}
+          className={`story-spread${dataset ? ' story-paths' : fitScene ? ' story-fit' : page === 'journey' ? ' story-road' : ''}`}
           aria-labelledby="chapter-title"
         >
           <header className="story-intro">
             <h1 id="chapter-title" tabIndex={-1} ref={heading}>
               {chapter.title}
-              {page === 'highway' && (
+              {page === 'journey' && (
                 <Button
                   className="highway-info-button"
                   label="About the planner"
@@ -344,11 +336,10 @@ export default function App() {
                 scenes={scenes}
                 activeId={fitScene.id}
                 label="Trajectory representation"
-                showTagline={page === 'cubics'}
                 proseRef={prose}
               />
             ) : (
-              page !== 'highway' && (
+              page !== 'journey' && (
                 <section className="story-prose" aria-label="Chapter prose" ref={prose}>
                   <p className="story-lead">
                     {coverage
@@ -363,7 +354,7 @@ export default function App() {
                       before applying vehicle limits.
                     </p>
                   )}
-                  {page === 'planning' &&
+                  {page === 'dictionary' &&
                     !coverage &&
                     dictionaryExplanations.map(({ title, text }) => (
                       <div className="dictionary-explanation" key={title}>
@@ -394,8 +385,9 @@ export default function App() {
                   />
                 )}
                 {fitScene && <TrajectoryFigure scene={fitScene} />}
-                {page === 'planning' && (coverage ? <DictionaryCoverage /> : <RolloutDictionary />)}
-                {page === 'highway' && (
+                {page === 'dictionary' &&
+                  (coverage ? <DictionaryCoverage /> : <RolloutDictionary />)}
+                {page === 'journey' && (
                   <HighwayPlanner
                     key={playbackRun}
                     running={playing && !showHighwayAbout}

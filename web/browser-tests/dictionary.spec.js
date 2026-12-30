@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 test('the learned dictionary responds to speed and lateral displacement', async ({ page }) => {
-  await page.goto('/#planning');
+  await page.goto('/#dictionary');
   const panel = page.locator('.primitive-panel');
   const paths = panel.locator('.bank-plot polyline');
   await expect(paths).toHaveCount(36);
@@ -30,9 +30,10 @@ test('coverage shows the held-out matches by maneuver and responds to the tolera
     { width: 844, height: 390 },
   ]) {
     await page.setViewportSize(viewport);
-    await page.goto('/#planning');
+    await page.goto('/#dictionary');
     await page.getByRole('link', { name: 'See coverage' }).click();
-    await expect(page).toHaveURL(/#planning\/coverage$/);
+    await expect(page).toHaveURL(/#dictionary\/coverage$/);
+    await expect(page.locator('.story-next')).toHaveAttribute('href', '#journey');
     const chart = page.locator('.dictionary-coverage');
     await expect(chart.locator('figcaption').getByRole('status')).toHaveText('92.7%');
     await expect(chart).toContainText('82,492 of 88,891');
@@ -45,6 +46,7 @@ test('coverage shows the held-out matches by maneuver and responds to the tolera
     await slider.press('End');
     await expect(chart.locator('figcaption').getByRole('status')).toHaveText('99.9%');
     await page.locator('.story-previous').click();
+    await expect(page).toHaveURL(/#dictionary$/);
     await expect(page.locator('.primitive-panel')).toBeVisible();
     await page.locator('.story-next').click();
     await expect(chart).toBeVisible();

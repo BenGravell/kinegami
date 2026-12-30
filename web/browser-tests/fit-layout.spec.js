@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test('fit metrics align with their distributions in both chapters', async ({ page }) => {
+test('fit metrics align with their distributions for samples and polynomials', async ({ page }) => {
   for (const viewport of [
     { width: 390, height: 800 },
     { width: 1280, height: 800 },
@@ -8,7 +8,7 @@ test('fit metrics align with their distributions in both chapters', async ({ pag
     await page.setViewportSize(viewport);
     for (const colorScheme of ['light', 'dark']) {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
-      for (const route of ['#action-representation', '#cubics']) {
+      for (const route of ['#trajectory/samples', '#trajectory/cubic']) {
         await page.goto(`/${route}`);
         const scene = page.locator('.fit-scene');
         await expect(scene.locator('.fit-charts figcaption')).toHaveText([

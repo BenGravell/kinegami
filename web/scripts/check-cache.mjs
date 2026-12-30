@@ -38,7 +38,7 @@ try {
   context.on('response', (r) => {
     if (r.status() >= 400) console.log(r.status(), r.url());
   });
-  await page.goto(root + '#highway');
+  await page.goto(root + '#journey');
   await page.locator('.highway-figure > canvas').waitFor();
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   const stores = ['assets', 'scenery'].map((name) => 'kinegami:' + root + ':' + name);

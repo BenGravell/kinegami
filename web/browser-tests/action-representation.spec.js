@@ -33,7 +33,7 @@ test('Kinematics keeps the instrument surface and ink across system preferences'
   expect(await heading.screenshot()).toEqual(lightHeading);
 });
 
-test('move through both position representations to Finding Lagom', async ({ page }) => {
+test('move from position samples through the three fits in one chapter', async ({ page }) => {
   for (const [width, height] of [
     [320, 568],
     [390, 800],
@@ -45,8 +45,9 @@ test('move through both position representations to Finding Lagom', async ({ pag
     await expect(page.getByRole('heading', { name: 'What Makes a Car Drive?' })).toBeVisible();
     await expect(page.locator('.drive-road')).toBeVisible();
     await page.locator('.story-next').click();
-    await expect(page).toHaveURL(/#action-representation$/);
+    await expect(page).toHaveURL(/#trajectory\/samples$/);
     await expect(page.getByRole('heading', { name: 'Representing a Trajectory' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Position Samples: Lose-Lose' })).toBeVisible();
     const path = page.locator('.fit-scene .fit-position canvas.fit-plot');
     await expect(path).toBeInViewport({ ratio: 0.99 });
     const ink = await path.evaluate((canvas) => getComputedStyle(canvas).color);
@@ -56,12 +57,7 @@ test('move through both position representations to Finding Lagom', async ({ pag
     await expect(demo.locator('.fit-error dd')).toHaveText('7.02 cm');
     await expect(demo.locator('.fit-jerk dd')).toContainText('m/s³');
     await expect(demo.locator('.fit-distribution rect')).toHaveCount(16);
-    const bits = demo.locator('.fit-payload rect');
-    const payloadPattern = async () => {
-      await expect(bits).toHaveCount(256);
-      return bits.evaluateAll((cells) => cells.map((cell) => cell.dataset.bit).join(''));
-    };
-    const patterns = [await payloadPattern()];
+    await expect(demo.locator('.fit-payload rect')).toHaveCount(256);
     for (const chart of await demo.locator('.fit-histogram svg').all()) {
       await expect(chart).toBeInViewport();
     }
@@ -72,18 +68,25 @@ test('move through both position representations to Finding Lagom', async ({ pag
     expect(map.top).toBeGreaterThanOrEqual(curvature.bottom);
     expect(map.height).toBeGreaterThan(50);
     await expect(page.getByRole('slider', { name: 'Time in seconds' })).toHaveCount(0);
-    await page.locator('.story-next').click();
-    await expect(page.locator('.fit-scene')).toContainText('1.38 cm');
-    patterns.push(await payloadPattern());
-    await expect(path).toHaveCSS('color', ink);
-    await page.locator('.story-next').click();
-    await expect(page).toHaveURL(/#cubics$/);
-    await expect(page.locator('.fit-scene')).toBeVisible();
-    await expect(page.locator('.fit-position canvas')).toHaveCSS('color', ink);
-    expect(new Set(patterns).size).toBe(2);
+    for (const [id, coefficients] of [
+      ['cubic', 4],
+      ['degree-21', 40],
+      ['quintic', 8],
+    ]) {
+      await page.locator('.story-next').click();
+      await expect(page).toHaveURL(new RegExp(`#trajectory/${id}$`));
+      await expect(page.getByRole('heading', { name: 'Representing a Trajectory' })).toBeVisible();
+      await expect(demo.locator('.fit-coefficients li')).toHaveCount(coefficients);
+      await expect(path).toHaveCSS('color', ink);
+    }
+    await expect(demo.locator('.fit-error dd')).toHaveText('1.38 cm');
+    await expect(page.locator('.story-next')).toHaveAttribute('href', '#dictionary');
     await page.locator('.story-previous').click();
-    await expect(page).toHaveURL(/#action-representation\/xyPolynomial$/);
-    await expect(page.locator('.fit-error dd')).toHaveText('1.38 cm');
+    await expect(page).toHaveURL(/#trajectory\/degree-21$/);
+    await page.locator('.story-previous').click();
+    await expect(page).toHaveURL(/#trajectory\/cubic$/);
+    await page.locator('.story-previous').click();
+    await expect(page).toHaveURL(/#trajectory\/samples$/);
   }
 });
 
@@ -103,34 +106,30 @@ test('playback pauses and comparison pages wait for manual navigation', async ({
   await expect(page).toHaveURL(/#car-drive$/);
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await page.locator('.story-next').click();
-  await expect(page).toHaveURL(/#action-representation$/);
+  await expect(page).toHaveURL(/#trajectory\/samples$/);
   await expect(page.locator('.fit-scene')).toBeVisible();
   await expect(page.locator('.story-playback')).toBeDisabled();
   await page.clock.fastForward(25000);
-  await expect(page).toHaveURL(/#action-representation$/);
+  await expect(page).toHaveURL(/#trajectory\/samples$/);
   await page.locator('.story-next').click();
-  await expect(page).toHaveURL(/\/xyPolynomial$/);
-  await page.clock.fastForward(5700);
-  await expect(page).toHaveURL(/\/xyPolynomial$/);
-  await page.locator('.story-next').click();
-  await expect(page).toHaveURL(/#cubics$/);
+  await expect(page).toHaveURL(/#trajectory\/cubic$/);
   await expect(page.locator('.fit-scene')).toBeVisible();
   await expect(page.locator('.story-playback')).toBeDisabled();
   await page.clock.fastForward(25000);
-  await expect(page).toHaveURL(/#cubics$/);
+  await expect(page).toHaveURL(/#trajectory\/cubic$/);
   await page.locator('.story-next').click();
-  await expect(page).toHaveURL(/#cubics\/complex$/);
+  await expect(page).toHaveURL(/#trajectory\/degree-21$/);
   await page.clock.fastForward(5700);
-  await expect(page).toHaveURL(/#cubics\/complex$/);
+  await expect(page).toHaveURL(/#trajectory\/degree-21$/);
   await page.locator('.story-next').click();
-  await expect(page).toHaveURL(/#cubics\/just-right$/);
+  await expect(page).toHaveURL(/#trajectory\/quintic$/);
 });
 
 test('detail pages roll metrics and morph all three plots together', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
   await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
-  await page.goto('/#action-representation/representations');
+  await page.goto('/#trajectory/samples');
   const metric = page.locator('.fit-scene .fit-error dd');
   await expect(metric).toHaveText('7.02 cm');
   const snapshot = () =>
@@ -139,9 +138,9 @@ test('detail pages roll metrics and morph all three plots together', async ({ pa
   const before = await snapshot();
   const start = Number(await firstBar.getAttribute('height'));
   await page.evaluate(() => {
-    location.hash = '#action-representation/xyPolynomial';
+    location.hash = '#trajectory/quintic';
   });
-  await expect(page.locator('.fit-scene')).toHaveAttribute('data-scene', 'xyPolynomial');
+  await expect(page.locator('.fit-scene')).toHaveAttribute('data-scene', 'quintic');
   await page.clock.runFor(240);
   const mid = await snapshot();
   const error = parseFloat(await metric.innerText());
@@ -157,11 +156,11 @@ test('detail pages roll metrics and morph all three plots together', async ({ pa
     expect(mid[i] !== before[i] && mid[i] !== after[i]).toBe(true);
   }
   await page.evaluate(() => {
-    location.hash = '#action-representation/representations';
+    location.hash = '#trajectory/samples';
   });
   await page.clock.runFor(200);
   await page.evaluate(() => {
-    location.hash = '#action-representation/xyPolynomial';
+    location.hash = '#trajectory/quintic';
   });
   await page.clock.runFor(900);
   await expect(metric).toHaveText('1.38 cm');

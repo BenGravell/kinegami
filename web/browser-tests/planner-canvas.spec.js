@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 test('planner stays on a single page with no space reserved for the closed drawer', async ({
   page,
 }) => {
-  await page.goto('/#highway');
+  await page.goto('/#journey');
   const canvas = page.locator('.highway-figure > canvas');
   const drawer = page.locator('#scene-visibility-panel');
   const trigger = page.locator('.highway-visibility-trigger');
@@ -43,7 +43,7 @@ test('planner stays on a single page with no space reserved for the closed drawe
 });
 
 test('emergency mode switches in place and follows leg changes', async ({ page }) => {
-  await page.goto('/#highway');
+  await page.goto('/#journey');
   const siren = page.getByRole('button', { name: 'Emergency mode', exact: true });
   const limit = page.locator('.highway-kpi-secondary strong').first();
   const distance = page.locator('.highway-distance .highway-kpi-copy strong').first();
@@ -80,7 +80,7 @@ test('Stockholm opens on the route and follows the car using the city atlas', as
   const overview = page.waitForResponse(/atlas\/city\/overview\.webp$/);
   const vectors = page.waitForResponse(/atlas\/detail\/city\/\d+-\d+\.vec(?:\?|$)/);
   const detail = page.waitForResponse(/atlas\/city\/\d+-\d+\.webp$/);
-  await page.goto('/#highway');
+  await page.goto('/#journey');
   expect((await overview).ok()).toBe(true);
   expect((await detail).ok()).toBe(true);
   expect((await vectors).ok()).toBe(true);
@@ -92,7 +92,7 @@ test('Stockholm opens on the route and follows the car using the city atlas', as
 
 test('planner layers repaint independently while paused and after resizing', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 850 });
-  await page.goto('/#highway');
+  await page.goto('/#journey');
   const canvas = page.locator('.highway-figure > canvas');
   await expect(canvas).toBeVisible();
   const play = page.locator('.story-playback');
@@ -198,7 +198,7 @@ test('planner layers repaint independently while paused and after resizing', asy
 
 test('mission map follows the car and supports jumping between legs', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 850 });
-  await page.goto('/#highway');
+  await page.goto('/#journey');
   const map = page.getByRole('navigation', { name: 'Stockholm mission' });
   const marker = map.locator(':scope > svg > circle');
   await expect(marker).toBeVisible();
@@ -266,7 +266,7 @@ test('mission map follows the car and supports jumping between legs', async ({ p
 });
 
 test('Stockholm mission supports leg navigation', async ({ page }, testInfo) => {
-  await page.goto('/#highway');
+  await page.goto('/#journey');
   const jump = page.getByLabel('Jump to leg');
   await expect(page.getByRole('navigation', { name: 'Stockholm mission' })).toBeVisible();
   await expect(jump.locator('option:checked')).toHaveText('1. Route 75 east · Globen');
@@ -290,7 +290,7 @@ test('Stockholm mission supports leg navigation', async ({ page }, testInfo) => 
 });
 
 test('planner readings share typography and fit in narrow cards', async ({ page }) => {
-  await page.goto('/#highway');
+  await page.goto('/#journey');
   const jump = page.getByLabel('Jump to leg');
   await expect(jump).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
@@ -359,7 +359,7 @@ test('mobile planner metrics expand below the scene and collapse to restore scen
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/#highway');
+  await page.goto('/#journey');
   const scene = page.locator('.highway-figure');
   const metrics = page.locator('#planner-metrics');
   const toggle = page.locator('.highway-metrics-trigger');
@@ -415,7 +415,7 @@ test('mission completion celebrates at the top while the simulator keeps running
   page,
 }) => {
   await page.setViewportSize({ width: 1366, height: 850 });
-  await page.goto('/#highway');
+  await page.goto('/#journey');
   const map = page.getByRole('navigation', { name: 'Stockholm mission' });
   const jump = map.getByLabel('Jump to leg');
   const next = map.getByRole('button', { name: 'Next leg' });
@@ -511,7 +511,7 @@ test('mission completion celebrates at the top while the simulator keeps running
 
 test('Minimap toggles the entire mission box on desktop and mobile', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 760 });
-  await page.goto('/#highway');
+  await page.goto('/#journey');
   const panel = page.locator('.highway-visibility-drawer');
   await page.locator('.highway-visibility-trigger').click();
   await expect(panel).toBeVisible();
@@ -553,7 +553,7 @@ test('Minimap toggles the entire mission box on desktop and mobile', async ({ pa
 
 test('mission overlay fits without scrolling as the scene gets shorter', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 850 });
-  await page.goto('/#highway');
+  await page.goto('/#journey');
   const mission = page.getByRole('navigation', { name: 'Stockholm mission' });
   await expect(mission).toBeVisible();
   await expect(mission).toHaveCSS('overflow', 'clip');
@@ -583,7 +583,7 @@ test('planner costs show four vertical swarms with icons and selected markers', 
   page,
 }) => {
   await page.setViewportSize({ width: 1366, height: 850 });
-  await page.goto('/#highway');
+  await page.goto('/#journey');
   const chart = page.locator('.highway-cost-chart');
   const primary = chart.locator('.highway-cost-primary');
   await expect(chart).toBeVisible();
@@ -704,7 +704,7 @@ test('planner costs show four vertical swarms with icons and selected markers', 
 test('the full-page guide pauses the drive and restores its previous playback state', async ({
   page,
 }) => {
-  await page.goto('/#highway');
+  await page.goto('/#journey');
   const play = page.locator('.story-playback');
   const info = page.getByRole('button', { name: 'About the planner' });
   const distance = page.locator('.highway-distance .highway-kpi-copy strong').first();
@@ -742,7 +742,7 @@ test('the full-page guide pauses the drive and restores its previous playback st
 
 test('planner info icon matches the heading capital height and alignment', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 850 });
-  await page.goto('/#highway');
+  await page.goto('/#journey');
   const heading = page.locator('#chapter-title');
   await expect(heading).toHaveText('A Journey of a Thousand Miles');
   const button = heading.getByRole('button', { name: 'About the planner' });
@@ -777,7 +777,7 @@ test('planner info icon matches the heading capital height and alignment', async
 test('Stockholm reroutes from the car and keeps drag, wheel and follow separate from clicks', async ({
   page,
 }) => {
-  await page.goto('/#highway');
+  await page.goto('/#journey');
   const canvas = page.locator('.highway-figure > canvas');
   const button = (name) => page.getByRole('button', { name, exact: true });
   const center = button('Center on ego');
@@ -868,7 +868,7 @@ test('Stockholm touch gestures pan and pinch without selecting a road', async ({
     isMobile: true,
     reducedMotion: 'reduce',
   });
-  await page.goto('/#highway');
+  await page.goto('/#journey');
   const all = page.getByRole('button', { name: 'Show all Stockholm' });
   await all.tap();
   const canvas = page.locator('.highway-figure > canvas');
@@ -918,7 +918,7 @@ test('Stockholm touch gestures pan and pinch without selecting a road', async ({
 test('the mission uses the skewed quintic planner and exposes only scene layers', async ({
   page,
 }) => {
-  await page.goto('/#highway');
+  await page.goto('/#journey');
   await page.locator('.highway-visibility-trigger').click();
   const drawer = page.locator('#scene-visibility-panel');
   await expect(drawer.getByRole('button', { name: 'Smoothed reference' })).toBeVisible();

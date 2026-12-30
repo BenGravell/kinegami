@@ -142,9 +142,9 @@ def main():
         )
     ]
     if counts[3].tolist() != histogram["counts"][2]:
-        raise ValueError("Cubic error bins differ from Finding Lagom")
+        raise ValueError("Cubic error bins differ from the position fit histogram")
     if jerk_counts[3].tolist() != histogram["jerk"]["counts"][2]:
-        raise ValueError("Cubic jerk bins differ from Finding Lagom")
+        raise ValueError("Cubic jerk bins differ from the position fit histogram")
     report = {
         "windows": len(windows),
         "frames": frames,

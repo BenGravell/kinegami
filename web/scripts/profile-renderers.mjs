@@ -81,7 +81,7 @@ try {
     );
     await route.fulfill({ response, body });
   });
-  await page.goto(server.resolvedUrls.local[0] + '#highway');
+  await page.goto(server.resolvedUrls.local[0] + '#journey');
   const canvas = page.locator('.highway-figure > canvas');
   await page.locator('canvas[data-renderer="' + engine + '"]').waitFor();
   await page.getByRole('button', { name: 'Show all Stockholm' }).click();

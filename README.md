@@ -75,7 +75,7 @@ AV2 is CC BY-NC-SA 4.0, attributed `© 2021 Argo AI, LLC`. The full-data run rep
 
 ## Position fits and planning
 
-**Representing a Trajectory** compares five position samples with a quintic fit at the same 32-byte budget. **Finding Lagom** compares cubic, quintic and degree-21 fits to forward and lateral position. The starting position and velocity fix the first two terms on each axis.
+**Representing a Trajectory** compares five position samples with cubic, degree-21 and quintic fits to forward and lateral position. The starting position and velocity fix the first two terms on each axis. The quintic fit and the position samples each use 32 bytes.
 
 Run `python -m scripts.export_position_fits` to rebuild `data/models/position-fits.json` from the Parquet corpus and the example drive in `data/models/action-primitives.json`. The reference path integrates the original controls at 10 Hz. The export averages Euclidean position error over 51 frames and measures RMS vehicle-frame jerk for each of the 482,970 windows.
 

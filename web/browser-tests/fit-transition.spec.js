@@ -8,7 +8,7 @@ const largestBin = histogram.windows;
 
 test('fit metrics and histogram move together and respect reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.goto('/#cubics/simple');
+  await page.goto('/#trajectory/cubic');
   const metric = page.locator('.fit-metrics dd').first();
   const bar = page.locator('.fit-histogram rect').first();
   const jerk = page.getByRole('img', { name: /RMS jerk/ });
@@ -17,7 +17,7 @@ test('fit metrics and histogram move together and respect reduced motion', async
   await expect(metric).toHaveText('4');
   const initialBar = Number(await bar.getAttribute('height'));
   await page.evaluate(() => {
-    location.hash = '#cubics/complex';
+    location.hash = '#trajectory/degree-21';
   });
   await expect(metric).toHaveText('40');
   await expect(page.locator('.fit-coefficients li')).toHaveCount(40);
@@ -25,7 +25,7 @@ test('fit metrics and histogram move together and respect reduced motion', async
   expect(initialBar).toBeLessThan(100);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.evaluate(() => {
-    location.hash = '#cubics/just-right';
+    location.hash = '#trajectory/quintic';
   });
   await expect(metric).toHaveText('8');
   await expect(page.locator('.fit-error dd')).toHaveText('1.38 cm');
@@ -40,7 +40,7 @@ test('fit metrics and histogram move together and respect reduced motion', async
 test('action and path charts do not overlap at narrow and wide sizes', async ({ page }) => {
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto('/#cubics/simple');
+    await page.goto('/#trajectory/cubic');
     const charts = page.locator('.fit-charts canvas');
     await expect(charts).toHaveCount(3);
     const boxes = await Promise.all((await charts.all()).map((chart) => chart.boundingBox()));
@@ -51,7 +51,7 @@ test('action and path charts do not overlap at narrow and wide sizes', async ({ 
   }
 });
 
-test('Lagom page containers stay in place across scenes', async ({ page }) => {
+test('trajectory page containers stay in place across scenes', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const viewport of [
     { width: 390, height: 800 },
@@ -59,7 +59,7 @@ test('Lagom page containers stay in place across scenes', async ({ page }) => {
     { width: 800, height: 400 },
   ]) {
     await page.setViewportSize(viewport);
-    await page.goto('/#cubics/simple');
+    await page.goto('/#trajectory/samples');
     await expect(page.locator('.fit-scene')).toBeVisible();
     const selectors = [
       '.story-intro',
@@ -74,9 +74,9 @@ test('Lagom page containers stay in place across scenes', async ({ page }) => {
     const boxes = async () =>
       Promise.all(selectors.map((selector) => page.locator(selector).boundingBox()));
     const initial = await boxes();
-    for (const scene of ['complex', 'just-right', 'simple']) {
+    for (const scene of ['cubic', 'degree-21', 'quintic', 'samples']) {
       await page.evaluate((id) => {
-        location.hash = `#cubics/${id}`;
+        location.hash = `#trajectory/${id}`;
       }, scene);
       await expect(page.locator('.fit-scene')).toHaveAttribute('data-scene', scene);
       const current = await boxes();
