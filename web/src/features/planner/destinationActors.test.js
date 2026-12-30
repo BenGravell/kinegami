@@ -12,19 +12,19 @@ import { missionFrame, interpolateFrame } from './missionFrame.js';
 import { trafficRecycleDistance } from './roadPlanner.js';
 
 function drive(kind = 'residential') {
+  // Align the straight test road with atlas crossings near Strandvägen.
+  const angle = -0.042;
+  const point = (s) => [3330 + (s - 35) * Math.cos(angle), -3604.7 + (s - 35) * Math.sin(angle)];
   const state = startMission(
     0,
     'custom',
     {
-      nodes: [
-        [0, 0],
-        [1200, 0],
-      ],
+      nodes: [point(0), point(1200)],
       segments: [{ kind, name: 'Test street', oneWay: kind === 'motorway' ? 1 : 0 }],
     },
     1,
   );
-  // The straight test street is outside the mapped pavement.
+  // Isolate the traffic model from the surrounding street geometry.
   delete state.road.onWorldPavement;
   return state;
 }
@@ -60,13 +60,13 @@ test('the approach triggers a pause in the lane, while an independent walker fol
   } = updatePedestrians({ ...state, pedestrians: [waiting], nextCrossing });
   assert.equal(blocking.startTime, state.time);
   const atLane = pedestrianPose(blocking, blocking.pauseAt);
-  assert.ok(Math.abs(atLane.y - worldPose(road, blocking.station).y) < 1e-6);
+  const lane = worldPose(road, blocking.station);
+  assert.ok(Math.hypot(atLane.x - lane.x, atLane.y - lane.y) < 1e-6);
   assert.deepEqual(atLane, pedestrianPose(blocking, blocking.pauseAt + 1));
-  assert.ok(
-    pedestrianPose(blocking, blocking.duration).y < -road.samples[blocking.station].halfWidth,
-  );
+  const end = pedestrianPose(blocking, blocking.duration);
+  assert.ok(Math.hypot(end.x - 3330, end.y + 3604.7) > 2.65);
 
-  state.ego.station = nextCrossing - 90;
+  state.ego.station = nextCrossing - 50;
   const scheduled = updatePedestrians({ ...state, nextCrossing });
   const walker = scheduled.pedestrians[0];
   assert.equal(walker.antagonistic, false);
@@ -85,15 +85,15 @@ test('disk contact includes rounded corners and respects the car heading', () =>
 test('a follower yields to ego when the lead car brakes for a pedestrian', () => {
   let state = drive();
   const { road } = state;
+  const {
+    pedestrians: [walker],
+    nextCrossing,
+  } = updatePedestrians(state);
   state.ego = { ...worldPose(road, 8), station: 8, lateral: 0, speed: 5 };
   state.traffic = [
     { x: 0, lane: 0, speed: 5.4, pace: 0.8 },
     { x: 15, lane: 0, speed: 4.4, pace: 0.8 },
   ];
-  const {
-    pedestrians: [walker],
-    nextCrossing,
-  } = updatePedestrians(state);
   state.nextCrossing = nextCrossing;
   state.pedestrians = [{ ...walker, startTime: 0 }];
   for (let i = 0; i < 80; i++) {

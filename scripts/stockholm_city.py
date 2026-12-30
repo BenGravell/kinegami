@@ -173,9 +173,16 @@ for k, t, pts in map(json.loads, cache.open(encoding="utf8")):
     if len(p) == 1:
         if nature == "tree":
             add("tree", p)
-        if h == "crossing" and t.get("crossing") != "unmarked":
+        if h == "crossing":
             crossings.add(k)
         continue
+    # Draw every mapped crossing, including unmarked ones. Some are tagged
+    # only on a pedestrian way, so also match its interior nodes to the roads.
+    pedestrian_crossing = t.get("footway") == "crossing" or (
+        t.get("cycleway") == "crossing" and t.get("foot") in ("yes", "designated")
+    )
+    if pedestrian_crossing:
+        crossings.update(ref for ref, _, _ in pts[1:-1])
     # A track can also be tagged as a service road. Its drawing must
     # survive access and connectivity checks on the driving graph.
     if (

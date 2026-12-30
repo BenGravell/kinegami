@@ -2,7 +2,7 @@ import { prepareStreets } from './streetProfiles.js';
 import corners from './atlas/city/corners.json' with { type: 'json' };
 import map from './atlas/city/roads.json' with { type: 'json' };
 import nvdb from './atlas/city/nvdb.json' with { type: 'json' };
-import { laneWidth } from './roadPlanner.js';
+import { laneWidth } from './roadGeometry.js';
 import { carWidth } from '../../visualization/carSprite.js';
 
 const distance = ([x, y], [u, v]) => Math.hypot(x - u, y - v);
@@ -90,13 +90,83 @@ export function makeGraph({ nodes, ways, widths }, overlay) {
 const [x, y, radius] = map.bounds;
 export const cityBounds = { x, y, radius };
 export const city = makeGraph(map, nvdb);
-export const cityCrossings = map.crossings;
+export const cityCrossings = [...map.crossings];
+export const crosswalk = { width: 3, stripeCount: 7, spacing: 0.82, stripeWidth: 0.4 };
+export const crossingHalfLength =
+  ((crosswalk.stripeCount - 1) * crosswalk.spacing + crosswalk.stripeWidth) / 2;
+
+const tile = (x) => Math.floor(x / 128);
+const crossingTiles = new Map();
+const setback = 6;
+function indexCrossing(mark) {
+  const [x, y] = mark;
+  for (let i = tile(x - setback); i <= tile(x + setback); i++) {
+    for (let j = tile(y - setback); j <= tile(y + setback); j++) {
+      const key = i * 10000 + j;
+      if (!crossingTiles.has(key)) crossingTiles.set(key, []);
+      crossingTiles.get(key).push(mark);
+    }
+  }
+}
+for (const mark of cityCrossings) indexCrossing(mark);
+
+// Count physical approaches, including incoming one-way streets. A shared
+// node distinguishes a junction from a bridge over another road.
+function inferCrossings() {
+  const approaches = city.graph.map((edges) => edges.slice());
+  for (const edges of city.graph) {
+    for (const { from, to, street, length } of edges) {
+      if (street.oneWay) approaches[to].push({ to: from, street, length });
+    }
+  }
+  const local = new Set(['residential', 'living_street', 'unclassified']);
+  for (const [node, neighbors] of approaches.entries()) {
+    if (neighbors.length < 3) continue;
+    if (neighbors.some(({ street }) => !local.has(street.kind) || streetWidth(street) > 8))
+      continue;
+    const [x, y] = city.nodes[node];
+    const arms = neighbors.map(({ to, length }) => {
+      const [u, v] = city.nodes[to];
+      return { angle: Math.atan2(v - y, u - x), length };
+    });
+    for (const arm of arms) {
+      const { angle, length } = arm;
+      // Avoid overlapping stripes on short blocks and shallow forks.
+      if (length < 2 * setback + crosswalk.width) continue;
+      if (arms.some((other) => other !== arm && Math.cos(other.angle - angle) > 0.5)) continue;
+      const u = x + setback * Math.cos(angle);
+      const v = y + setback * Math.sin(angle);
+      const nearby = crossingTiles.get(tile(u) * 10000 + tile(v)) ?? [];
+      if (nearby.some(([a, b]) => Math.hypot(a - u, b - v) < setback)) continue;
+      const mark = [u, v, angle];
+      cityCrossings.push(mark);
+      indexCrossing(mark);
+    }
+  }
+}
+inferCrossings();
+
+// Match the nearest metre of the route, in either travel direction. A stripe
+// on a nearby side street must not trigger a crossing across the ego lane.
+export function crosswalkAt({ x, y, tangent, offset }) {
+  const marks = crossingTiles.get(tile(x) * 10000 + tile(y)) ?? [];
+  for (const [u, v, angle] of marks) {
+    const dx = x - u;
+    const dy = y - v;
+    if (Math.hypot(dx, dy) > crosswalk.width / 2) continue;
+    const alignment = Math.cos(tangent - angle);
+    if (Math.abs(alignment) < 0.95) continue;
+    const along = dx * Math.cos(tangent) + dy * Math.sin(tangent);
+    if (Math.abs(along) > 0.5) continue;
+    const lane = (dy * Math.cos(tangent) - dx * Math.sin(tangent) + offset) / alignment;
+    if (Math.abs(lane) < crossingHalfLength) return { x: u, y: v, angle, lane };
+  }
+}
 
 // Index pavement separately from the routable graph. A cutout must never
 // become a new road or a snap target, particularly at grade separations.
 export const cityCorners = [];
 const tiles = new Map();
-const tile = (x) => Math.floor(x / 128);
 for (const line of corners.patches) {
   const xs = [],
     ys = [];

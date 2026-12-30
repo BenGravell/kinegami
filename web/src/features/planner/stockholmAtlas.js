@@ -1,4 +1,4 @@
-import { cityCrossings as crossings } from './city.js';
+import { cityCrossings as crossings, crosswalk } from './cityMap.js';
 import { blend } from './mapDetail.js';
 import { worldPose } from './mission.js';
 import { referenceLine } from './frenetReference.js';
@@ -130,6 +130,7 @@ export function mapCamera(ego, width, height, progress) {
 }
 
 export function drawCrossings(ctx, { x, y, radius }) {
+  const { width, stripeCount, spacing, stripeWidth } = crosswalk;
   ctx.save();
   ctx.fillStyle = '#a7a7a7';
   for (const [u, v, angle] of crossings) {
@@ -137,7 +138,10 @@ export function drawCrossings(ctx, { x, y, radius }) {
     ctx.save();
     ctx.translate(u, v);
     ctx.rotate(angle);
-    for (let i = -3; i <= 3; i++) ctx.fillRect(-1.5, i * 0.82 - 0.2, 3, 0.4);
+    for (let i = 0; i < stripeCount; i++) {
+      const center = (i - (stripeCount - 1) / 2) * spacing;
+      ctx.fillRect(-width / 2, center - stripeWidth / 2, width, stripeWidth);
+    }
     ctx.restore();
   }
   ctx.restore();

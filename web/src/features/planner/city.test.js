@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto';
 import nvdb from './atlas/city/nvdb.json' with { type: 'json' };
 import { makeGraph, streetWidth } from './cityMap.js';
 import { city, cityBounds, routeTrip, snapRoad } from './city.js';
+import { pedestrianPose, updatePedestrians } from './destinationActors.js';
+import { drawCrossings } from './stockholmAtlas.js';
 import { missionFrame } from './missionFrame.js';
 import {
   packSamples,
@@ -29,6 +31,50 @@ test('NVDB indices match the Stockholm export and all roads have usable widths',
     }
   }
   assert.ok(city.streets.some((s) => s.widthSource === 'NVDB' && s.name === 'Hammarbytunneln'));
+});
+
+test('pedestrians traverse the rendered stripes on mapped crossing ways and unmarked crossings', () => {
+  // Strandvägen has a crossing tagged on the footway. Djurgårdsvägen has
+  // an unmarked crossing node and permits travel in either direction.
+  for (const [x, y, heading, direction] of [
+    [3053.2, -3521.5, 3.09, 1],
+    [5912.6, -2581.7, -0.07, 1],
+    [5912.6, -2581.7, -0.07, -1],
+  ]) {
+    const at = (d) =>
+      snapRoad({ x: x + d * Math.cos(heading), y: y + d * Math.sin(heading), heading });
+    const trip = routeTrip(at(-50 * direction), at(50 * direction));
+    const state = startMission(0, 'custom', trip, 1);
+    const { pedestrians } = updatePedestrians(state);
+    assert.equal(pedestrians.length, 1);
+    const stripes = [];
+    drawCrossings(
+      {
+        save() {},
+        restore() {},
+        translate(u, v) {
+          assert.deepEqual([u, v], [x, y]);
+        },
+        rotate(angle) {
+          assert.equal(angle, heading);
+        },
+        fillRect(left, top, width, height) {
+          stripes.push([left + width / 2, top, top + height]);
+        },
+      },
+      { x, y, radius: 0 },
+    );
+    const walker = { ...pedestrians[0], startTime: 0 };
+    const ends = [0, walker.duration].map((time) => {
+      const pose = pedestrianPose(walker, time);
+      const dx = pose.x - x;
+      const dy = pose.y - y;
+      assert.ok(Math.abs(dx * Math.cos(heading) + dy * Math.sin(heading) - stripes[0][0]) < 1e-6);
+      return dy * Math.cos(heading) - dx * Math.sin(heading);
+    });
+    assert.ok(Math.abs(Math.min(...ends) - stripes[0][1]) < 1e-6);
+    assert.ok(Math.abs(Math.max(...ends) - stripes.at(-1)[2]) < 1e-6);
+  }
 });
 
 test('widths fall back to OSM then nominal pavement when the lane layout cannot fit', () => {

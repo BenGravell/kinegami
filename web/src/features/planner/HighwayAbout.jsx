@@ -299,7 +299,8 @@ function Traffic() {
         </Text>
         <Heading level={3}>Pedestrians</Heading>
         <Text as="p">
-          On local streets, pedestrians appear as disks. Some cross on their own schedule. Others
+          Pedestrians appear as disks at crosswalks. The map shows recorded crossings and adds
+          stripes at some small intersections. Some pedestrians cross on their own schedule. Others
           time their crossing to your approach and pause in your lane. Watch their predicted paths
           as the car slows.
         </Text>

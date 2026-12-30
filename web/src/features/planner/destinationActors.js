@@ -1,6 +1,7 @@
 import { carLength, carWidth } from '../../visualization/carSprite.js';
 import { worldPose } from './worldPose.js';
 import { laneWidth } from './roadGeometry.js';
+import { crossingHalfLength, crosswalkAt } from './cityMap.js';
 
 export const carLimit = 8;
 export const pedestrianLimit = 3;
@@ -41,25 +42,24 @@ export function fillTraffic(road, traffic, station, firstGap, seed) {
 }
 
 // Keep the endpoints in world coordinates across live route changes.
-function crossing(road, station, time, seed) {
-  const { halfWidth, offset, tangent } = road.samples[station];
+function crossing({ x, y, angle, lane }, station, time, seed) {
   const antagonistic = variation(seed, station, 2) < 0.5;
   const direction = variation(seed, station, 3) < 0.5 ? 1 : -1;
-  const side = direction * (halfWidth + radius);
-  const start = worldPose(road, station, side, 0, true);
+  const side = direction * crossingHalfLength;
+  const start = { x: x - side * Math.sin(angle), y: y + side * Math.cos(angle) };
   const walkingSpeed = 1.2 + 0.6 * variation(seed, station, 4);
-  const pauseAt = Math.abs(side - offset) / walkingSpeed;
+  const pauseAt = Math.abs(side - lane) / walkingSpeed;
   const pause = antagonistic ? 1 + 1.5 * variation(seed, station, 5) : 0;
   return {
     id: 'pedestrian-' + time + '-' + station,
     station,
     radius,
     start,
-    heading: tangent - (direction * Math.PI) / 2,
+    heading: angle - (direction * Math.PI) / 2,
     walkingSpeed,
     pauseAt,
     pause,
-    duration: (2 * Math.abs(side)) / walkingSpeed + pause,
+    duration: (2 * crossingHalfLength) / walkingSpeed + pause,
     antagonistic,
     scheduled: antagonistic ? null : time + 2 + 10 * variation(seed, station, 6),
     startTime: null,
@@ -107,20 +107,12 @@ export function updatePedestrians({
   const end = Math.min(road.length - 10, ego.station + 100);
   while (station <= end && active.length < pedestrianLimit) {
     const sample = road.samples[station];
-    const before = road.samples[station - 6];
-    const after = road.samples[station + 6];
-    if (
-      !sample.walkable ||
-      !before.walkable ||
-      !after.walkable ||
-      sample.halfWidth - Math.abs(sample.offset) < 1.4 ||
-      Math.cos(before.tangent - after.tangent) < 0.99 ||
-      Math.abs(before.offset - after.offset) > 0.3
-    ) {
+    const mark = sample.walkable && crosswalkAt(sample);
+    if (!mark) {
       station++;
       continue;
     }
-    active.push(crossing(road, station, time, seed));
+    active.push(crossing(mark, station, time, seed));
     station += 100 + Math.floor(50 * variation(seed, station, 7));
   }
   const waiting = active.map((p) => {

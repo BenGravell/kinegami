@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { stockholmRoute, worldPose, startMission, stepMission, streetWidth } from './mission.js';
 import { laneWidth, planHighway, setEmergencyMode, stepHighway } from './roadPlanner.js';
 import { carLimit, pedestrianLimit } from './destinationActors.js';
+import { crosswalkAt } from './cityMap.js';
 import stockholmMap from './stockholm.json' with { type: 'json' };
 import { carLength, carWidth, rearOverhang } from '../../visualization/carSprite.js';
 
@@ -175,7 +176,7 @@ test('the car stays within the paved Hallvägen to Slakthusgatan turn', () => {
   assert.ok(state.ego.station >= junction + 15);
 });
 
-test('Stockholm generates bounded traffic and pedestrians through the neighborhood', () => {
+test('Stockholm generates bounded traffic and pedestrians at local intersections', () => {
   let state = startMission(2, 'stockholm');
   assert.deepEqual(state.traffic, startMission(2, 'stockholm').traffic);
   assert.notDeepEqual(state.traffic, startMission(2, 'stockholm', undefined, 23).traffic);
@@ -193,6 +194,7 @@ test('Stockholm generates bounded traffic and pedestrians through the neighborho
     crossTraffic ||= state.traffic.some((car) => car.junction !== undefined);
     for (const p of state.pedestrians) {
       if (p.startTime === null) continue;
+      assert.ok(crosswalkAt(state.road.samples[p.station]));
       crossings.add(p.antagonistic);
       if (p.antagonistic && p.station > state.ego.station && p.station - state.ego.station < 20)
         slowest = Math.min(slowest, state.ego.speed);
