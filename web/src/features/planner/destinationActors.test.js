@@ -67,6 +67,37 @@ test('oncoming cars face and travel toward ego in the opposite lane', () => {
   assert.equal(next.collision, false);
 });
 
+test('oncoming drivers brake while pulling over and wait for the ambulance to pass', () => {
+  const { road, ego, traffic } = drive();
+  ego.emergencyMode = true;
+  const approaching = traffic.find((car) => car.oncoming);
+  let [car] = stepTraffic([approaching], 0.1, ego, road);
+  assert.ok(car.laneChange && car.speed < approaching.speed);
+  for (let i = 0; i < 50; i++) [car] = stepTraffic([car], 0.1, ego, road);
+  assert.equal(car.speed, 0);
+  assert.equal(car.laneChange, null);
+  assert.ok(car.lane < approaching.lane);
+  assert.ok(car.x > ego.station + 8);
+  const [waiting] = stepTraffic([car], 0.1, { ...ego, station: car.x }, road);
+  assert.equal(waiting.x, car.x);
+  const [resuming] = stepTraffic([waiting], 0.1, { ...ego, station: car.x + 6 }, road);
+  assert.ok(resuming.x < car.x);
+});
+
+test('oncoming cars only creep past a stalled ambulance with room to pass', () => {
+  const { road, ego, traffic } = drive();
+  ego.emergencyMode = true;
+  const stopped = { ...ego, speed: 0, stoppedTicks: 50 };
+  const approaching = { ...traffic.find((car) => car.oncoming), x: 15 };
+  let car = approaching;
+  for (let i = 0; i < 50; i++) [car] = stepTraffic([car], 0.1, ego, road);
+  const [blocked] = stepTraffic([car], 0.1, { ...stopped, lateral: -3.4 }, road);
+  assert.equal(blocked.speed, 0);
+  const [moving] = stepTraffic([car], 0.1, stopped, road);
+  assert.ok(moving.x < car.x);
+  assert.ok(moving.speed <= 1.5);
+});
+
 test('oncoming drivers brake for a crossing and their followers keep a gap', () => {
   const { road, traffic } = drive();
   const car = traffic.find((car) => car.oncoming);

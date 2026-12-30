@@ -10,6 +10,7 @@ import {
   trafficPose,
 } from './roadPlanner.js';
 import { carLimit, pedestrianLimit } from './destinationActors.js';
+import { inSirenSector } from './siren.js';
 import { crosswalkAt } from './cityMap.js';
 import stockholmMap from './stockholm.json' with { type: 'json' };
 import { carLength, carWidth, rearOverhang } from '../../visualization/carSprite.js';
@@ -298,6 +299,13 @@ test('freeway drivers wait for a gap and change one lane at a time', () => {
   assert.ok(finished.nextChange > 0);
 });
 
+test('the siren reaches 60 metres ahead within the forward sector', () => {
+  const ego = { x: 0, y: 0, heading: Math.PI / 2 };
+  assert.ok(inSirenSector(ego, { x: 0, y: 60 }));
+  assert.ok(!inSirenSector(ego, { x: 0, y: 60.01 }));
+  assert.ok(!inSirenSector(ego, { x: 40, y: 10 }));
+});
+
 test('the siren makes traffic pull right, stop and wait for the ambulance to clear it', () => {
   const { road, ego, traffic } = startMission();
   setEmergencyMode(ego, road, true);
@@ -305,7 +313,7 @@ test('the siren makes traffic pull right, stop and wait for the ambulance to cle
   const car = { ...traffic[1], x: 50, speed: 5, targetSpeed: 5 };
   const [outside, behind] = stepTraffic(
     [
-      { ...car, x: 101 },
+      { ...car, x: 61 },
       { ...car, x: -10 },
     ],
     0.1,
@@ -336,6 +344,28 @@ test('the siren makes traffic pull right, stop and wait for the ambulance to cle
   assert.ok(resuming.speed > 0);
   const [returned] = stepTraffic([resuming], 2, null, road);
   assert.equal(returned.lane, 0);
+});
+
+test('a stalled ambulance gets room to restart after five seconds', () => {
+  let state = startMission(4);
+  const station = 2400;
+  state.ego = { ...worldPose(state.road, station), station, lateral: 0, speed: 0 };
+  setEmergencyMode(state.ego, state.road, true);
+  state.traffic = [
+    { x: station + 7, lane: 0, speed: 0, pace: 0.6 },
+    { x: station + 11, lane: -2, speed: 0, oncoming: true, pace: 0.8 },
+  ];
+  for (let i = 0; i < 50; i++) state = stepMission(state);
+  assert.ok(Math.abs(state.ego.station - station) < 1e-6);
+  assert.ok(state.traffic.slice(0, 2).every((car) => car.speed === 0));
+  state = stepMission(state);
+  assert.ok(state.traffic.slice(0, 2).every((car) => car.speed > 0 && car.speed <= 1.5));
+  for (let i = 0; i < 15; i++) {
+    state = stepMission(state);
+    assert.equal(state.collision, false);
+  }
+  assert.ok(state.ego.station > station);
+  assert.ok(state.traffic.slice(0, 2).every((car) => car.speed === 0));
 });
 
 test('the ambulance can pass on opposing pavement but still rejects curbs and traffic', () => {

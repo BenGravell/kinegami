@@ -1,5 +1,5 @@
-export const sirenRange = 100;
-export const sirenHalfAngle = Math.PI / 3;
+const sirenRange = 60;
+const sirenHalfAngle = Math.PI / 3;
 
 export function inSirenSector(ego, actor) {
   const dx = actor.x - ego.x;

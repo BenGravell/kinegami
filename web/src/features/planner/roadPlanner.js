@@ -114,6 +114,8 @@ export function onTrafficRoad(car, road) {
 // Lane indices are in half-lane units. The last part of a pull-over stays
 // inside the outer lane, leaving a little room between the body and the kerb.
 const shoulder = (2 * (outerClearance - 0.12)) / laneWidth;
+const stalledTicks = 5 * sampleRate;
+const creepSpeed = 1.5;
 
 function lanePosition(car) {
   const change = car.laneChange;
@@ -251,6 +253,23 @@ function shouldYield(car, ego, road) {
   return forward >= -carLength;
 }
 
+function yieldingAcceleration(car, ego, road, dt) {
+  // Oncoming cars close the gap from both ends, so brake during the pull-over.
+  if (!car.oncoming && (car.laneChange || car.lane !== shoulder)) return Infinity;
+  if (ego.stoppedTicks >= stalledTicks && !car.track) {
+    const pose = trafficPose(car, road);
+    const gap = pose.x - ego.station;
+    const clearance = Math.abs(pose.y - ego.lateral);
+    if (Math.hypot(gap, clearance) <= 30 && (!car.oncoming || clearance > carWidth + 0.5))
+      return Math.max(-12, (creepSpeed - car.speed) / dt);
+  }
+  if (!car.oncoming) return -4;
+  // Leave room for both front overhangs when the siren comes on at close range.
+  const space = car.x - ego.station - carLength - 2 * carCenterOffset - 1;
+  const braking = (car.speed * (ego.speed + car.speed / 2)) / Math.max(space, 0.1);
+  return -Math.min(12, Math.max(4, braking));
+}
+
 function scheduleManeuver(car, traffic, ego, reference, road, dt) {
   const mapped = !!road?.samples;
   if (mapped && (ego?.emergencyMode || car.yielding)) {
@@ -260,7 +279,7 @@ function scheduleManeuver(car, traffic, ego, reference, road, dt) {
   const edge = car.oncoming ? -2 - shoulder : shoulder;
   const change = car.laneChange;
   if (car.yielding) {
-    if (change && change.to >= change.from) return;
+    if (change && (car.oncoming || change.to >= change.from)) return;
     const from = lanePosition(car);
     if (from === edge) return;
     const to = car.oncoming || from >= -2 ? edge : car.lane + 2;
@@ -321,8 +340,8 @@ export function stepTraffic(traffic, dt, ego, road, pedestrians = [], time = 0) 
     const leaderIndex = leaders.at(-1);
     const leader = leaderIndex === undefined ? null : scheduled[leaderIndex];
     let acceleration = idmAcceleration(car, leader);
-    if (car.yielding && !car.laneChange && (car.oncoming || car.lane === shoulder))
-      acceleration = Math.min(acceleration, -4);
+    if (car.yielding)
+      acceleration = Math.min(acceleration, yieldingAcceleration(car, ego, road, dt));
     if (
       car.pace &&
       !car.oncoming &&
@@ -735,6 +754,7 @@ export function stepHighway(state) {
     heading,
     speed,
     ...(state.ego.emergencyMode && { emergencyMode: true }),
+    ...(speed < 0.25 && { stoppedTicks: (state.ego.stoppedTicks ?? 0) + 1 }),
     ...(road?.samples && { station, lateral }),
     ...(plan.best.quintic && { quintic: plan.best.quintic }),
     longitudinalAcceleration: action.acceleration,

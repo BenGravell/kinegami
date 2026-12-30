@@ -58,8 +58,9 @@ function Drive({ plan }) {
             </Text>
             <Text as="p">
               Tap the siren for Emergency mode. The ambulance can use the full paved width,
-              including oncoming lanes. Its speed limit rises by 50%. The dashed sector shows where
-              drivers hear the siren. They pull right and stop until the ambulance passes.
+              including oncoming lanes. Its speed limit rises by 50%. Drivers in both directions
+              pull right and stop for the siren. If the ambulance stays stopped, nearby cars can
+              ease forward to make room.
             </Text>
             <Text as="p">
               Drag to pan, scroll or pinch to zoom, and twist two fingers or right-drag horizontally
