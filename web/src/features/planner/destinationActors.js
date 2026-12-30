@@ -59,7 +59,9 @@ export function fillTraffic(road, traffic, station, firstGap, seed) {
     const pace = sample.walkable
       ? 0.65 + 0.33 * variation(seed, x, 1)
       : 0.48 + 0.5 * variation(seed, x, 1);
-    cars.push({ x, lane, through, pace, speed: sample.limit * pace });
+    const nextChange = 5 + 15 * variation(seed, x, 13);
+    const changeInterval = 18 + 15 * variation(seed, x, 14);
+    cars.push({ x, lane, through, pace, speed: sample.limit * pace, nextChange, changeInterval });
   }
   return cars;
 }

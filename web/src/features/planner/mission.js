@@ -628,7 +628,7 @@ export function stepMission(state) {
     ? {
         ego: { ...ego, speed: 0, longitudinalAcceleration: 0, lateralAcceleration: 0 },
         road,
-        traffic: stepTraffic(traffic, dt, ego, road, pedestrians, time),
+        traffic: stepTraffic(traffic, dt, { ...ego, complete: true }, road, pedestrians, time),
         distance: state.distance,
         collision: false,
       }

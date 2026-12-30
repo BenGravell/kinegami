@@ -1,10 +1,27 @@
 import { carCenterOffset, carLength, carWidth } from '../../visualization/carSprite.js';
+import { sirenHalfAngle, sirenRange } from './siren.js';
 
 // Swedish ambulance livery, in metres in the planner's existing vehicle footprint.
 const yellow = 'rgb(236 255 45)';
 const green = 'rgb(0 112 74)';
 const blue = 'rgb(0 80 222)';
 const outline = 'rgb(16 38 54)';
+
+export function drawSirenSector(ctx, { x, y, heading }, scale, colors) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.arc(x, y, sirenRange, heading - sirenHalfAngle, heading + sirenHalfAngle);
+  ctx.closePath();
+  ctx.setLineDash([8 / scale, 6 / scale]);
+  ctx.strokeStyle = colors.surface;
+  ctx.lineWidth = 3.5 / scale;
+  ctx.stroke();
+  ctx.strokeStyle = colors.smoothedReference;
+  ctx.lineWidth = 1.8 / scale;
+  ctx.stroke();
+  ctx.restore();
+}
 
 export function drawAmbulance(ctx, { x, y, heading }, time) {
   ctx.save();

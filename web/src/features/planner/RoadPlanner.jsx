@@ -28,7 +28,7 @@ import SpeedGauge from '../../visualization/SpeedGauge.jsx';
 import { carBodyCenter, carLength, carWidth } from '../../visualization/carSprite.js';
 import { trajectoryHeadings } from '../../visualization/trajectoryPose.js';
 import { drawVehicle, strokePath } from '../../visualization/trajectoryDrawing.js';
-import { drawAmbulance } from './ambulance.js';
+import { drawAmbulance, drawSirenSector } from './ambulance.js';
 import useMissionPlayback, { accelerationTrailSamples } from './useMissionPlayback.js';
 import {
   drawCrossings,
@@ -262,6 +262,7 @@ function drawPlanner(
   if (visibility.guide) drawRouteGuide(ctx, road, ego.station, camera, colors);
   if (visibility.reference) drawSmoothedReference(ctx, road, ego, horizon, scale, colors);
   ctx.globalAlpha = detail;
+  if (visibility.ego && emergencyMode) drawSirenSector(ctx, car, scale, colors);
   if (visibility.predictions) {
     for (const actor of actors) {
       if (!actor.prediction?.length) continue;

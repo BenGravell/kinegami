@@ -58,8 +58,8 @@ function Drive({ plan }) {
             </Text>
             <Text as="p">
               Tap the siren for Emergency mode. The ambulance can use the full paved width,
-              including oncoming lanes. Its speed limit rises by 50%. Other traffic keeps its usual
-              limits.
+              including oncoming lanes. Its speed limit rises by 50%. The dashed sector shows where
+              drivers hear the siren. They pull right and stop until the ambulance passes.
             </Text>
             <Text as="p">
               Drag to pan, scroll or pinch to zoom, and twist two fingers or right-drag horizontally
@@ -293,10 +293,10 @@ function Traffic() {
         </Text>
         <Heading level={3}>Traffic along the route</Heading>
         <Text as="p">
-          New cars enter the route ahead as others fall behind. On two-way streets, watch for
-          oncoming cars before passing. Drivers can cross at junctions where streets connect. The
-          default trip repeats the same traffic pattern. Choosing a destination generates a fresh
-          one.
+          New cars enter the route ahead as others fall behind. On multilane roads, drivers
+          occasionally change lanes when there’s room. On two-way streets, watch for oncoming cars
+          before passing. Drivers can cross at junctions where streets connect. The default trip
+          repeats the same traffic pattern. Choosing a destination generates a fresh one.
         </Text>
         <Heading level={3}>Pedestrians</Heading>
         <Text as="p">

@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stockholmRoute, worldPose, startMission, stepMission, streetWidth } from './mission.js';
-import { laneWidth, planHighway, setEmergencyMode, stepHighway } from './roadPlanner.js';
+import {
+  laneWidth,
+  planHighway,
+  setEmergencyMode,
+  stepHighway,
+  stepTraffic,
+  trafficPose,
+} from './roadPlanner.js';
 import { carLimit, pedestrianLimit } from './destinationActors.js';
 import { crosswalkAt } from './cityMap.js';
 import stockholmMap from './stockholm.json' with { type: 'json' };
@@ -274,6 +281,61 @@ test('the mapped freeway planner overtakes slow traffic and lines up for the ram
   assert.ok(state.distance >= state.road.exit);
   assert.ok(Math.abs(state.ego.lateral) < 0.45);
   assert.ok(state.plan.paths.every(({ lane }) => lane === 0));
+});
+
+test('freeway drivers wait for a gap and change one lane at a time', () => {
+  const { road, ego, traffic } = startMission();
+  const car = { ...traffic[0], nextChange: 0 };
+  const blocker = { ...traffic[1], x: car.x, nextChange: 10 };
+  const [waiting] = stepTraffic([car, blocker], 0.1, ego, road);
+  assert.ok(!waiting.laneChange);
+  const [moving] = stepTraffic([waiting], 1, ego, road);
+  assert.equal(moving.laneChange.to, -2);
+  const { y } = trafficPose(moving, road);
+  assert.ok(y < 0 && y > -laneWidth);
+  const [finished] = stepTraffic([moving], 3, ego, road);
+  assert.equal(finished.lane, -2);
+  assert.ok(finished.nextChange > 0);
+});
+
+test('the siren makes traffic pull right, stop and wait for the ambulance to clear it', () => {
+  const { road, ego, traffic } = startMission();
+  setEmergencyMode(ego, road, true);
+  ego.speed = 0;
+  const car = { ...traffic[1], x: 50, speed: 5, targetSpeed: 5 };
+  const [outside, behind] = stepTraffic(
+    [
+      { ...car, x: 101 },
+      { ...car, x: -10 },
+    ],
+    0.1,
+    ego,
+    road,
+  );
+  assert.ok(!outside.yielding && !behind.yielding);
+  const forecast = planHighway(ego, [car], road).predictions[0];
+  let current = car;
+  for (let i = 1; i <= 100; i++) {
+    [current] = stepTraffic([current], 0.1, ego, road);
+    if (i < forecast.length)
+      assert.ok(Math.abs(trafficPose(current, road).y - forecast[i][1]) < 1e-6);
+  }
+  assert.equal(current.speed, 0);
+  assert.ok(trafficPose(current, road).y > 0.5);
+  const alongside = { ...ego, station: current.x, ...worldPose(road, current.x, -laneWidth) };
+  const [waiting] = stepTraffic([current], 0.1, alongside, road);
+  assert.equal(waiting.x, current.x);
+  const station = current.x + 10;
+  const passed = {
+    ...alongside,
+    station,
+    lateral: -laneWidth,
+    ...worldPose(road, station, -laneWidth),
+  };
+  const [resuming] = stepTraffic([waiting], 0.1, passed, road);
+  assert.ok(resuming.speed > 0);
+  const [returned] = stepTraffic([resuming], 2, null, road);
+  assert.equal(returned.lane, 0);
 });
 
 test('the ambulance can pass on opposing pavement but still rejects curbs and traffic', () => {
