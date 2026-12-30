@@ -1,4 +1,7 @@
 import { carWidth } from '../../visualization/carSprite.js';
+
+export const cityRoadBorder = { color: '#a6a6a6', width: 0.275 };
+
 // A lane change in the map is spread over 36 m. The cubic has zero slope
 // at both ends. Its complementary halves sum to one at a shared node.
 const reach = 18;

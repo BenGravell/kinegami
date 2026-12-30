@@ -6,10 +6,11 @@ import {
 } from '../../visualization/trajectoryDrawing.js';
 import { prepareCanvas } from '../../visualization/useSceneCanvas.js';
 import { useLayoutEffect, useRef } from 'react';
-import { learnedTrajectories, frames } from '../planner/quinticPlanner.js';
+import { frames, sampleRate } from '../planner/quinticPlanner.js';
 import { duration } from '../planner/quinticAxis.js';
+import { cityRoadBorder } from '../planner/streetProfiles.js';
 import { carBodyCenter, carLength, carWidth, rearOverhang } from '../../visualization/carSprite.js';
-import { trajectoryPose } from '../../visualization/trajectoryPose.js';
+import { makeCandidates, makeCoverRoad, planCoverPath } from './coverRoad.js';
 
 const width = 960;
 const height = 1040;
@@ -18,14 +19,18 @@ const scale = 7.5;
 const tourSize = 32;
 const trajectoryDuration = duration * 1000;
 
-function makeCandidates() {
-  const offsets = [-10.2, -6.8, -3.4, 0, 3.4, 6.8, 10.2];
-  return [2, 5, 8, 11, 14, 17, 19].flatMap((speed) =>
-    learnedTrajectories(speed, offsets).map(({ points, rollout }) => ({
-      points,
-      headings: rollout.headings,
-    })),
-  );
+function roadSurface({ line, halfWidth }, first, last) {
+  const path = new Path2D();
+  const right = [];
+  for (let q = first; q <= last; q++) {
+    const { x, y, sin, cos } = line(q);
+    const offset = halfWidth(q);
+    path.lineTo(x - offset * sin, y + offset * cos);
+    right.push([x + offset * sin, y - offset * cos]);
+  }
+  for (let i = right.length - 1; i >= 0; i--) path.lineTo(...right[i]);
+  path.closePath();
+  return path;
 }
 
 // Deterministic pseudo-random samples keep each particle stable for its lifetime.
@@ -46,7 +51,7 @@ function makeActorSprite(colors) {
   return sprite;
 }
 
-function drawParticles(context, candidates, time, particles, sprite) {
+function drawParticles(context, road, candidates, time, particles, sprite) {
   context.save();
   context.lineCap = 'round';
   for (let band = 0; band < 3; band++) {
@@ -60,14 +65,14 @@ function drawParticles(context, candidates, time, particles, sprite) {
         const slot = (band * tourSize + i) * 3 + particle;
         if (!particles[slot] || particles[slot].cycle !== cycle) {
           const index = Math.floor(randomUnit(slot * 101 + cycle * 3571 + 17) * candidates.length);
-          particles[slot] = { cycle, ...candidates[index] };
+          particles[slot] = { cycle, candidate: candidates[index] };
         }
-        const { points, headings } = particles[slot];
         const head = (elapsed - cycle * cycleLength) * last;
         const end = Math.min(last, head);
         const start = Math.max(0, head - length);
         if (start >= end) continue;
-        const [forward, lateral, heading] = trajectoryPose(points, headings, end);
+        const pose = planCoverPath(road, particles[slot].candidate);
+        const [forward, lateral, heading] = pose(end / sampleRate);
         const visible = Math.min(1, (end - start) / length);
         const x = origin[0] - lateral * scale;
         const y = origin[1] - forward * scale;
@@ -113,13 +118,18 @@ export default function CoverTrajectories() {
     let lastTrailCapture = -Infinity;
     const particles = [];
     const candidates = makeCandidates();
-    const tour = candidates.filter(({ points }) => Math.abs(points.at(-1)[1]) >= 3.4);
+    const tour = candidates.filter(({ terminal }) => Math.abs(terminal.lateral) >= 3.4);
+    const roadAt = makeCoverRoad();
     const actorSprite = makeActorSprite(colors);
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let request;
     let lastFrame;
     function draw(time) {
+      const w = surface.clientWidth;
+      const h = surface.clientHeight;
+      if (!w || !h) return;
       const context = sceneContext;
+      const road = roadAt(time);
       const focusDuration = trajectoryDuration;
       const zoomDuration = 1200;
       const standbyDuration = 2000;
@@ -153,10 +163,11 @@ export default function CoverTrajectories() {
             ? 1
             : emphasis;
       const index = Math.floor(randomUnit(cycle + 7) * tour.length);
-      const { points, headings } = tour[index];
+      const pose = planCoverPath(road, tour[index]);
+      const points = Array.from({ length: frames }, (_, i) => pose(i / sampleRate));
       context.clearRect(0, 0, width, height);
       marksContext.clearRect(0, 0, width, height);
-      drawParticles(marksContext, candidates, time, particles, actorSprite);
+      drawParticles(marksContext, road, candidates, time, particles, actorSprite);
       if (!motion.matches) {
         const lifetime = 3200;
         while (trails.length && time - trails[0].time >= lifetime) trails.shift();
@@ -185,8 +196,7 @@ export default function CoverTrajectories() {
           : phase < previewStart
             ? 1
             : 0;
-      const position = progress * (points.length - 1);
-      const [x, y, heading] = trajectoryPose(points, headings, position);
+      const [x, y, heading] = pose(progress * duration);
       const [bodyX, bodyY] = carBodyCenter(x, y, heading);
       const focusX = origin[0] - bodyY * scale;
       const focusY = origin[1] - bodyX * scale;
@@ -196,7 +206,9 @@ export default function CoverTrajectories() {
         ctx.transform(0, -pixelsPerMeter, -pixelsPerMeter, 0, 0, 0);
         const pathWidth = carWidth * 1.4;
         strokePath(ctx, points, colors.ink, pathWidth + 0.32);
+        // Blend the translucent carpet over white inside the outline.
         strokePath(ctx, points, colors.surface, pathWidth);
+        strokePath(ctx, points, colors.plannedTrajectory, pathWidth, 0.5);
         drawVehicle(ctx, x, y, heading, colors, {
           body: colors.accent,
           opacity: motion.matches ? 1 : highlightOpacity,
@@ -206,15 +218,15 @@ export default function CoverTrajectories() {
       const zoom = 1 + 1.25 * emphasis;
       const centerX = width / 2 + (focusX - width / 2) * emphasis;
       const centerY = height / 2 + (focusY - height / 2) * emphasis;
-      const w = surface.clientWidth;
-      const h = surface.clientHeight;
-      if (!w || !h) return;
       const display = prepareCanvas(surface, w, h);
       const fit = Math.min(w / width, h / height);
       const factor = zoom * fit;
       const lensX = w / 2 + (focusX - centerX) * factor;
       const lensY = h / 2 + (focusY - centerY) * factor;
       const radius = 105 * emphasis * fit;
+      // Extend the pavement past the viewport even when the canvas is letterboxed.
+      const extent = Math.ceil(h / (factor * scale)) + 16;
+      const pavement = roadSurface(road, Math.floor(x) - extent, Math.ceil(x) + extent);
       function paintScene(magnification, blur) {
         const size = factor * magnification;
         const x = lensX - focusX * size;
@@ -222,6 +234,17 @@ export default function CoverTrajectories() {
         const originX = x + origin[0] * size;
         const originY = y + origin[1] * size;
         drawBackdrop(display, colors, w, h, scale * size, originX, originY);
+        display.save();
+        display.translate(originX, originY);
+        display.transform(0, -scale * size, -scale * size, 0, 0, 0);
+        // The white pavement covers the inner half of the border stroke.
+        display.strokeStyle = cityRoadBorder.color;
+        display.lineWidth = 2 * cityRoadBorder.width;
+        display.lineJoin = 'round';
+        display.stroke(pavement);
+        display.fillStyle = colors.surface;
+        display.fill(pavement);
+        display.restore();
         display.save();
         if (blur) {
           // Blur the car and path together with the background outside the lens.
@@ -280,7 +303,7 @@ export default function CoverTrajectories() {
         width={width}
         height={height}
         role="img"
-        aria-label="A magnifying glass follows an orange car among grey cars along a white path outlined in black."
+        aria-label="A magnifying glass follows an orange car along an orange path among grey cars on a winding white road."
       />
     </figure>
   );

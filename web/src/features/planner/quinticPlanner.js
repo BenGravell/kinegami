@@ -1,5 +1,5 @@
 import { projectRoute } from './worldPose.js';
-import { referenceLine, projectStart, frameMotion } from './frenetReference.js';
+import { referenceLine, projectStart, frameMotion, frenetEndpoint } from './frenetReference.js';
 import { axis, duration } from './quinticAxis.js';
 import { intervalAction, vehicleLimits as limits } from './roadGeometry.js';
 import terminalStates from './terminalStates.json' with { type: 'json' };
@@ -248,25 +248,6 @@ function generatePaths(ego, road, geometry, targets, lanes) {
     : { along: 0, across: 0 };
   const { across } = acceleration;
 
-  // Convert physical distance to station increment along the offset lane.
-  // Simpson integration also handles synthetic roads parameterized by x.
-  function endpoint(distance, lateral, speed) {
-    let delta = distance / h;
-    for (let i = 0; i < 3; i++) {
-      const mid = line(q + delta / 2),
-        end = line(q + delta);
-      const scale = end.length - lateral * end.turn;
-      const middle = mid.length - ((d0 + lateral) * mid.turn) / 2;
-      if (!(scale > 0.1 && middle > 0.1)) return;
-      const error = distance - (delta * (h + 4 * middle + scale)) / 6;
-      if (Math.abs(error) < 1e-6) break;
-      delta += error / scale;
-    }
-    const end = line(q + delta);
-    const scale = end.length - lateral * end.turn;
-    if (!(scale > 0.1 && delta >= 0)) return;
-    return { terminal: { distance, lateral, speed, q: q + delta }, rate: speed / scale };
-  }
   const limit = geometry.speedLimit;
   const anchors = lanes.length
     ? [...new Set([forward, limit, 0])].map((speed) => [speed - forward, 0])
@@ -281,7 +262,7 @@ function generatePaths(ego, road, geometry, targets, lanes) {
       const speed = Math.max(0, forward + dv);
       const distance = (duration * (forward + speed)) / 2 + residual;
       if (distance < 0) continue;
-      const end = endpoint(distance, target, speed);
+      const end = frenetEndpoint(line, start, distance, target, speed);
       if (!end) continue;
       const profile = index - anchors.length;
       for (const [phase, skew] of skews.entries()) {

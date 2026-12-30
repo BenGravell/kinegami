@@ -8,7 +8,7 @@ import {
   WebGLRenderer,
 } from 'pixi.js';
 import { streetWidth } from '../cityMap.js';
-import { traceSurface } from '../streetProfiles.js';
+import { cityRoadBorder, traceSurface } from '../streetProfiles.js';
 import { createScenery } from '../stockholmScenery.js';
 import { createDestinationHatching } from './destinationHatching.js';
 
@@ -179,7 +179,11 @@ export async function createRenderer(host) {
         for (const child of roads.removeChildren()) child.destroy();
         if (streets) {
           roads.addChild(
-            paths(streets.paths, city ? '#a6a6a6' : colors.border, 0.55),
+            paths(
+              streets.paths,
+              city ? cityRoadBorder.color : colors.border,
+              2 * cityRoadBorder.width,
+            ),
             paths(streets.paths, colors.surface, 0),
             laneMarkings(streets.stripes, colors.secondary),
           );

@@ -124,6 +124,26 @@ export function referenceLine(road, geometry) {
   };
 }
 
+// Convert physical distance to station increment along the offset lane.
+// Simpson integration also handles synthetic roads parameterized by x.
+export function frenetEndpoint(line, { q, d: d0, h }, distance, lateral, speed) {
+  let delta = distance / h;
+  for (let i = 0; i < 3; i++) {
+    const mid = line(q + delta / 2),
+      end = line(q + delta);
+    const scale = end.length - lateral * end.turn;
+    const middle = mid.length - ((d0 + lateral) * mid.turn) / 2;
+    if (!(scale > 0.1 && middle > 0.1)) return;
+    const error = distance - (delta * (h + 4 * middle + scale)) / 6;
+    if (Math.abs(error) < 1e-6) break;
+    delta += error / scale;
+  }
+  const end = line(q + delta);
+  const scale = end.length - lateral * end.turn;
+  if (!(scale > 0.1 && delta >= 0)) return;
+  return { terminal: { distance, lateral, speed, q: q + delta }, rate: speed / scale };
+}
+
 // For position C(q) + d N(q), the forward velocity is h q'.
 // Resolve the two components of world acceleration due to frame motion.
 export function frameMotion(frame, d, qSpeed, dSpeed) {
