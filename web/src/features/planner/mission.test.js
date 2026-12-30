@@ -452,12 +452,43 @@ test('a stalled ambulance gets room to restart after five seconds', () => {
   assert.ok(state.traffic.slice(0, 2).every((car) => car.speed === 0));
   state = stepMission(state);
   assert.ok(state.traffic.slice(0, 2).every((car) => car.speed > 0 && car.speed <= 1.5));
-  for (let i = 0; i < 15; i++) {
+  for (let i = 0; i < 35; i++) {
     state = stepMission(state);
     assert.equal(state.collision, false);
+    if (i === 14) {
+      assert.ok(state.traffic[0].speed > 0);
+      assert.equal(state.traffic[1].speed, 0);
+    }
   }
   assert.ok(state.ego.station > station);
   assert.ok(state.traffic.slice(0, 2).every((car) => car.speed === 0));
+});
+
+test('a yielding car on the Stockholm exit keeps moving through the ambulance restart', () => {
+  const road = stockholmRoute;
+  const station = 1878;
+  const ego = {
+    ...worldPose(road, station),
+    station,
+    lateral: 0,
+    speed: 0,
+    emergencyMode: true,
+    stoppedTicks: 50,
+  };
+  const waiting = { x: 1887, lane: 0, speed: 0, targetSpeed: 0, pace: 0.6 };
+  const [pulledOver] = stepTraffic([waiting], 1.6, ego, road);
+  assert.ok(pulledOver.yielding && !pulledOver.laneChange);
+  let state = { road, ego, traffic: [{ ...pulledOver, targetSpeed: 8.4 }] };
+  for (let i = 0; i < 70; i++) {
+    state = stepHighway(state);
+    assert.equal(state.collision, false);
+    if (i === 4) {
+      assert.ok(state.ego.speed > 0.25);
+      assert.ok(state.traffic[0].speed > 0.6);
+      assert.ok(state.plan.predictions[0][10][0] > state.traffic[0].x + 1);
+    }
+  }
+  assert.ok(state.ego.station > waiting.x + carLength);
 });
 
 test('the ambulance can restart between yielding cars on Slakthusgatan', () => {

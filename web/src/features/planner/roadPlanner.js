@@ -161,6 +161,7 @@ const shoulder = (2 * shoulderBias) / laneWidth;
 const passingSeparation = carWidth + 0.5;
 const stalledTicks = 5 * sampleRate;
 const creepSpeed = 1.5;
+const restartGap = carLength + standstillGap + timeHeadway * creepSpeed;
 
 function lanePosition(car) {
   const change = car.laneChange;
@@ -327,16 +328,26 @@ function shouldYield(car, ego, road) {
   return forward >= -carLength;
 }
 
+function shouldCreep(car, ego, road) {
+  const stalled = ego.stoppedTicks >= stalledTicks;
+  if (car.track || (!stalled && !car.creeping)) return false;
+  if (!car.oncoming && (car.laneChange || car.lane !== shoulder)) return false;
+  const pose = trafficPose(car, road);
+  const gap = pose.x - ego.station;
+  const clearance = Math.abs(pose.y - ego.lateral);
+  if (Math.hypot(gap, clearance) > 30) return false;
+  if (car.oncoming) return stalled && clearance > passingSeparation;
+  // A brief roll resets stoppedTicks. Wait for the ambulance to reach crawling
+  // speed with enough space to follow or pass before stopping again.
+  return (
+    gap > 0 && (ego.speed < creepSpeed || (gap < restartGap && clearance <= passingSeparation))
+  );
+}
+
 function yieldingAcceleration(car, ego, road, dt) {
   // Oncoming cars close the gap from both ends, so brake during the pull-over.
   if (!car.oncoming && (car.laneChange || car.lane !== shoulder)) return Infinity;
-  if (ego.stoppedTicks >= stalledTicks && !car.track) {
-    const pose = trafficPose(car, road);
-    const gap = pose.x - ego.station;
-    const clearance = Math.abs(pose.y - ego.lateral);
-    if (Math.hypot(gap, clearance) <= 30 && (!car.oncoming || clearance > passingSeparation))
-      return Math.max(-12, (creepSpeed - car.speed) / dt);
-  }
+  if (car.creeping) return Math.max(-12, (creepSpeed - car.speed) / dt);
   if (!car.oncoming) return -4;
   // Leave room for both front overhangs when the siren comes on at close range.
   const space = car.x - ego.station - carLength - 2 * carCenterOffset - 1;
@@ -394,6 +405,8 @@ export function stepTraffic(traffic, dt, ego, road, pedestrians = [], time = 0) 
   const scheduled = traffic.map((car) => ({ ...car }));
   for (const car of scheduled) {
     scheduleManeuver(car, scheduled, ego, reference, road, dt);
+    if (car.yielding) car.creeping = shouldCreep(car, ego, road);
+    else delete car.creeping;
   }
   // In a forecast the reference itself follows traffic in ego's current lane.
   if (ego?.forecast) scheduled.push(ego.forecast);
