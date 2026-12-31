@@ -1,13 +1,13 @@
 import { intervalAction, laneTrackingMargin, laneWidth, vehicleLimits } from './roadGeometry.js';
 import { projectRoute, worldPose } from './worldPose.js';
-import { canRejoin, quinticCandidates, frames, sampleRate } from './quinticPlanner.js';
+import { canRejoin, quinticProposals, frames, sampleRate } from './quinticPlanner.js';
 import { rollout } from '../../model/rollout.js';
 import {
   carBodyCenter,
   carCenterOffset,
   carLength,
   carWidth,
-} from '../../visualization/carSprite.js';
+} from '../../visualization/carGeometry.js';
 import { trajectoryHeadings } from '../../visualization/trajectoryPose.js';
 import {
   pedestrianClearance,
@@ -586,6 +586,9 @@ function actionAt({ actions, speeds, headings }, i, hz) {
 }
 
 export function planHighway(ego, traffic, road, pedestrians = [], time = 0) {
+  // The viewer may request the other paths after the simulation has advanced.
+  // Keep the inputs used by deferred rollouts and scoring at this tick.
+  ego = { ...ego };
   // Accept a route-relative starting pose for standalone planner calls.
   if (road?.samples && ego.station === undefined) {
     ego = { ...ego, station: ego.x, lateral: ego.y, ...worldPose(road, ego.x, ego.y, ego.heading) };
@@ -618,13 +621,7 @@ export function planHighway(ego, traffic, road, pedestrians = [], time = 0) {
     geometry.leftClearance = Math.max(outerClearance, left - (lanes.length - 1) * laneWidth);
     geometry.rightClearance = Math.max(outerClearance, right);
   }
-  const paths = quinticCandidates(ego, road, lanes, geometry);
-  // A singular projection or excessive curvature can reject even the
-  // road-following brakes. A straight stop needs no reference geometry.
-  if (!paths.length) {
-    const stop = rollout(frames, () => [-vehicleLimits.braking, 0], ego.speed, sampleRate);
-    paths.push({ ...mapRollout(ego, road, stop), lane: null, emergency: true });
-  }
+  const proposals = quinticProposals(ego, road, lanes, geometry);
   const actors = traffic.map((car) => trafficPose(car, road));
   const predictions =
     road?.samples &&
@@ -650,6 +647,8 @@ export function planHighway(ego, traffic, road, pedestrians = [], time = 0) {
     }
     return bodies;
   });
+  const encounters = traffic.map(({ x, speed, oncoming }) => ({ x, speed, oncoming }));
+  const pedestrianRadii = pedestrians.map((p) => p.radius);
   const pedestrianPredictions = pedestrians.map((p) => {
     const points = [];
     const departure = pedestrianDeparture(p);
@@ -670,8 +669,16 @@ export function planHighway(ego, traffic, road, pedestrians = [], time = 0) {
     if (shared) returns.set(path.terminal, feasible);
     return feasible;
   }
-  const scorePath = (path) => {
+  function scorePath(path, progress, cutoff) {
     const { points } = path;
+    const speeds = path.rollout.speeds;
+    let excess = 0;
+    for (let i = 0; i < speeds.length; i++) {
+      const weight = i === 0 || i === speeds.length - 1 ? 0.5 : 1;
+      excess += weight * Math.max(0, speeds[i] - limitAt(points[i][0]));
+    }
+    const speedLimitPenalty = (20 / sampleRate) * excess;
+    if (progress - speedLimitPenalty < cutoff) return;
     let roadPenalty = 0;
     let trafficPenalty = 0;
     let roadInfeasible = false;
@@ -695,6 +702,7 @@ export function planHighway(ego, traffic, road, pedestrians = [], time = 0) {
       // Avoid rewarding a stop near the edge just because later samples are stationary.
       const edgeWeight = 20 + 24980 * Math.min(1, Math.max(ego.speed, speed) / 5) ** 2;
       roadInfeasible ||= !unrestricted && outside > outerClearance + boundaryTolerance;
+      if (cutoff !== undefined && roadInfeasible) return;
       if (
         !roadInfeasible &&
         road?.onWorldPavement &&
@@ -733,13 +741,7 @@ export function planHighway(ego, traffic, road, pedestrians = [], time = 0) {
       for (let actor = 0; actor < pedestrianPredictions.length; actor++) {
         const point = pedestrianPredictions[actor][i];
         if (!point || Math.abs(point.x - bodyX) > 6 || Math.abs(point.y - bodyY) > 6) continue;
-        const clearance = pedestrianClearance(
-          bodyX,
-          bodyY,
-          heading,
-          point,
-          pedestrians[actor].radius,
-        );
+        const clearance = pedestrianClearance(bodyX, bodyY, heading, point, pedestrianRadii[actor]);
         trafficInfeasible ||= clearance <= 0;
         trafficPenalty += 50000 * Math.max(0, 1 - clearance / 2) ** 2;
       }
@@ -764,8 +766,8 @@ export function planHighway(ego, traffic, road, pedestrians = [], time = 0) {
           );
           trafficPenalty += proximity * encounterWeight(relativeSpeed, speed);
         }
-        const following =
-          !traffic[actor].oncoming && longitudinal > 0 && Math.abs(lateral) < carWidth / 2;
+        const car = encounters[actor];
+        const following = !car.oncoming && longitudinal > 0 && Math.abs(lateral) < carWidth / 2;
         if (following) {
           const gap = Math.max(0, longitudinal - carLength);
           const desiredGap = standstillGap + timeHeadway * speed;
@@ -775,49 +777,80 @@ export function planHighway(ego, traffic, road, pedestrians = [], time = 0) {
         if (
           !unrestricted &&
           sample?.lanes > 1 &&
-          !traffic[actor].oncoming &&
+          !car.oncoming &&
           lateral < -2.3 &&
-          traffic[actor]?.x > start &&
-          path.rollout.speeds[i] > traffic[actor].speed
+          car.x > start &&
+          speed > car.speed
         )
           trafficPenalty += 0.35;
       }
+      if (
+        cutoff !== undefined &&
+        (trafficInfeasible || progress - roadPenalty - trafficPenalty - speedLimitPenalty < cutoff)
+      )
+        return;
     }
     // Count static proximity once per actor, even if a slow pass spans many frames.
     for (const proximity of closest) trafficPenalty += 25 * proximity;
-    const [end] = points.at(-1);
-    const progress = end - start;
+    if (
+      cutoff !== undefined &&
+      progress - roadPenalty - trafficPenalty - speedLimitPenalty < cutoff
+    )
+      return;
     if (!roadInfeasible && !hasReturn(path)) {
       roadInfeasible = true;
       roadPenalty += 25000;
     }
-    // Strongly discourage sustained speeding while leaving safety penalties dominant.
-    const speeds = path.rollout.speeds;
-    const speedLimitPenalty =
-      (20 / sampleRate) *
-      speeds.reduce(
-        (sum, speed, i) =>
-          sum +
-          (i === 0 || i === speeds.length - 1 ? 0.5 : 1) *
-            Math.max(0, speed - limitAt(points[i][0])),
-        0,
-      );
     path.costTerms = { progress, roadPenalty, trafficPenalty, speedLimitPenalty };
     path.nextStepOnRoad = nextStepOnRoad;
     path.roadInfeasible = roadInfeasible;
     path.trafficInfeasible = trafficInfeasible;
     path.safetyFeasible = !roadInfeasible && !trafficInfeasible;
-    return progress - roadPenalty - trafficPenalty - speedLimitPenalty;
-  };
+    path.score = progress - roadPenalty - trafficPenalty - speedLimitPenalty;
+  }
+  // All penalties are nonnegative, so a shorter proposal cannot beat a
+  // feasible winner with a higher score. Keep generation order for ties.
+  const ranked = proposals.map(({ progress }, index) => ({ index, progress }));
+  ranked.sort((a, b) => b.progress - a.progress);
+  const paths = new Array(proposals.length);
+  function evaluate(index, cutoff) {
+    if (paths[index] === undefined) paths[index] = proposals[index].path() ?? null;
+    const path = paths[index];
+    if (path && path.score === undefined) scorePath(path, proposals[index].progress, cutoff);
+    return path;
+  }
   let best;
-  for (const path of paths) {
-    path.score = scorePath(path);
-    if (path.safetyFeasible && (!best || path.score > best.score)) best = path;
+  let bestIndex;
+  for (const { index, progress } of ranked) {
+    if (best && progress < best.score) break;
+    const path = evaluate(index, best?.score ?? -Infinity);
+    if (
+      path?.safetyFeasible &&
+      (!best || path.score > best.score || (path.score === best.score && index < bestIndex))
+    ) {
+      best = path;
+      bestIndex = index;
+    }
+  }
+  let allPaths;
+  function completeScores() {
+    if (allPaths) return allPaths;
+    for (let i = 0; i < proposals.length; i++) evaluate(i);
+    allPaths = paths.filter(Boolean);
+    return allPaths;
   }
   if (!best) {
     // When every path is infeasible, minimize safety penalties and break ties by score.
+    const candidates = completeScores();
+    // A singular projection or excessive curvature can reject even the brakes.
+    if (!candidates.length) {
+      const stop = rollout(frames, () => [-vehicleLimits.braking, 0], ego.speed, sampleRate);
+      const path = { ...mapRollout(ego, road, stop), lane: null, emergency: true };
+      scorePath(path, path.points.at(-1)[0] - start);
+      candidates.push(path);
+    }
     const safetyCost = (path) => path.costTerms.roadPenalty + path.costTerms.trafficPenalty;
-    best = paths.reduce((current, path) => {
+    best = candidates.reduce((current, path) => {
       // A predicted violation later in the horizon should never displace a
       // safe first step with one that immediately leaves the road.
       if (road?.samples && path.nextStepOnRoad !== current.nextStepOnRoad)
@@ -826,7 +859,16 @@ export function planHighway(ego, traffic, road, pedestrians = [], time = 0) {
       return difference < 0 || (difference === 0 && path.score > current.score) ? path : current;
     });
   }
-  return { paths, best, predictions, pedestrianPredictions };
+  // A simulation step only needs the winner. The viewer also reads the
+  // complete candidate set, including the scores of rejected paths.
+  return {
+    get paths() {
+      return completeScores();
+    },
+    best,
+    predictions,
+    pedestrianPredictions,
+  };
 }
 
 export function initialHighway() {

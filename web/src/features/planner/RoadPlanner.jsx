@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { duration } from './quinticAxis.js';
 import SpeedGauge from '../../visualization/SpeedGauge.jsx';
-import { carBodyCenter, carLength, carWidth } from '../../visualization/carSprite.js';
+import { carBodyCenter, carLength, carWidth } from '../../visualization/carGeometry.js';
 import { trajectoryHeadings } from '../../visualization/trajectoryPose.js';
 import { drawVehicle, strokePath } from '../../visualization/trajectoryDrawing.js';
 import { drawAmbulance } from './ambulance.js';

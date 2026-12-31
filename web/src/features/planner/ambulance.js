@@ -1,4 +1,4 @@
-import { carCenterOffset, carLength, carWidth } from '../../visualization/carSprite.js';
+import { carCenterOffset, carLength, carWidth } from '../../visualization/carGeometry.js';
 
 // Swedish ambulance livery, in metres in the planner's existing vehicle footprint.
 const yellow = 'rgb(236 255 45)';

@@ -1,4 +1,5 @@
-import { carCenterOffset, carSprite, carWidth, sceneGridSpacing } from './carSprite.js';
+import { carCenterOffset, carWidth } from './carGeometry.js';
+import { carSprite, sceneGridSpacing } from './carSprite.js';
 import { guppyColorChannels } from '../colormaps/guppy.js';
 // The selected cover trajectories' 10th–90th percentile terminal changes are
 // approximately -2.3 to +4.4 m/s. Keep a symmetric, fixed scale across frames.

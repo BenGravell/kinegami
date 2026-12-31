@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { carLength, carWidth, rearOverhang } from '../../visualization/carSprite.js';
+import { carLength, carWidth, rearOverhang } from '../../visualization/carGeometry.js';
 import { cartesianFrame, plotPoint, upwardViewport } from '../../visualization/cartesianPlot.js';
 import { mix } from '../../visualization/trajectoryPose.js';
 import { prepareStoryCamera } from './storyPathViewport.js';

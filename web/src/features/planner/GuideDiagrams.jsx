@@ -6,7 +6,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { Eye, EyeOff } from 'lucide-react';
 import useSceneCanvas from '../../visualization/useSceneCanvas.js';
 import { drawVehicle, strokePath } from '../../visualization/trajectoryDrawing.js';
-import { carLength, carWidth, rearOverhang } from '../../visualization/carSprite.js';
+import { carLength, carWidth, rearOverhang } from '../../visualization/carGeometry.js';
 import { candidateCostColors } from './candidateCostColors.js';
 import { startMission } from './mission.js';
 import { idmAcceleration, laneWidth, planHighway } from './roadPlanner.js';

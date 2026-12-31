@@ -6,7 +6,12 @@ export default [
   { ignores: ['dist/**', 'node_modules/**', 'src/themes/astryx-themes.js'] },
   js.configs.recommended,
   {
-    files: ['src/**/*.{js,jsx}', 'vite.config.js'],
+    files: [
+      'src/**/*.{js,jsx}',
+      'vite.config.js',
+      'storyCorpusAssets.js',
+      'scripts/cached-tests.js',
+    ],
     languageOptions: {
       globals: { ...globals.browser, ...globals.node },
       parserOptions: { ecmaFeatures: { jsx: true } },

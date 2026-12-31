@@ -9,7 +9,12 @@ import { useLayoutEffect, useRef } from 'react';
 import { frames, sampleRate } from '../planner/quinticPlanner.js';
 import { duration } from '../planner/quinticAxis.js';
 import { cityRoadBorder } from '../planner/streetProfiles.js';
-import { carBodyCenter, carLength, carWidth, rearOverhang } from '../../visualization/carSprite.js';
+import {
+  carBodyCenter,
+  carLength,
+  carWidth,
+  rearOverhang,
+} from '../../visualization/carGeometry.js';
 import { ease } from '../../visualization/trajectoryPose.js';
 import { blendCandidates, makeCandidates, makeCoverRoad, planCoverPath } from './coverRoad.js';
 

@@ -33,7 +33,7 @@ run = "npm --prefix web run preview"
 
 [tasks.check]
 description = "Run the local Python and web checks"
-run = "uv run --locked --extra dev --extra corpus --extra cluster python scripts/pre_push.py --skip-corpus"
+run = "uv run --locked --extra dev --extra corpus --extra cluster python scripts/pre_push.py --skip-corpus --cached --parallel-build"
 
 [tasks.ci]
 description = "Run checks including the pinned corpus and build the viewer"

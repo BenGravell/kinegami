@@ -1,3 +1,4 @@
+default_stages: [pre-commit]
 repos:
   - repo: local
     hooks:
@@ -6,33 +7,42 @@ repos:
         entry: mise exec -- uv run --locked --extra dev --extra corpus --extra cluster ruff check --fix
         language: system
         types: [python]
+        require_serial: true
       - id: black
         name: Black format
         entry: mise exec -- uv run --locked --extra dev --extra corpus --extra cluster black
         language: system
         types: [python]
+        require_serial: true
       - id: vulture
         name: Vulture dead code
         entry: mise exec -- uv run --locked --extra dev --extra corpus --extra cluster python -m vulture src scripts vulture_whitelist.py
         language: system
-        types: [python]
+        files: ^(src/.*\.py|scripts/.*\.py|vulture_whitelist\.py|pyproject\.toml|uv\.lock)$
         pass_filenames: false
       - id: pyrefly
         name: Pyrefly type check
         entry: mise exec -- uv run --locked --extra dev --extra corpus --extra cluster python -m pyrefly check
         language: system
-        types: [python]
+        files: (\.pyi?$|^pyproject\.toml$|^uv\.lock$)
         pass_filenames: false
-      - id: web-check
-        name: ESLint and Prettier
-        entry: mise exec -- npm --prefix web run check
+      - id: web-lint
+        name: ESLint
+        entry: mise exec -- npm --prefix web run lint
         language: system
         pass_filenames: false
-        files: ^web/(src/|index\.html|vite\.config\.js|package(-lock)?\.json|eslint\.config\.js|\.prettierrc)
-        stages: [pre-commit]
+        files: ^web/(src/.*\.jsx?|scripts/cached-tests\.js|vite\.config\.js|storyCorpusAssets\.js|package(-lock)?\.json|eslint\.config\.js)$
+        exclude: ^web/src/themes/astryx-themes\.js$
+      - id: web-format
+        name: Prettier
+        entry: mise exec -- npm --prefix web run format:check
+        language: system
+        pass_filenames: false
+        files: ^web/(src/.*\.(js|jsx|css|json|html)|scripts/cached-tests\.js|index\.html|vite\.config\.js|storyCorpusAssets\.js|package(-lock)?\.json|eslint\.config\.js|\.prettier.*)$
+        exclude: ^web/src/(themes/astryx-themes\.js|features/planner/atlas/city/(roads|nvdb|corners)\.json)$
       - id: pre-push
-        name: Full local checks
-        entry: mise exec -- uv run --locked --extra dev --extra corpus --extra cluster python scripts/pre_push.py --parallel-build
+        name: Local checks
+        entry: mise exec -- uv run --locked --extra dev --extra corpus --extra cluster python scripts/pre_push.py --cached --parallel-build
         language: system
         pass_filenames: false
         always_run: true

@@ -8,7 +8,7 @@ import { junctionWidth, radiusCorners } from './roadGeometry.js';
 import { worldPose } from './worldPose.js';
 export { worldPose } from './worldPose.js';
 import stockholmMap from './stockholm.json' with { type: 'json' };
-import { carLength, carWidth, rearOverhang } from '../../visualization/carSprite.js';
+import { carLength, carWidth, rearOverhang } from '../../visualization/carGeometry.js';
 import {
   stepHighway,
   stepTraffic,

@@ -143,7 +143,7 @@ test('Stockholm circular coverage has imagery and routable streets in every dire
     const end = snapRoad({ x, y }, 300);
     const trip = routeTrip(start, end);
     assert.deepEqual(trip.nodes.at(-1), end.point);
-    const state = startMission(0, 'custom', trip);
+    const state = startMission(0, 'custom', trip, 1);
     assert.ok(state.road.length > 1000);
     assert.ok(state.road.samples.every((p) => Number.isFinite(p.tangent)));
     assert.ok(routeTrip(end, start));
@@ -161,7 +161,7 @@ test('partial one-way segments take a detour in reverse and can finish a short d
   assert.equal(trip.segments[0].lanes, 3);
   assert.ok(routeTrip(b, a).segments.length > 1);
   assert.equal(routeTrip(a, a), null);
-  let state = startMission(0, 'custom', trip);
+  let state = startMission(0, 'custom', trip, 1);
   assert.equal(state.road.samples[0].lanes, 3);
   for (let i = 0; i < 30 && !state.complete; i++) state = stepMission(state);
   assert.ok(state.complete);

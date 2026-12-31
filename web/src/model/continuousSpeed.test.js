@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import bank from '../../../data/models/continuous-speed-bank.json' with { type: 'json' };
 import { continuousSpeedCoefficients, rescaleSpeedCoefficients } from './continuousSpeed.js';
 
 test('switches between independently fitted batch sizes', () => {
@@ -41,12 +42,8 @@ test('inverse-square conditioning scales curvature and floors the effective spee
     continuousSpeedCoefficients(bank, 1, 1),
   );
 });
-import { readFileSync } from 'node:fs';
 
 test('corpus-derived cap bounds decoded curvature and rescaling agrees', () => {
-  const bank = JSON.parse(
-    readFileSync(new URL('../../../data/models/continuous-speed-bank.json', import.meta.url)),
-  );
   const limit = bank.speed_model.curvature_limit_per_m;
   for (const speed of [0, 1, 3, 10, 20]) {
     const rows = continuousSpeedCoefficients(bank, speed, 32);

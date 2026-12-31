@@ -30,8 +30,9 @@ export function missionFrame({
     });
   });
   const stride = plan.best.points.length * 2;
-  const coordinates = new Float64Array(stride * plan.paths.length);
-  const paths = plan.paths.map(({ points, worldPoints, score, safetyFeasible, costTerms }, i) => {
+  const candidates = plan.paths;
+  const coordinates = new Float64Array(stride * candidates.length);
+  const paths = candidates.map(({ points, worldPoints, score, safetyFeasible, costTerms }, i) => {
     let offset = i * stride;
     // Keep the fixed stride for playback, holding the first finish crossing
     // for the rest of the rollout instead of drawing beyond the destination.
@@ -52,7 +53,7 @@ export function missionFrame({
   });
   frame.plan = {
     paths,
-    best: paths[plan.paths.indexOf(plan.best)],
+    best: paths[candidates.indexOf(plan.best)],
     coordinates,
     stride,
   };

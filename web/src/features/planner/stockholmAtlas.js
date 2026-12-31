@@ -3,7 +3,7 @@ import { blend } from './mapDetail.js';
 import { worldPose } from './mission.js';
 import { referenceLine } from './frenetReference.js';
 import { vehicleLimits } from './roadGeometry.js';
-import { carBodyCenter } from '../../visualization/carSprite.js';
+import { carBodyCenter } from '../../visualization/carGeometry.js';
 
 // Atlas metres from the Stockholm OSM extract (scripts/stockholm_city.py).
 // Use familiar area names at city scale and Stockholm's stadsdelar closer in.

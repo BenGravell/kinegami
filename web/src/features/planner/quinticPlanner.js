@@ -116,18 +116,26 @@ function* lateralTargets(
 export function learnedTrajectories(speed, offsets, { checkFeasibility = true } = {}) {
   const ego = { x: 0, y: 0, heading: 0, speed };
   const targets = offsets.map((target) => ({ target, offset: 0 }));
-  return generatePaths(
+  return generateProposals(
     ego,
     { straight: true },
     { roadCenter: () => 0 },
     targets,
     [],
     checkFeasibility,
-  );
+  )
+    .map(({ path }) => path())
+    .filter(Boolean);
+}
+
+export function quinticProposals(ego, road, lanes, geometry) {
+  return generateProposals(ego, road, geometry, lateralTargets(lanes, geometry), lanes);
 }
 
 export function quinticCandidates(ego, road, lanes, geometry) {
-  return generatePaths(ego, road, geometry, lateralTargets(lanes, geometry), lanes);
+  return quinticProposals(ego, road, lanes, geometry)
+    .map(({ path }) => path())
+    .filter(Boolean);
 }
 
 // A return is a spatial curve, so a stopped vehicle can also have a valid
@@ -233,7 +241,7 @@ function checkReturn(road, line, geometry, { q, d, slope, second, speed, x, y })
   return false;
 }
 
-function generatePaths(ego, road, geometry, targets, lanes, checkFeasibility = true) {
+function generateProposals(ego, road, geometry, targets, lanes, checkFeasibility = true) {
   const mapped = !!road?.samples;
   const station = ego.station ?? ego.x;
   const line = referenceLine(road, geometry);
@@ -260,7 +268,7 @@ function generatePaths(ego, road, geometry, targets, lanes, checkFeasibility = t
     ? [...new Set([forward, limit, 0])].map((speed) => [speed - forward, 0])
     : [];
   const proposals = [...anchors, ...terminalStates.longitudinal];
-  const paths = [];
+  const candidates = [];
   for (const { lane, target, offset } of targets) {
     const settled =
       Math.abs(target - d0) < 1e-6 && Math.abs(lateralSpeed) < 1e-6 && Math.abs(across) < 1e-6;
@@ -275,7 +283,7 @@ function generatePaths(ego, road, geometry, targets, lanes, checkFeasibility = t
       for (const [phase, skew] of skews.entries()) {
         // Keep every timing at lane centers and for cruise, limit and stop.
         if (offset && profile >= 0 && (profile + offset - phase) % skews.length !== 0) continue;
-        sample(end.terminal, end.rate, lane, skew, acceleration);
+        candidates.push(sample(end.terminal, end.rate, lane, skew));
       }
     }
   }
@@ -284,20 +292,38 @@ function generatePaths(ego, road, geometry, targets, lanes, checkFeasibility = t
     for (const lane of lanes) {
       const target = (lane * geometry.laneWidth) / 2;
       const curve = constantAccelerationCurve(line, start, ego.speed, angle(yaw), a, target);
-      rollout(curve, lane, 0, a);
+      const path = rollout(curve, lane, 0, a);
+      if (path) candidates.push({ progress: path.points.at(-1)[0] - station, path: () => path });
       // Coasting and braking at rest all produce the same hold.
-      if (ego.speed === 0 && a === 0) return paths;
+      if (ego.speed === 0 && a === 0) return candidates;
     }
   }
-  return paths;
+  return candidates;
 
-  function sample(terminal, rate, lane, skew, initial) {
-    const S = axis(q, stationSpeed, initial.along, terminal.q, rate);
-    const D = axis(d0, lateralSpeed, initial.across, terminal.lateral, 0, skew);
-    rollout((t) => ({ s: S(t), d: D(t) }), lane, skew, null, terminal);
+  function sample(terminal, rate, lane, skew) {
+    const S = axis(q, stationSpeed, acceleration.along, terminal.q, rate);
+    const D = axis(d0, lateralSpeed, acceleration.across, terminal.lateral, 0, skew);
+    // Evaluate the exact last sample before committing to the full rollout.
+    // On a bend the projected station can differ from the Frenet endpoint.
+    const s = S(duration);
+    const d = D(duration);
+    const frame = line(s.p);
+    const x = frame.x - d.p * frame.sin;
+    const y = frame.y + d.p * frame.cos;
+    const point = mapped ? projectRoute(road, x, y, s.p) : [x, y];
+    return {
+      progress: point[0] - station,
+      path: () =>
+        rollout((t) => ({ s: S(t), d: D(t) }), lane, skew, null, terminal, {
+          s,
+          d,
+          frame,
+          point,
+        }),
+    };
   }
 
-  function rollout(curve, lane, skew, constantAcceleration, terminal) {
+  function rollout(curve, lane, skew, constantAcceleration, terminal, end) {
     const worldPoints = [[ego.x, ego.y]];
     const points = mapped ? [[station, ego.lateral ?? d0]] : worldPoints;
     const speeds = [ego.speed];
@@ -306,7 +332,7 @@ function generatePaths(ego, road, geometry, targets, lanes, checkFeasibility = t
     let heading = ego.heading;
     let quintic;
     for (let i = 1; i < frames; i++) {
-      const sample = curve(i / sampleRate);
+      const sample = (i === frames - 1 && end) || curve(i / sampleRate);
       const { s, d, distance } = sample;
       const frame = sample.frame ?? line(s.p);
       const scale = frame.length - d.p * frame.turn;
@@ -338,7 +364,7 @@ function generatePaths(ego, road, geometry, targets, lanes, checkFeasibility = t
       const py = frame.y + d.p * frame.cos;
       worldPoints.push([px, py]);
       const previous = points[i - 1][0];
-      if (mapped) points.push(projectRoute(road, px, py, s.p));
+      if (mapped) points.push(sample.point ?? projectRoute(road, px, py, s.p));
       if (checkFeasibility && points[i][0] < previous - 1e-6) return;
       if (i === 1) {
         const drift = frameMotion(frame, d.p, s.v, d.v);
@@ -354,7 +380,7 @@ function generatePaths(ego, road, geometry, targets, lanes, checkFeasibility = t
       headings.push(angle(next - ego.heading));
       heading = next;
     }
-    paths.push({
+    return {
       points,
       worldPoints,
       terminal,
@@ -365,6 +391,6 @@ function generatePaths(ego, road, geometry, targets, lanes, checkFeasibility = t
       rollout: { speeds, headings, actions },
       emergency: false,
       quintic,
-    });
+    };
   }
 }

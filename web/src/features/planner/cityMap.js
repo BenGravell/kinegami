@@ -3,7 +3,7 @@ import corners from './atlas/city/corners.json' with { type: 'json' };
 import map from './atlas/city/roads.json' with { type: 'json' };
 import nvdb from './atlas/city/nvdb.json' with { type: 'json' };
 import { laneWidth } from './roadGeometry.js';
-import { carWidth } from '../../visualization/carSprite.js';
+import { carWidth } from '../../visualization/carGeometry.js';
 
 const distance = ([x, y], [u, v]) => Math.hypot(x - u, y - v);
 

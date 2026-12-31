@@ -1,4 +1,4 @@
-import { carWidth } from '../../visualization/carSprite.js';
+import { carWidth } from '../../visualization/carGeometry.js';
 
 export const cityRoadBorder = { color: '#a6a6a6', width: 0.275 };
 

@@ -1,15 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import cases from '../../../../tests/window_orientation_cases.json' with { type: 'json' };
 import { orientWindowLeft, sampleWindows } from './storyPathSample.js';
 
-test('window orientation matches the shared Python parity cases', async () => {
-  const cases = JSON.parse(
-    await readFile(
-      new URL('../../../../tests/window_orientation_cases.json', import.meta.url),
-      'utf8',
-    ),
-  );
+test('window orientation matches the shared Python parity cases', () => {
   for (const fixture of cases) {
     const result = orientWindowLeft(fixture.actions, fixture.speed, fixture.rate);
     for (const [actual, expected] of [

@@ -19,8 +19,9 @@ self.onmessage = ({ data }) => {
   for (const car of state.traffic) car.id ??= nextId++;
   const start = performance.now();
   state = stepMission(state);
-  const stepMs = performance.now() - start;
   for (const car of state.traffic) car.id ??= nextId++;
+  // The frame requests the remaining candidate scores and rollouts.
   const frame = missionFrame(state);
+  const stepMs = performance.now() - start;
   self.postMessage({ ...frame, stepMs }, frame.plan ? [frame.plan.coordinates.buffer] : []);
 };

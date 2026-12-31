@@ -1,12 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import cases from '../../../tests/numerical_contract_cases.json' with { type: 'json' };
 import test from 'node:test';
 import { continuousSpeedCoefficients } from './continuousSpeed.js';
 import { rolloutActions, rolloutCoefficients } from './rollout.js';
 
-const cases = JSON.parse(
-  readFileSync(new URL('../../../tests/numerical_contract_cases.json', import.meta.url)),
-);
 function close(actual, expected) {
   assert.equal(actual.length, expected.length);
   actual.forEach((value, i) => {

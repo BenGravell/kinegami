@@ -28,7 +28,11 @@ mise run preview
 
 The corpus is downloaded from a versioned GitHub Release into `data/corpus`. The build creates a compact derived path asset; the Parquet files are not published to GitHub Pages.
 
-Use `mise run dev` for the Vite dev server and `mise run check` for Ruff, Black, Python tests, ESLint, Prettier, web tests, and the Vite build. The pre-push hook and Pages workflow use the same check runner and also download and validate the pinned AV2 corpus. Run `mise tasks ls` to see all tasks.
+Use `mise run dev` for the Vite dev server. The pre-commit hook runs formatting, linting and Python analysis for the affected files. The pre-push hook verifies the pinned AV2 corpus and checks the project. It reuses successful Python tests, corpus validation and build checks when their inputs match.
+
+`mise run check` runs the local checks and rebuilds the viewer using the existing corpus. It shares the test cache with pre-push. For web tests alone, use `npm --prefix web run test:cached`. Each test file under `web/src` has its own cache key based on its imports, the Node version, the lockfile and any extra fixtures listed in `web/scripts/cached-tests.js`. Import JSON fixtures directly and list other file reads there.
+
+Use `npm --prefix web test` to run every web test or `mise run ci` to repeat all the Pages checks, including corpus validation and a fresh build. Run `mise tasks ls` to see all tasks.
 
 For browser viewport checks, install Chromium once with `mise run browser-install`, then run `mise run browser-test`. The roster covers small phones through desktop displays, including landscape layouts.
 

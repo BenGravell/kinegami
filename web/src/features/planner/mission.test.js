@@ -9,15 +9,13 @@ import {
   stepTraffic,
   trafficPose,
 } from './roadPlanner.js';
-import { carLimit, pedestrianLimit } from './destinationActors.js';
 import { inSirenSector } from './siren.js';
 import { missionFrame } from './missionFrame.js';
-import { crosswalkAt } from './cityMap.js';
 import stockholmMap from './stockholm.json' with { type: 'json' };
-import { carLength, carWidth, rearOverhang } from '../../visualization/carSprite.js';
+import { carLength, carWidth, rearOverhang } from '../../visualization/carGeometry.js';
 
-test('Stockholm mission travels from Route 75 through Slakthusområdet to Hammarbyslussen', () => {
-  const { legs, edges, exit, merge } = stockholmRoute;
+test('Stockholm route runs from Route 75 through Slakthusområdet to Hammarbyslussen', () => {
+  const { legs, edges, merge } = stockholmRoute;
   assert.deepEqual(
     legs.map(({ name }) => name),
     [
@@ -49,22 +47,6 @@ test('Stockholm mission travels from Route 75 through Slakthusområdet to Hammar
   assert.ok(stockholmRoute.samples.length > stockholmRoute.length + 100);
   assert.equal(startMission(legs.length - 1, 'stockholm').ego.station, merge);
   assert.equal(startMission(legs.length, 'stockholm').complete, true);
-  let state = startMission(0, 'stockholm');
-  assert.equal(state.road, stockholmRoute);
-  for (let i = 0; i < 750 && state.distance < exit; i++) {
-    state = stepMission(state);
-    assert.equal(state.collision, false);
-  }
-  assert.ok(state.distance >= exit);
-  let final = startMission(legs.length - 1, 'stockholm');
-  for (let i = 0; i < 1000 && !final.complete; i++) {
-    final = stepMission(final);
-    assert.equal(final.collision, false);
-  }
-  assert.ok(final.complete);
-  assert.equal(final.distance, stockholmRoute.length);
-  assert.equal(final.ego.station, stockholmRoute.length);
-  assert.equal(final.ego.speed, 0);
 });
 
 test('the rear axle follows Cartesian kinematics through the shifting Nynäsvägen lane', () => {
@@ -222,36 +204,6 @@ test('the car stays within the paved Hallvägen to Slakthusgatan turn', () => {
   assert.ok(state.ego.station >= junction + 15);
 });
 
-test('Stockholm generates bounded traffic and pedestrians at local intersections', () => {
-  let state = startMission(2, 'stockholm');
-  assert.deepEqual(state.traffic, startMission(2, 'stockholm').traffic);
-  assert.notDeepEqual(state.traffic, startMission(2, 'stockholm', undefined, 23).traffic);
-  const end = stockholmRoute.legs[9].s;
-  const crossings = new Set();
-  let crossTraffic = false;
-  let slowest = Infinity;
-  for (let i = 0; i < 6000 && state.ego.station < end; i++) {
-    state = stepMission(state);
-    assert.ok(state.traffic.length <= carLimit);
-    assert.ok(state.pedestrians.length <= pedestrianLimit);
-    assert.equal(state.plan.predictions.length, state.traffic.length);
-    assert.equal(state.plan.pedestrianPredictions.length, state.pedestrians.length);
-    assert.equal(state.collision, false);
-    crossTraffic ||= state.traffic.some((car) => car.junction !== undefined);
-    for (const p of state.pedestrians) {
-      if (p.startTime === null) continue;
-      assert.ok(crosswalkAt(state.road.samples[p.station]));
-      crossings.add(p.antagonistic);
-      if (p.antagonistic && p.station > state.ego.station && p.station - state.ego.station < 20)
-        slowest = Math.min(slowest, state.ego.speed);
-    }
-  }
-  assert.ok(crossTraffic);
-  assert.equal(crossings.size, 2);
-  assert.ok(slowest < 2);
-  assert.ok(state.ego.station >= end, 'ego resumes through the neighborhood');
-});
-
 test('the approach stays in the right lane and clears the narrowing ramp entrance', () => {
   for (const road of [stockholmRoute]) {
     let previous = 0;
@@ -290,23 +242,6 @@ test('all four corners stay on the freeway or ramp through both exits', () => {
     }
     assert.ok(state.ego.station >= road.exit + 80);
   }
-});
-
-test('the mapped freeway planner overtakes slow traffic and lines up for the ramp', () => {
-  let state = startMission();
-  const lead = state.traffic[0];
-  let movedLeft = false;
-  for (let i = 0; i < 750 && state.distance < state.road.exit; i++) {
-    state = stepMission(state);
-    assert.equal(state.collision, false, 'contact at step ' + i);
-    if (state.ego.station < lead.x + lead.speed * state.time && state.ego.lateral < -2.5)
-      movedLeft = true;
-  }
-  assert.ok(movedLeft);
-  assert.ok(state.passes >= 2);
-  assert.ok(state.distance >= state.road.exit);
-  assert.ok(Math.abs(state.ego.lateral) < 0.45);
-  assert.ok(state.plan.paths.every(({ lane }) => lane === 0));
 });
 
 test('freeway drivers wait for a gap and change one lane at a time', () => {

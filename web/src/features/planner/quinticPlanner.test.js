@@ -4,7 +4,7 @@ import { axis, duration } from './quinticAxis.js';
 import { referenceLine } from './frenetReference.js';
 import { laneTrackingMargin, vehicleLimits } from './roadGeometry.js';
 import { initialHighway, laneWidth, planHighway, stepHighway } from './roadPlanner.js';
-import { carWidth } from '../../visualization/carSprite.js';
+import { carWidth } from '../../visualization/carGeometry.js';
 import { startMission, stepMission, worldPose } from './mission.js';
 import dictionary from './terminalStates.json' with { type: 'json' };
 

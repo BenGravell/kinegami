@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { carCenterOffset } from '../../visualization/carSprite.js';
+import { carCenterOffset } from '../../visualization/carGeometry.js';
 import {
   initialHighway,
   randomHighway,
@@ -235,6 +235,25 @@ test('scores skewed quintic candidates and advances one step', () => {
   assert.ok(next.ego.x > state.ego.x);
   assert.ok(next.traffic[0].x > state.traffic[0].x);
   assert.equal(state.ego.x, 0);
+});
+
+test('deferred paths retain the original traffic and ego state and the first highest score', () => {
+  const { ego, traffic } = initialHighway();
+  const road = { straight: true };
+  ego.heading = 0;
+  const plan = planHighway(ego, traffic, road);
+  const expected = planHighway(ego, traffic, road).paths;
+  const { best } = plan;
+  ego.speed = 0;
+  traffic[0].x = -100;
+  traffic[0].speed = 0;
+  assert.deepEqual(plan.paths, expected);
+  assert.equal(plan.paths, plan.paths);
+  assert.equal(
+    best,
+    plan.paths.find((path) => path.safetyFeasible && path.score === best.score),
+  );
+  assert.ok(plan.paths.every((path) => !path.safetyFeasible || path.score <= best.score));
 });
 
 test('predicts the current lane at the five-second constant-speed target', () => {

@@ -1,4 +1,4 @@
-import { carLength, carWidth } from '../../visualization/carSprite.js';
+import { carLength, carWidth } from '../../visualization/carGeometry.js';
 import { worldPose } from './worldPose.js';
 import { laneWidth } from './roadGeometry.js';
 import { crosswalkAt } from './cityMap.js';

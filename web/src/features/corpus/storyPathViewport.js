@@ -1,4 +1,4 @@
-import { carLength } from '../../visualization/carSprite.js';
+import { carLength } from '../../visualization/carGeometry.js';
 import { upwardViewport } from '../../visualization/cartesianPlot.js';
 import { mix } from '../../visualization/trajectoryPose.js';
 
