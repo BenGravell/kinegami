@@ -132,6 +132,6 @@ The planner targets a maximum spacing of 35 cm. It divides each half-lane into e
 
 The Stockholm atlas uses a nominal lane width. In the source OpenStreetMap extract, 813 of 15,580 exported road segments had a `width` tag (3.84% by length). Only 94 had both `width` and `lanes`. None had `width:lanes`. The [Stockholm atlas](stockholm-nvdb.md) retains numeric OSM widths as a fallback for NVDB pavement widths.
 
-At lane centers, all 12 learned speed profiles pair with all three skews. At intermediate and outer targets, each learned profile uses one skew, rotating across adjacent targets. Cruise, speed-limit and stop proposals keep all three skews everywhere. When the car is already settled on the target, all three timings describe the same lateral path, so the planner evaluates it once.
+At lane centers, all 12 station offsets pair with all three lateral skews. At intermediate and outer targets, each station offset uses one skew, rotating across adjacent targets. Cruise, speed-limit and stop proposals keep all three skews everywhere. When the car is already settled on the target, all three skews describe the same lateral path, so the planner evaluates it once.
 
 The full-width grid with tapered NVDB and OSM pavement widths completed the default Stockholm itinerary in 4,647 steps with eight passes, no cubic retries and zero collisions. The center-only baseline took 4,652 steps with eight passes, one retry and zero collisions. This is a deterministic check on one itinerary.

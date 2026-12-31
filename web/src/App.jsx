@@ -39,15 +39,15 @@ class FigureBoundary extends Component {
 const dictionaryExplanations = [
   {
     title: 'Building the dictionary',
-    text: 'K-means groups the drives into 12 patterns. Each pairs a change in speed with a distance adjustment relative to constant acceleration.',
+    text: 'Station measures distance along the road. K-means learns station offsets from the drives. Each offset pairs a speed change with a distance residual relative to constant acceleration.',
   },
   {
-    title: 'Timing a lane change',
-    text: 'Each pattern gives one straight path and three lane changes in each direction. The timing parameter, skew, shifts the turn earlier or later in the five seconds.',
+    title: 'Lateral skews',
+    text: 'We learn lateral skews separately from recorded lane changes. Positive skew advances the shift and negative skew delays it. The planner combines 12 station offsets with 3 lateral skews for 36 paths in each direction.',
   },
   {
     title: 'Measuring coverage',
-    text: 'For each of 90,230 held-out windows, we start at the recorded speed. A candidate matches if its position error stays below the selected limit at all 51 samples. We test 12 straight paths or 36 lane changes before applying vehicle limits.',
+    text: 'We increase both counts and test each dictionary on the same 90,230 held-out windows. A match needs one path less than 2 m from the recorded position at all 51 samples, before applying vehicle limits.',
   },
 ];
 

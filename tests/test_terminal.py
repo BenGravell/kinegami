@@ -2,15 +2,25 @@
 
 import hashlib
 import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from zipfile import ZipFile
 
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from data.models.trajectory_decoder import (
+    compose_trajectories,
+    decode_lateral,
+    decode_station,
+    decode_trajectories,
+    load_lateral,
+    load_station,
+)
 from scripts import stream_terminal
 from scripts.download_corpus import download
 from scripts.learn_terminal import SHAPES, U, coverage, road_windows
@@ -54,6 +64,44 @@ def lane(k):
 
 
 class TerminalTests(unittest.TestCase):
+    def test_download_matches_chart_and_planner(self):
+        features = Path(__file__).resolve().parents[1] / "web/src/features"
+        rollout = features / "rollout"
+        chart = json.loads((rollout / "terminalCoverage.json").read_text())
+        planner = json.loads((features / "planner/terminalStates.json").read_text())
+        self.assertEqual(chart["threshold_m"], 2)
+        with ZipFile(rollout / "trajectory-dictionaries.zip") as archive:
+            schema = json.loads(archive.read("schema.json"))
+            self.assertEqual(json.loads(archive.read("metadata.json"))["coverage"], chart)
+            self.assertEqual(schema["station_sizes"], chart["sizes"])
+            self.assertEqual(schema["lateral_sizes"], chart["timing_counts"])
+            with tempfile.TemporaryDirectory() as tmp:
+                archive.extractall(tmp)
+                default = schema["default"]
+                np.testing.assert_array_equal(
+                    load_station(default["station"], tmp), planner["longitudinal"]
+                )
+                np.testing.assert_array_equal(
+                    load_lateral(default["lateral"], tmp), planner["skew"]
+                )
+                for size in schema["station_sizes"]:
+                    patterns = load_station(size, tmp)
+                    station = decode_station(patterns, 12)
+                    straight = decode_trajectories(patterns, 12)
+                    self.assertEqual(straight.shape, (size, 51, 2))
+                    dv, residual = patterns.T
+                    np.testing.assert_allclose(station[:, -1], 5 * (12 + dv / 2) + residual)
+                    for count in schema["lateral_sizes"]:
+                        skews = load_lateral(count, tmp)
+                        offset = decode_lateral(skews)
+                        left = decode_trajectories(patterns, 12, skews)
+                        right = decode_trajectories(patterns, 12, skews, -3.4)
+                        self.assertEqual(left.shape, (size * count, 51, 2))
+                        np.testing.assert_allclose(left, compose_trajectories(station, offset))
+                        np.testing.assert_allclose(right, left * [1, -1])
+                        np.testing.assert_allclose(left[:, -1, 1], 3.4)
+                        np.testing.assert_allclose(left[::count, :, 0], straight[:, :, 0])
+
     def test_coverage_requires_one_candidate_within_the_radius_at_every_sample(self):
         actual = np.zeros((1, 102))
         candidates = np.zeros((2, 102))

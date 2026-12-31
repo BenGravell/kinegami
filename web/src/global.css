@@ -166,8 +166,11 @@ footer a {
   gap: var(--spacing-2);
   font-variant-numeric: tabular-nums;
 }
-.dictionary-coverage .candidate-speed {
+.dictionary-coverage > a[download] {
   grid-column: 1 / -1;
+  justify-self: start;
+  max-width: 100%;
+  text-decoration: none;
 }
 .dictionary-coverage figcaption,
 .dictionary-coverage dl {
@@ -177,12 +180,13 @@ footer a {
   margin: 0;
 }
 .dictionary-coverage figcaption {
-  grid-template-columns: auto 1fr;
+  display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   font-weight: 700;
 }
 .dictionary-coverage figcaption span:last-child {
-  grid-column: 1 / -1;
+  flex-basis: 100%;
   font-weight: 400;
 }
 .dictionary-coverage strong {
