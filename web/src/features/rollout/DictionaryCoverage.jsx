@@ -92,11 +92,6 @@ export default function DictionaryCoverage() {
       <figcaption>
         <span>Corpus coverage · {threshold} m limit</span>
         <strong role="status">{percent(matched, total)}</strong>
-        <span>
-          {defaultSize} station offsets × {skewCounts[index]} lateral skews
-          <br />
-          {formatCount(matched)} of {formatCount(total)} windows
-        </span>
       </figcaption>
       <CoveragePlot />
       <dl>

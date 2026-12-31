@@ -113,10 +113,17 @@ function* lateralTargets(
 
 // The story shows the learned entries on a straight reference, with a
 // full set of timings for each requested lateral displacement.
-export function learnedTrajectories(speed, offsets) {
+export function learnedTrajectories(speed, offsets, { checkFeasibility = true } = {}) {
   const ego = { x: 0, y: 0, heading: 0, speed };
   const targets = offsets.map((target) => ({ target, offset: 0 }));
-  return generatePaths(ego, { straight: true }, { roadCenter: () => 0 }, targets, []);
+  return generatePaths(
+    ego,
+    { straight: true },
+    { roadCenter: () => 0 },
+    targets,
+    [],
+    checkFeasibility,
+  );
 }
 
 export function quinticCandidates(ego, road, lanes, geometry) {
@@ -226,7 +233,7 @@ function checkReturn(road, line, geometry, { q, d, slope, second, speed, x, y })
   return false;
 }
 
-function generatePaths(ego, road, geometry, targets, lanes) {
+function generatePaths(ego, road, geometry, targets, lanes, checkFeasibility = true) {
   const mapped = !!road?.samples;
   const station = ego.station ?? ego.x;
   const line = referenceLine(road, geometry);
@@ -303,7 +310,7 @@ function generatePaths(ego, road, geometry, targets, lanes) {
       const { s, d, distance } = sample;
       const frame = sample.frame ?? line(s.p);
       const scale = frame.length - d.p * frame.turn;
-      if (!(scale > 0.1) || s.v < -1e-6) return;
+      if (!(scale > 0.1) || (checkFeasibility && s.v < -1e-6)) return;
       const vx = scale * s.v * frame.cos - d.v * frame.sin;
       const vy = scale * s.v * frame.sin + d.v * frame.cos;
       const speed = Math.hypot(vx, vy);
@@ -320,10 +327,11 @@ function generatePaths(ego, road, geometry, targets, lanes) {
       const turn = angle(next - heading);
       const action = intervalAction(speeds[i - 1], speed, turn, sampleRate);
       if (
-        action.acceleration < -limits.braking - 1e-6 ||
-        action.acceleration > limits.acceleration + 1e-6 ||
-        Math.abs(action.curvature) > limits.curvature + 1e-6 ||
-        Math.abs(action.lateralAcceleration) > limits.lateral + 1e-6
+        checkFeasibility &&
+        (action.acceleration < -limits.braking - 1e-6 ||
+          action.acceleration > limits.acceleration + 1e-6 ||
+          Math.abs(action.curvature) > limits.curvature + 1e-6 ||
+          Math.abs(action.lateralAcceleration) > limits.lateral + 1e-6)
       )
         return;
       const px = frame.x - d.p * frame.sin;
@@ -331,7 +339,7 @@ function generatePaths(ego, road, geometry, targets, lanes) {
       worldPoints.push([px, py]);
       const previous = points[i - 1][0];
       if (mapped) points.push(projectRoute(road, px, py, s.p));
-      if (points[i][0] < previous - 1e-6) return;
+      if (checkFeasibility && points[i][0] < previous - 1e-6) return;
       if (i === 1) {
         const drift = frameMotion(frame, d.p, s.v, d.v);
         const along = sample.along ?? scale * s.a + drift.along;

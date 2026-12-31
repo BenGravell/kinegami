@@ -8,11 +8,13 @@ import DictionaryCoverage from './DictionaryCoverage.jsx';
 const initialSpeed = 4;
 const spacing = Math.round(laneWidth / 2);
 const offsets = [0, 1, -1, 2, -2].map((step) => step * spacing);
-const paths = learnedTrajectories(initialSpeed, offsets).map(({ points, rollout, terminal }) => ({
-  points: points.map(([x, y]) => [x, -y]),
-  headings: rollout.headings.map((heading) => -heading),
-  terminal,
-}));
+const paths = learnedTrajectories(initialSpeed, offsets, { checkFeasibility: false }).map(
+  ({ points, rollout, terminal }) => ({
+    points: points.map(([x, y]) => [x, -y]),
+    headings: rollout.headings.map((heading) => -heading),
+    terminal,
+  }),
+);
 
 function MovingCandidates() {
   const motionRef = useRef(null);
@@ -78,7 +80,7 @@ export default function RolloutDictionary() {
       <figure className="bank-plot">
         <svg
           role="img"
-          aria-label="Straight paths and left and right lane changes viewed from above"
+          aria-label={`All ${paths.length} paths over ${duration} seconds from ${initialSpeed} m/s, on a ${spacing} m grid`}
           viewBox={[-spacing, -height / 2, width, height].join(' ')}
         >
           <defs>
@@ -113,10 +115,6 @@ export default function RolloutDictionary() {
           <circle cx="0" cy="0" r=".45" fill="currentColor" />
           <MovingCandidates />
         </svg>
-        <figcaption>
-          {paths.length} feasible paths over {duration} seconds at an initial speed of{' '}
-          {initialSpeed} m/s. Grid spacing {spacing} m.
-        </figcaption>
       </figure>
       <DictionaryCoverage />
     </section>

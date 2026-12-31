@@ -110,8 +110,12 @@ a:not(.astryx-top-nav-item) {
 footer a {
   color: var(--color-background-surface);
 }
+.story:has(.story-dictionary) .story-chapter-links {
+  flex-wrap: wrap;
+  inline-size: auto;
+}
 .primitive-panel {
-  block-size: max(100%, 32rem);
+  block-size: 100%;
   padding: var(--spacing-3);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -126,13 +130,8 @@ footer a {
   color: var(--color-text-primary);
   background: var(--color-background-surface);
 }
-.bank-plot figcaption {
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-sm);
-}
 .bank-plot {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  min-block-size: 0;
   margin: 0;
 }
 .bank-plot svg {
@@ -145,6 +144,7 @@ footer a {
   display: none;
 }
 .dictionary-coverage {
+  min-block-size: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -173,10 +173,6 @@ footer a {
   align-items: baseline;
   font-weight: 700;
 }
-.dictionary-coverage figcaption span:last-child {
-  flex-basis: 100%;
-  font-weight: 400;
-}
 .dictionary-coverage strong {
   font-size: var(--font-size-xl);
   color: var(--color-text-accent);
@@ -199,15 +195,14 @@ footer a {
   font-size: var(--font-size-lg);
   font-weight: 700;
 }
-.dictionary-coverage dd:last-child,
-.dictionary-coverage figcaption span:last-child {
+.dictionary-coverage dd:last-child {
   font-size: var(--font-size-sm);
   font-weight: 400;
   color: var(--color-text-secondary);
 }
-@container (width < 32rem) {
+@container (width < 32rem) or (height < 24rem) {
   .primitive-panel {
-    grid-template-rows: minmax(0, 1fr) minmax(0, 1.65fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 2fr);
     padding: var(--spacing-2);
     gap: var(--spacing-1);
   }
@@ -225,28 +220,54 @@ footer a {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@media (orientation: landscape) and (max-height: 32rem) {
+@container (height < 24rem) and (width >= 25rem) {
   .primitive-panel {
-    block-size: max(100%, 19rem);
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: minmax(0, 1fr);
-    padding: var(--spacing-2);
   }
   .dictionary-coverage {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto auto;
     border-block-start: 0;
     border-inline-start: var(--border-width) solid var(--color-border);
     padding: 0 0 0 var(--spacing-2);
+  }
+}
+@container (height < 31rem) {
+  .dictionary-coverage {
+    gap: var(--spacing-1);
     font-size: var(--font-size-sm);
+  }
+  .dictionary-coverage dd,
+  .dictionary-coverage strong {
+    font-size: var(--font-size-base);
+  }
+}
+@container (height < 19rem) and (width < 25rem) {
+  .primitive-panel {
+    grid-template-rows: minmax(0, 1fr) minmax(0, 3fr);
+  }
+  .dictionary-coverage {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    font-size: var(--font-size-xs);
+    padding-block-start: var(--spacing-1);
+  }
+  .dictionary-coverage figcaption {
+    grid-column: 1 / -1;
     gap: var(--spacing-1);
   }
   .dictionary-coverage > svg {
-    grid-area: auto;
-    font-size: var(--font-size-lg);
+    grid-area: 2 / 2;
   }
   .dictionary-coverage dl {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dictionary-coverage dd,
+  .dictionary-coverage dd:last-child,
+  .dictionary-coverage strong {
+    font-size: var(--font-size-xs);
+  }
+  .dictionary-coverage > a[download] {
+    font-size: var(--font-size-xs);
   }
 }
 .corpus-workspace {
@@ -536,6 +557,10 @@ footer a {
   scrollbar-width: thin;
   border: var(--border-width) solid var(--color-border);
   background: var(--color-background-surface);
+}
+
+.story-dictionary .story-evidence {
+  container-type: size;
 }
 
 .story-evidence > p {
@@ -1108,6 +1133,9 @@ footer a {
 }
 
 @media (max-width: 57rem), (max-height: 42rem), (max-width: 65rem) and (max-height: 48rem) {
+  .story-dictionary .story-prose {
+    gap: var(--spacing-1);
+  }
   .dictionary-explanation-full {
     display: none;
   }

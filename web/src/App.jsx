@@ -313,7 +313,7 @@ export default function App() {
         </section>
       ) : (
         <section
-          className={`story-spread${dataset ? ' story-paths' : fitScene ? ' story-fit' : page === 'journey' ? ' story-road' : ''}`}
+          className={`story-spread${dataset ? ' story-paths' : fitScene ? ' story-fit' : page === 'journey' ? ' story-road' : page === 'dictionary' ? ' story-dictionary' : ''}`}
           aria-labelledby="chapter-title"
         >
           <header className="story-intro">
