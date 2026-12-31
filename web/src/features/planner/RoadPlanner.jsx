@@ -492,30 +492,20 @@ export default function HighwayPlanner({ running, guideTitle, onCloseGuide }) {
                 <IconButton
                   className="highway-scene-button"
                   label="Previous leg"
-                  icon={<StepBack size={16} />}
+                  icon={<StepBack size={18} />}
+                  size="sm"
                   isDisabled={leg <= 0}
                   onClick={() => jumpToLeg(leg - 1)}
                 />
                 <IconButton
                   className="highway-scene-button"
                   label="Next leg"
-                  icon={<StepForward size={16} />}
+                  icon={<StepForward size={18} />}
+                  size="sm"
                   isDisabled={state.complete && !next}
                   onClick={() => jumpToLeg(leg + 1)}
                 />
               </section>
-              {(road.trip || state.complete) && (
-                <Button
-                  className="mission-reset-button highway-scene-button"
-                  label="Default mission"
-                  icon={<Undo2 size={15} />}
-                  size="sm"
-                  onClick={() => {
-                    setVisibilityOpen(false);
-                    jumpToLeg(0, 'stockholm');
-                  }}
-                />
-              )}
               <section className="mission-location-controls" aria-label="Map selection">
                 <IconButton
                   className="highway-scene-button"
@@ -535,6 +525,18 @@ export default function HighwayPlanner({ running, guideTitle, onCloseGuide }) {
                   onClick={() => controls.toggleSelection('teleport')}
                 />
               </section>
+              {(road.trip || state.complete) && (
+                <Button
+                  className="mission-reset-button highway-scene-button"
+                  label="Default mission"
+                  icon={<Undo2 size={15} />}
+                  size="sm"
+                  onClick={() => {
+                    setVisibilityOpen(false);
+                    jumpToLeg(0, 'stockholm');
+                  }}
+                />
+              )}
             </nav>
           )}
           <IconButton
@@ -602,7 +604,6 @@ export default function HighwayPlanner({ running, guideTitle, onCloseGuide }) {
             className="highway-visibility-drawer"
             hidden={!visibilityOpen}
           >
-            <strong>Layers</strong>
             <ToggleButtonGroup
               className="highway-visibility-group"
               label="Scene visibility"

@@ -423,6 +423,15 @@ test('mission completion celebrates at the top while the simulator keeps running
   const reset = page.getByRole('button', { name: 'Default mission' });
   const scene = page.locator('.highway-figure');
   const canvas = scene.locator(':scope > canvas');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const minimapParts = [
+    map.locator('svg').first(),
+    jump,
+    map.locator('.mission-leg-controls'),
+    map.locator('.mission-location-controls'),
+  ];
+  const mobileMinimapBefore = await Promise.all(minimapParts.map((element) => element.boundingBox()));
+  await page.setViewportSize({ width: 1366, height: 850 });
   await jump.selectOption({ label: '12. Nynäsvägen north · Hammarbyslussen' });
   await expect(next).toBeEnabled();
   await expect(reset).toHaveCount(0);
@@ -446,6 +455,10 @@ test('mission completion celebrates at the top while the simulator keeps running
   const banner = scene.locator('.mission-completion');
   await expect(banner).toContainText('Choose a new destination on the map.');
   await expect(banner).toHaveCSS('pointer-events', 'none');
+  await expect(banner.locator('.mission-completion-banner')).toHaveCSS(
+    'animation-name',
+    'story-next-pulse',
+  );
 
   for (const viewport of [
     { width: 1366, height: 850 },
@@ -459,8 +472,17 @@ test('mission completion celebrates at the top while the simulator keeps running
     const box = await banner.boundingBox();
     const background = await scene.locator(':scope > section[aria-hidden="true"]').boundingBox();
     expect(surface).toEqual(background);
-    expect(box.x + box.width / 2).toBeCloseTo(surface.x + surface.width / 2, 0);
-    expect(box.y - surface.y).toBeLessThan(20);
+    if (viewport.width < 640) {
+      const visibility = await scene.locator('.highway-visibility-trigger').boundingBox();
+      expect(box.y).toBeGreaterThanOrEqual(visibility.y + visibility.height);
+      expect(box.x + box.width).toBeCloseTo(visibility.x + visibility.width, 0);
+      expect(box.width).toBeLessThan(surface.width / 2);
+      const mobileMinimapAfter = await Promise.all(minimapParts.map((element) => element.boundingBox()));
+      expect(mobileMinimapAfter).toEqual(mobileMinimapBefore);
+    } else {
+      expect(box.x + box.width / 2).toBeCloseTo(surface.x + surface.width / 2, 0);
+      expect(box.y - surface.y).toBeLessThan(20);
+    }
     expect(box.height).toBeLessThan(surface.height / 2);
     const confetti = await scene.locator('.mission-confetti').boundingBox();
     expect(confetti.x).toBeGreaterThanOrEqual(box.x);
@@ -478,6 +500,7 @@ test('mission completion celebrates at the top while the simulator keeps running
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(scene.locator('.mission-confetti')).toBeHidden();
+  await expect(banner.locator('.mission-completion-banner')).toHaveCSS('animation-name', 'none');
   await expect(banner).toBeVisible();
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   const surface = await canvas.boundingBox();
