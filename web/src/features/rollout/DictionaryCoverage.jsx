@@ -9,7 +9,7 @@ const groups = [
 ];
 const formatCount = (value) => value.toLocaleString('en-US');
 const percent = (count, total) => ((100 * count) / total).toFixed(1) + '%';
-const x = (metres) => 45 + metres * 88;
+const x = (metres) => 58 + metres * 85.4;
 const y = (fraction) => 198 - fraction * 182;
 const marks = thresholds.filter(Number.isInteger).map((value) => ({ value }));
 
@@ -30,7 +30,7 @@ function CoveragePlot({ index }) {
             y2={y(fraction)}
             stroke="var(--color-border)"
           />
-          <text x="38" y={y(fraction)} textAnchor="end" dominantBaseline="middle">
+          <text x={x(0) - 7} y={y(fraction)} textAnchor="end" dominantBaseline="middle">
             {fraction * 100}%
           </text>
         </g>

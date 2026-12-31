@@ -79,7 +79,7 @@ AV2 is CC BY-NC-SA 4.0, attributed `© 2021 Argo AI, LLC`. The full-data run rep
 
 Run `python -m scripts.export_position_fits` to rebuild `data/models/position-fits.json` from the Parquet corpus and the example drive in `data/models/action-primitives.json`. The reference path integrates the original controls at 10 Hz. The export averages Euclidean position error over 51 frames and measures RMS vehicle-frame jerk for each of the 482,970 windows.
 
-**Writing a Dictionary**, the cover and the Stockholm planner use the same skewed quintic generator. The dictionary stores 12 pairs of speed change and distance residual, plus three lane-change timings. The chapter shows how initial speed and lateral displacement change the feasible paths. The planner also checks cruise, speed-limit and braking candidates against the road and traffic.
+**Writing a Dictionary**, the cover and the Stockholm planner use the same skewed quintic generator. The dictionary stores 12 pairs of speed change and distance residual, plus three lane-change timings. The chapter shows straight paths and lane changes in both directions at the selected initial speed, alongside coverage on held-out drives. The planner also checks cruise, speed-limit and braking candidates against the road and traffic.
 
 The [road-relative terminal-state corpus](docs/data_sources.md#road-relative-terminal-state-corpus) supplies the training windows for `python -m scripts.learn_terminal`. The command writes the fitted parameters to `web/src/features/planner/terminalStates.json` and the coverage chart data to `web/src/features/rollout/terminalCoverage.json`. The chart compares lane keeping and lane changes on held-out windows at adjustable position tolerances.
 

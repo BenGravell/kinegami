@@ -14,7 +14,6 @@ import FitSceneIntro from './features/fit/FitSceneIntro.jsx';
 
 const CorpusExplorer = lazy(() => import('./features/corpus/CorpusExplorer.jsx'));
 const RolloutDictionary = lazy(() => import('./features/rollout/RolloutDictionary.jsx'));
-const DictionaryCoverage = lazy(() => import('./features/rollout/DictionaryCoverage.jsx'));
 const HighwayPlanner = lazy(() => import('./features/planner/RoadPlanner.jsx'));
 
 class FigureBoundary extends Component {
@@ -40,11 +39,15 @@ class FigureBoundary extends Component {
 const dictionaryExplanations = [
   {
     title: 'Building the dictionary',
-    text: 'K-means groups similar paths along the lane. Each of the 12 groups gives us a typical change in speed and a distance adjustment. That adjustment measures how far the car travels beyond or short of the distance predicted by constant acceleration.',
+    text: 'K-means groups the drives into 12 patterns. Each pairs a change in speed with a distance adjustment relative to constant acceleration.',
   },
   {
     title: 'Timing a lane change',
-    text: 'We fit a timing parameter called skew to each recorded lane change. We keep the lower and upper quartiles for later and earlier moves, plus zero for a symmetric move. Combining these three timings with the 12 pairs gives 36 ways to change lanes.',
+    text: 'Each pattern gives one straight path and three lane changes in each direction. The timing parameter, skew, shifts the turn earlier or later in the five seconds.',
+  },
+  {
+    title: 'Measuring coverage',
+    text: 'For each of 90,230 held-out windows, we start at the recorded speed. A candidate matches if its position error stays below the selected limit at all 51 samples. We test 12 straight paths or 36 lane changes before applying vehicle limits.',
   },
 ];
 
@@ -80,7 +83,6 @@ const chapters = [
   },
   {
     id: 'dictionary',
-    scenes: [{ id: '' }, { id: 'coverage' }],
     label: 'Motion planning',
     title: 'Writing a Dictionary',
     introduction:
@@ -126,7 +128,6 @@ export default function App() {
   const next = chapters[index + 1];
   const cover = page === 'cover';
   const scenes = chapter.scenes;
-  const coverage = page === 'dictionary' && scenes[beat].id === 'coverage';
   const fitScene = page === 'trajectory' ? scenes[beat] : null;
   const previousRoute =
     beat > 0
@@ -341,31 +342,18 @@ export default function App() {
             ) : (
               page !== 'journey' && (
                 <section className="story-prose" aria-label="Chapter prose" ref={prose}>
-                  <p className="story-lead">
-                    {coverage
-                      ? 'How often does one candidate stay close to the recorded path for all five seconds?'
-                      : chapter.introduction}
-                  </p>
-                  {coverage && (
-                    <p className="story-lead">
-                      We held out 90,230 driving windows. Each candidate starts at the recorded
-                      speed. A match requires its position error to stay below the selected limit at
-                      all 51 samples. We compare 12 paths for lane keeping and 36 for a lane change,
-                      before applying vehicle limits.
-                    </p>
-                  )}
+                  <p className="story-lead">{chapter.introduction}</p>
                   {page === 'dictionary' &&
-                    !coverage &&
                     dictionaryExplanations.map(({ title, text }) => (
-                      <div className="dictionary-explanation" key={title}>
+                      <section className="dictionary-explanation" key={title}>
                         <p className="dictionary-explanation-full">{text}</p>
                         <details className="dictionary-explanation-compact">
                           <summary>{title}</summary>
-                          <div>
+                          <section>
                             <p>{text}</p>
-                          </div>
+                          </section>
                         </details>
-                      </div>
+                      </section>
                     ))}
                 </section>
               )
@@ -385,8 +373,7 @@ export default function App() {
                   />
                 )}
                 {fitScene && <TrajectoryFigure scene={fitScene} />}
-                {page === 'dictionary' &&
-                  (coverage ? <DictionaryCoverage /> : <RolloutDictionary />)}
+                {page === 'dictionary' && <RolloutDictionary />}
                 {page === 'journey' && (
                   <HighwayPlanner
                     key={playbackRun}

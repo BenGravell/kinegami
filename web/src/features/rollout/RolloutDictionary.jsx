@@ -5,7 +5,7 @@ import { carCenterOffset, carSprite } from '../../visualization/carSprite.js';
 import { learnedTrajectories } from '../planner/quinticPlanner.js';
 import { duration } from '../planner/quinticAxis.js';
 import { laneWidth } from '../planner/roadPlanner.js';
-import terminalStates from '../planner/terminalStates.json' with { type: 'json' };
+import DictionaryCoverage from './DictionaryCoverage.jsx';
 
 function MovingCandidates({ paths, duration }) {
   const motionRef = useRef(null);
@@ -66,26 +66,25 @@ function MovingCandidates({ paths, duration }) {
 
 export default function RolloutDictionary() {
   const [speed, setSpeed] = useState(12);
-  const [lane, setLane] = useState(1);
   const grid = useId();
   const paths = useMemo(
     () =>
-      learnedTrajectories(speed, [lane * laneWidth]).map(({ points, rollout, terminal, skew }) => ({
-        points: points.map(([x, y]) => [x, -y]),
-        headings: rollout.headings.map((heading) => -heading),
-        terminal,
-        skew,
-      })),
-    [speed, lane],
+      learnedTrajectories(speed, [0, laneWidth, -laneWidth]).map(
+        ({ points, rollout, terminal }) => ({
+          points: points.map(([x, y]) => [x, -y]),
+          headings: rollout.headings.map((heading) => -heading),
+          terminal,
+        }),
+      ),
+    [speed],
   );
   const distance = Math.max(20, ...paths.map(({ terminal }) => terminal.distance));
   const width = Math.ceil((distance + 6) / 10) * 10;
   const height = Math.max(16, width / 3);
-  const y = -height / 2 - (lane * laneWidth) / 2;
-  const timings = ['Later', 'Even', 'Earlier'];
+  const y = -height / 2;
 
   return (
-    <section className="primitive-panel" aria-label="Skewed quintic trajectories">
+    <section className="primitive-panel" aria-label="Motion dictionary">
       <section className="candidate-speed">
         <section className="playback-slider">
           <Slider
@@ -102,28 +101,10 @@ export default function RolloutDictionary() {
         </section>
         <output className="playback-time candidate-speed-value">{speed} m/s</output>
       </section>
-      <section className="candidate-count">
-        <section className="playback-slider">
-          <Slider
-            label="Lateral displacement"
-            min={-1}
-            max={1}
-            step={1}
-            marks={[-1, 0, 1].map((value) => ({ value }))}
-            value={lane}
-            onChange={setLane}
-            valueDisplay="none"
-            formatValue={(v) => (v === 0 ? 'Straight' : v > 0 ? 'Left' : 'Right')}
-          />
-        </section>
-        <output className="playback-time candidate-speed-value">
-          {lane === 0 ? 'Straight' : lane > 0 ? 'Left' : 'Right'}
-        </output>
-      </section>
       <figure className="bank-plot">
         <svg
           role="img"
-          aria-label="Five-second candidate paths viewed from above"
+          aria-label="Straight paths and left and right lane changes viewed from above"
           viewBox={[-5, y, width, height].join(' ')}
         >
           <defs>
@@ -137,17 +118,20 @@ export default function RolloutDictionary() {
             </pattern>
           </defs>
           <rect x="-5" y={y} width={width} height={height} fill={`url(#${grid})`} />
-          {paths.map(({ points, terminal, skew }, i) => (
+          {paths.map(({ points, terminal }, i) => (
             <polyline
               key={i}
               points={points.map((point) => point.join(',')).join(' ')}
-              stroke="var(--color-text-secondary)"
-              opacity={0.55}
+              stroke={
+                terminal.lateral === 0 ? 'var(--color-text-primary)' : 'var(--color-text-accent)'
+              }
+              opacity={0.6}
               fill="none"
               vectorEffect="non-scaling-stroke"
             >
               <title>
-                {terminal.distance.toFixed(1)} m at {terminal.speed.toFixed(1)} m/s, skew {skew}
+                {terminal.lateral === 0 ? 'Straight' : terminal.lateral > 0 ? 'Left' : 'Right'},{' '}
+                {terminal.distance.toFixed(1)} m at {terminal.speed.toFixed(1)} m/s
               </title>
             </polyline>
           ))}
@@ -158,45 +142,10 @@ export default function RolloutDictionary() {
         </svg>
         <figcaption>
           {paths.length} feasible paths over {duration} seconds. Grid spacing {laneWidth} m across
-          lanes and 10 m along the road. <a href="#dictionary/coverage">See coverage</a>
+          lanes and 10 m along the road.
         </figcaption>
       </figure>
-      {lane !== 0 && (
-        <section className="timing-plot" aria-label="Lane change timings">
-          {terminalStates.skew.map((skew, i) => {
-            const path = paths.find((candidate) => candidate.skew === skew);
-            if (!path) return null;
-            return (
-              <figure key={skew}>
-                <figcaption>
-                  {timings[i]} ({skew})
-                </figcaption>
-                <svg
-                  role="img"
-                  aria-label={timings[i] + ' lane change over five seconds'}
-                  viewBox="0 0 50 20"
-                  preserveAspectRatio="none"
-                >
-                  <path
-                    d="M 0 1 H 50 M 0 19 H 50 M 25 1 V 19"
-                    stroke="var(--color-border)"
-                    fill="none"
-                    vectorEffect="non-scaling-stroke"
-                  />
-                  <polyline
-                    points={path.points
-                      .map(([, lateral], t) => `${t},${19 + (18 * lateral) / (lane * laneWidth)}`)
-                      .join(' ')}
-                    fill="none"
-                    stroke="var(--color-text-accent)"
-                    vectorEffect="non-scaling-stroke"
-                  />
-                </svg>
-              </figure>
-            );
-          })}
-        </section>
-      )}
+      <DictionaryCoverage />
     </section>
   );
 }
