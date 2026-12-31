@@ -53,7 +53,8 @@ test('move from position samples through the three fits in one chapter', async (
     const ink = await path.evaluate((canvas) => getComputedStyle(canvas).color);
     const demo = page.locator('.fit-scene');
     await expect(demo.locator('canvas')).toHaveCount(3);
-    await expect(demo.locator('.fit-metrics dd').nth(0)).toHaveText('32 bytes');
+    await expect(demo.locator('.fit-metrics dt').first()).toHaveText('Free positions');
+    await expect(demo.locator('.fit-metrics dd').first()).toHaveText('4');
     await expect(demo.locator('.fit-error dd')).toHaveText('7.02 cm');
     await expect(demo.locator('.fit-jerk dd')).toContainText('m/s³');
     await expect(demo.locator('.fit-distribution rect')).toHaveCount(16);
@@ -81,18 +82,32 @@ test('move from position samples through the three fits in one chapter', async (
     expect(map.top).toBeGreaterThanOrEqual(curvature.bottom);
     expect(map.height).toBeGreaterThan(50);
     await expect(page.getByRole('slider', { name: 'Time in seconds' })).toHaveCount(0);
-    for (const [id, coefficients] of [
-      ['cubic', 4],
-      ['degree-21', 40],
-      ['quintic', 8],
+    const errorHistogram = demo.locator('.fit-distribution').first();
+    await expect(errorHistogram.locator('figcaption')).toHaveText('Mean position error (cm)');
+    await expect(errorHistogram.locator('bdi')).toHaveText([
+      '0',
+      '1',
+      '2',
+      '5',
+      '10',
+      '20',
+      '50',
+      '100+',
+    ]);
+    await expect(errorHistogram.locator('rect title').first()).toHaveText(/^0 to 1: /);
+    for (const [id, coefficients, error] of [
+      ['cubic', 4, '7.46 cm'],
+      ['degree-21', 40, '0.02 cm'],
+      ['quintic', 8, '1.38 cm'],
     ]) {
       await page.locator('.story-next').click();
       await expect(page).toHaveURL(new RegExp(`#trajectory/${id}$`));
       await expect(page.getByRole('heading', { name: 'Representing a Trajectory' })).toBeVisible();
       await expect(demo.locator('.fit-coefficients li')).toHaveCount(coefficients);
+      await expect(demo.locator('.fit-error dd')).toHaveText(error);
       await expect(path).toHaveCSS('color', ink);
     }
-    await expect(demo.locator('.fit-error dd')).toHaveText('1.38 cm');
+    await expect(page.getByText(/the same 8 numbers as the position samples/)).toBeVisible();
     await expect(page.locator('.story-next')).toHaveAttribute('href', '#dictionary');
     await page.locator('.story-previous').click();
     await expect(page).toHaveURL(/#trajectory\/degree-21$/);

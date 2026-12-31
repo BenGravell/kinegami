@@ -79,14 +79,6 @@ body {
   text-align: right;
   white-space: nowrap;
 }
-.candidate-speed {
-  display: flex;
-  align-items: end;
-  gap: var(--spacing-4);
-}
-.candidate-speed-value {
-  width: 7ch;
-}
 .playback-view-control {
   padding: var(--spacing-3);
 }
@@ -123,12 +115,8 @@ footer a {
   padding: var(--spacing-3);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) minmax(0, 1.35fr);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1.35fr);
   gap: var(--spacing-2);
-}
-.candidate-speed {
-  align-self: start;
-  gap: var(--spacing-1);
 }
 .highway-buttons button {
   min-block-size: 44px;
@@ -219,7 +207,7 @@ footer a {
 }
 @container (width < 32rem) {
   .primitive-panel {
-    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1.65fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1.65fr);
     padding: var(--spacing-2);
     gap: var(--spacing-1);
   }
@@ -241,11 +229,10 @@ footer a {
   .primitive-panel {
     block-size: max(100%, 19rem);
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     padding: var(--spacing-2);
   }
   .dictionary-coverage {
-    grid-area: 1 / 2 / 3;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto auto;
     border-block-start: 0;

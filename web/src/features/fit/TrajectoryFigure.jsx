@@ -64,8 +64,8 @@ export default function TrajectoryFigure({ scene }) {
       path={path}
       pathBounds={plots[key].pathBounds}
       samples={times}
-      metricLabel={times ? '5 positions' : 'Free coefficients'}
-      metric={times ? '32 bytes' : Math.round(transition.terms)}
+      metricLabel={times ? 'Free positions' : 'Free coefficients'}
+      metric={times ? storedPoints.length : Math.round(transition.terms)}
       values={values}
       progress={transition.progress}
       error={transition.error}

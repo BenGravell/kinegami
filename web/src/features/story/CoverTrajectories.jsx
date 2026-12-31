@@ -135,16 +135,16 @@ export default function CoverTrajectories() {
       const zoomDuration = 1200;
       const standbyDuration = 2000;
       const previewDuration = 1000;
-      const cycleDuration = focusDuration + 2 * zoomDuration + standbyDuration + previewDuration;
+      const zoomOutEnd = focusDuration + zoomDuration;
+      const previewStart = zoomOutEnd + standbyDuration;
+      const zoomInStart = previewStart + previewDuration;
+      const cycleDuration = zoomInStart + zoomDuration;
       // Start with a full preview of the first highlighted path.
-      const sequenceTime = time + focusDuration + zoomDuration + standbyDuration;
+      const sequenceTime = time + previewStart;
       const phase = sequenceTime % cycleDuration;
       const cycle = Math.floor(sequenceTime / cycleDuration);
-      const previewStart = focusDuration + zoomDuration + standbyDuration;
-      const zoomInStart = previewStart + previewDuration;
-      // Morph the road and the plan together between the end of one drive
-      // and the next preview. The preview, zoom-in and drive share one shape.
-      const blend = ease(focusDuration, previewStart, phase);
+      // Morph the road and the plan together only while fully zoomed out.
+      const blend = ease(zoomOutEnd, previewStart, phase);
       const road = roadAt(cycle, blend);
       const candidate = blendCandidates(highlight(cycle), highlight(cycle + 1), blend);
       const pose = planCoverPath(road, candidate);
@@ -153,8 +153,8 @@ export default function CoverTrajectories() {
         ? 0
         : phase < focusDuration
           ? 1
-          : phase < focusDuration + zoomDuration
-            ? 1 - ease(focusDuration, focusDuration + zoomDuration, phase)
+          : phase < zoomOutEnd
+            ? 1 - ease(focusDuration, zoomOutEnd, phase)
             : phase < zoomInStart
               ? 0
               : ease(zoomInStart, cycleDuration, phase);

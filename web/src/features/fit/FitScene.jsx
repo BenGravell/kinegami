@@ -3,6 +3,9 @@ import FitPlot from './FitPlot.jsx';
 import ActionPlot from './ActionPlot.jsx';
 import { Grid, GridSpan } from '@astryxdesign/core/Grid';
 
+const centimetresPerMetre = 100;
+const errorEdgesCm = histogram.edges.map((edge) => edge * centimetresPerMetre);
+
 function AxisValues({ values, label }) {
   const terms = values.length / 2;
   return (
@@ -131,9 +134,7 @@ export default function FitScene({
         </section>
         <section className="fit-error">
           <dt>Mean position error across all windows</dt>
-          <dd>
-            {error < 0.001 ? (error * 1000).toFixed(2) + ' mm' : (error * 100).toFixed(2) + ' cm'}
-          </dd>
+          <dd>{(error * centimetresPerMetre).toFixed(2)} cm</dd>
         </section>
         <section className="fit-jerk">
           <dt>Mean RMS jerk across all windows</dt>
@@ -149,8 +150,8 @@ export default function FitScene({
           max={histogram.windows}
           counts={counts}
           targetCounts={targetCounts}
-          edges={histogram.edges}
-          label="Mean position error (m)"
+          edges={errorEdgesCm}
+          label="Mean position error (cm)"
         />
         <Distribution
           max={histogram.windows}

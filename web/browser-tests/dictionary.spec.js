@@ -1,20 +1,29 @@
 import { test, expect } from '@playwright/test';
 
-test('straight paths and both lane changes share the initial speed control', async ({ page }) => {
+test('the dictionary samples five lateral offsets at 4 m/s', async ({ page }) => {
   await page.goto('/#dictionary');
   const panel = page.locator('.primitive-panel');
   const paths = panel.locator('.bank-plot polyline');
-  await expect(paths).toHaveCount(84);
-  await expect(paths.filter({ hasText: 'Straight' })).toHaveCount(12);
-  await expect(paths.filter({ hasText: 'Left' })).toHaveCount(36);
-  await expect(paths.filter({ hasText: 'Right' })).toHaveCount(36);
+  await expect(paths).toHaveCount(89);
+  await expect(paths.filter({ hasText: 'Straight' })).toHaveCount(9);
+  for (const direction of ['Left', 'Right']) {
+    await expect(paths.filter({ hasText: `${direction}, 2 m lateral` })).toHaveCount(21);
+    await expect(paths.filter({ hasText: `${direction}, 4 m lateral` })).toHaveCount(19);
+  }
+  await expect(panel.locator('.bank-plot figcaption')).toContainText('4 m/s');
+  const grid = panel.locator('.bank-plot pattern');
+  await expect(grid).toHaveAttribute('width', '2');
+  await expect(grid).toHaveAttribute('height', '2');
   await expect(panel.locator('.timing-plot')).toHaveCount(0);
-  await expect(page.getByRole('slider', { name: 'Lateral displacement' })).toHaveCount(0);
-  const speed = page.getByRole('slider', { name: 'Initial speed' });
-  await speed.press('Home');
-  await expect(paths).toHaveCount(26);
-  await speed.press('End');
-  await expect(paths).toHaveCount(84);
+  await expect(page.getByRole('slider')).toHaveCount(0);
+  const markers = panel.locator('.bank-motion path');
+  await expect(markers).toHaveCount(89);
+  await expect(markers.first()).toBeHidden();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(markers.first()).toBeVisible();
+  await expect(markers.first()).toHaveAttribute('stroke', 'black');
+  await expect(markers.first()).toHaveCSS('fill', 'rgb(236, 66, 1)');
+  await expect(markers.first()).not.toHaveAttribute('transform', 'translate(0 0) rotate(0)');
   const download = page.waitForEvent('download');
   await page.getByRole('link', { name: /Download models/ }).click();
   const file = await download;
@@ -33,7 +42,7 @@ for (const viewport of [
     await page.setViewportSize(viewport);
     await page.goto('/#dictionary');
     await expect(page.locator('.bank-plot')).toBeInViewport();
-    await expect(page.getByRole('slider', { name: 'Initial speed' })).toBeInViewport();
+    await expect(page.locator('.bank-plot figcaption')).toBeInViewport();
     await expect(page.locator('.story-next')).toHaveAttribute('href', '#journey');
     const chart = page.locator('.dictionary-coverage');
     await expect(chart).toContainText('2 m limit');
@@ -45,8 +54,8 @@ for (const viewport of [
     await expect(chart.locator('circle')).toHaveCount(16);
     await expect(chart.locator('circle title').first()).toHaveText('4×1 · Lane keeping 54.8%');
     await expect(chart.locator('circle title').last()).toHaveText('64×8 · Lane changes 97.5%');
-    await expect(page.getByRole('slider')).toHaveCount(1);
+    await expect(page.getByRole('slider')).toHaveCount(0);
     await expect(chart.getByRole('link', { name: /Download models/ })).toBeInViewport();
-    await expect(page.locator('.bank-plot polyline')).toHaveCount(84);
+    await expect(page.locator('.bank-plot polyline')).toHaveCount(89);
   });
 }

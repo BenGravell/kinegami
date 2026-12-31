@@ -9,7 +9,6 @@ export function carBodyCenter(x, y, heading) {
 }
 
 // Top-down sports car, in metres relative to the body centre, with +x facing forward.
-// Shared by the Canvas scenes and the SVG rollout dictionary.
 export const carSprite = {
   body: `M -2.25 -0.45 Q -2.25 -0.9 -1.65 -0.9
     L 1.38 -0.9 C 1.93 -0.9 2.25 -0.54 2.25 0
