@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test('the dictionary samples five lateral offsets at 4 m/s', async ({ page }) => {
+test('the dictionary samples five lateral offsets at 10 m/s', async ({ page }) => {
   await page.goto('/#dictionary');
   const panel = page.locator('.primitive-panel');
   const paths = panel.locator('.bank-plot polyline');
@@ -11,7 +11,7 @@ test('the dictionary samples five lateral offsets at 4 m/s', async ({ page }) =>
     await expect(paths.filter({ hasText: `${direction}, 4 m lateral` })).toHaveCount(36);
   }
   await expect(panel.locator('.bank-plot figcaption')).toHaveCount(0);
-  await expect(panel.locator('.bank-plot svg')).toHaveAccessibleName(/from 4 m\/s/);
+  await expect(panel.locator('.bank-plot svg')).toHaveAccessibleName(/from 10 m\/s/);
   const grid = panel.locator('.bank-plot pattern');
   await expect(grid).toHaveAttribute('width', '2');
   await expect(grid).toHaveAttribute('height', '2');

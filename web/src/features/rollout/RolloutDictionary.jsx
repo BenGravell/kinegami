@@ -5,7 +5,9 @@ import { duration } from '../planner/quinticAxis.js';
 import { laneWidth } from '../planner/roadGeometry.js';
 import DictionaryCoverage from './DictionaryCoverage.jsx';
 
-const initialSpeed = 4;
+const initialSpeed = 10;
+const travelMs = duration * 1000;
+const terminalHoldMs = 1000;
 const spacing = Math.round(laneWidth / 2);
 const offsets = [0, 1, -1, 2, -2].map((step) => step * spacing);
 const paths = learnedTrajectories(initialSpeed, offsets, { checkFeasibility: false }).map(
@@ -26,7 +28,8 @@ function MovingCandidates() {
     let visible = false;
     function tick(now) {
       start ??= now;
-      const progress = ((now - start) / (duration * 1000)) % 1;
+      const elapsed = (now - start) % (travelMs + terminalHoldMs);
+      const progress = Math.min(elapsed / travelMs, 1);
       paths.forEach(({ points, headings }, index) => {
         const [x, y, angle] = trajectoryPose(points, headings, progress * (points.length - 1));
         element.children[index].setAttribute(
