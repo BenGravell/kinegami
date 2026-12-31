@@ -50,7 +50,7 @@ export default function TrajectoryFigure({ scene }) {
   const { path, coefficients, times, values = coefficients } = fits[key];
   const { counts, jerkCounts } = metrics[key];
   const transition = useFitTransition(scene.id, {
-    terms: values.length,
+    terms: times ? storedPoints.length : values.length,
     ...metrics[key],
   });
 

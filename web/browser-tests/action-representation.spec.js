@@ -193,3 +193,20 @@ test('detail pages roll metrics and morph all three plots together', async ({ pa
   await page.clock.runFor(900);
   await expect(metric).toHaveText('1.38 cm');
 });
+
+test('the count stays at four between samples and cubic positions', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+  await page.goto('/#trajectory/samples');
+  const count = page.locator('.fit-metrics dd').first();
+  await expect(count).toHaveText('4');
+  for (const scene of ['cubic', 'samples']) {
+    await page.evaluate((id) => { location.hash = `#trajectory/${id}`; }, scene);
+    await expect(page.locator('.fit-scene')).toHaveAttribute('data-scene', scene);
+    for (const duration of [100, 200, 300, 300]) {
+      await page.clock.runFor(duration);
+      await expect(count).toHaveText('4');
+    }
+  }
+});

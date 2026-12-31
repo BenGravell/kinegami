@@ -2527,17 +2527,17 @@ footer a {
   inline-size: var(--spacing-10);
   block-size: var(--spacing-10);
 }
-.map-camera .map-center-button:enabled {
-  color: var(--color-text-accent);
+.map-camera .map-center-button:not(:disabled):not([aria-disabled='true']) {
+  color: var(--color-text-secondary);
   background: var(--color-background-muted);
   border-color: var(--color-border);
 }
-.map-camera .map-center-button:enabled svg {
-  stroke-width: 2.75;
-}
-.map-camera .map-center-button:disabled svg {
-  stroke: var(--color-text-disabled);
+.map-camera .map-center-button:not(:disabled):not([aria-disabled='true']) svg {
   stroke-width: 1.5;
+}
+.map-camera .map-center-button:is(:disabled, [aria-disabled='true']) svg {
+  stroke: var(--color-text-disabled);
+  stroke-width: 2.75;
 }
 .map-camera .emergency-mode[aria-pressed='true'] {
   color: var(--color-background-surface);
