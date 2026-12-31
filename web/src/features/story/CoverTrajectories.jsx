@@ -10,23 +10,24 @@ import { frames, sampleRate } from '../planner/quinticPlanner.js';
 import { duration } from '../planner/quinticAxis.js';
 import { cityRoadBorder } from '../planner/streetProfiles.js';
 import { carBodyCenter, carLength, carWidth, rearOverhang } from '../../visualization/carSprite.js';
-import { makeCandidates, makeCoverRoad, planCoverPath } from './coverRoad.js';
+import { ease } from '../../visualization/trajectoryPose.js';
+import { blendCandidates, makeCandidates, makeCoverRoad, planCoverPath } from './coverRoad.js';
 
 const width = 960;
 const height = 1040;
 const origin = [480, 900];
 const scale = 7.5;
+const roadHalfWidth = 13;
 const tourSize = 32;
 const trajectoryDuration = duration * 1000;
 
-function roadSurface({ line, halfWidth }, first, last) {
+function roadSurface({ line }, extent) {
   const path = new Path2D();
   const right = [];
-  for (let q = first; q <= last; q++) {
+  for (let q = -extent; q <= extent; q++) {
     const { x, y, sin, cos } = line(q);
-    const offset = halfWidth(q);
-    path.lineTo(x - offset * sin, y + offset * cos);
-    right.push([x + offset * sin, y - offset * cos]);
+    path.lineTo(x - roadHalfWidth * sin, y + roadHalfWidth * cos);
+    right.push([x + roadHalfWidth * sin, y - roadHalfWidth * cos]);
   }
   for (let i = right.length - 1; i >= 0; i--) path.lineTo(...right[i]);
   path.closePath();
@@ -118,7 +119,8 @@ export default function CoverTrajectories() {
     let lastTrailCapture = -Infinity;
     const particles = [];
     const candidates = makeCandidates();
-    const tour = candidates.filter(({ terminal }) => Math.abs(terminal.lateral) >= 3.4);
+    const tour = candidates.filter(({ offset }) => Math.abs(offset) >= 3.4);
+    const highlight = (cycle) => tour[Math.floor(randomUnit(cycle + 8) * tour.length)];
     const roadAt = makeCoverRoad();
     const actorSprite = makeActorSprite(colors);
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -129,7 +131,6 @@ export default function CoverTrajectories() {
       const h = surface.clientHeight;
       if (!w || !h) return;
       const context = sceneContext;
-      const road = roadAt(time);
       const focusDuration = trajectoryDuration;
       const zoomDuration = 1200;
       const standbyDuration = 2000;
@@ -138,33 +139,32 @@ export default function CoverTrajectories() {
       // Start with a full preview of the first highlighted path.
       const sequenceTime = time + focusDuration + zoomDuration + standbyDuration;
       const phase = sequenceTime % cycleDuration;
-      const baseCycle = Math.floor(sequenceTime / cycleDuration);
+      const cycle = Math.floor(sequenceTime / cycleDuration);
       const previewStart = focusDuration + zoomDuration + standbyDuration;
       const zoomInStart = previewStart + previewDuration;
-      const cycle = baseCycle + (phase >= previewStart ? 1 : 0);
-      const ease = (value) => {
-        const t = Math.max(0, Math.min(1, value));
-        return t * t * (3 - 2 * t);
-      };
+      // Morph the road and the plan together between the end of one drive
+      // and the next preview. The preview, zoom-in and drive share one shape.
+      const blend = ease(focusDuration, previewStart, phase);
+      const road = roadAt(cycle, blend);
+      const candidate = blendCandidates(highlight(cycle), highlight(cycle + 1), blend);
+      const pose = planCoverPath(road, candidate);
+      const points = Array.from({ length: frames }, (_, i) => pose(i / sampleRate));
       const emphasis = motion.matches
         ? 0
         : phase < focusDuration
           ? 1
           : phase < focusDuration + zoomDuration
-            ? 1 - ease((phase - focusDuration) / zoomDuration)
+            ? 1 - ease(focusDuration, focusDuration + zoomDuration, phase)
             : phase < zoomInStart
               ? 0
-              : ease((phase - zoomInStart) / zoomDuration);
+              : ease(zoomInStart, cycleDuration, phase);
       const highlightOpacity = motion.matches
         ? 0
         : phase >= previewStart && phase < zoomInStart
-          ? ease((phase - previewStart) / previewDuration)
+          ? ease(previewStart, zoomInStart, phase)
           : phase >= zoomInStart
             ? 1
             : emphasis;
-      const index = Math.floor(randomUnit(cycle + 7) * tour.length);
-      const pose = planCoverPath(road, tour[index]);
-      const points = Array.from({ length: frames }, (_, i) => pose(i / sampleRate));
       context.clearRect(0, 0, width, height);
       marksContext.clearRect(0, 0, width, height);
       drawParticles(marksContext, road, candidates, time, particles, actorSprite);
@@ -224,9 +224,9 @@ export default function CoverTrajectories() {
       const lensX = w / 2 + (focusX - centerX) * factor;
       const lensY = h / 2 + (focusY - centerY) * factor;
       const radius = 105 * emphasis * fit;
-      // Extend the pavement past the viewport even when the canvas is letterboxed.
-      const extent = Math.ceil(h / (factor * scale)) + 16;
-      const pavement = roadSurface(road, Math.floor(x) - extent, Math.ceil(x) + extent);
+      // Use the full view's bounds so the sampled stations stay fixed during zooms.
+      const extent = Math.ceil(h / (fit * scale)) + 16;
+      const pavement = roadSurface(road, extent);
       function paintScene(magnification, blur) {
         const size = factor * magnification;
         const x = lensX - focusX * size;

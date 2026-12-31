@@ -57,7 +57,20 @@ test('move from position samples through the three fits in one chapter', async (
     await expect(demo.locator('.fit-error dd')).toHaveText('7.02 cm');
     await expect(demo.locator('.fit-jerk dd')).toContainText('m/s³');
     await expect(demo.locator('.fit-distribution rect')).toHaveCount(16);
-    await expect(demo.locator('.fit-payload rect')).toHaveCount(256);
+    const points = demo.getByRole('region', { name: 'Stored sample points (m)' });
+    await expect(points).toBeInViewport();
+    await expect(points.getByRole('list', { name: 'Forward' }).locator('li')).toHaveText([
+      '+11.72',
+      '+22.20',
+      '+33.23',
+      '+43.70',
+    ]);
+    await expect(points.getByRole('list', { name: 'Lateral' }).locator('li')).toHaveText([
+      '+0.04',
+      '+0.77',
+      '+1.79',
+      '+2.17',
+    ]);
     for (const chart of await demo.locator('.fit-histogram svg').all()) {
       await expect(chart).toBeInViewport();
     }

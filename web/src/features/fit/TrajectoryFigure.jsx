@@ -8,8 +8,13 @@ const { example, rate, metrics } = report;
 const referencePath = example.path;
 const seconds = (referencePath.length - 1) / rate;
 const samples = samplePairs(referencePath, 5);
+// The starting position is known. Group the four stored points by axis.
+const storedPoints = samples.knots.slice(1);
 const fits = {
-  samples: { ...samples, coefficients: samples.knots.slice(1).flat() },
+  samples: {
+    ...samples,
+    values: [0, 1].flatMap((axis) => storedPoints.map((point) => point[axis])),
+  },
   3: fitPosition(example, rate, 3),
   5: fitPosition(example, rate, 5),
   21: fitPosition(example, rate, 21),
@@ -42,13 +47,12 @@ const plots = Object.fromEntries(
 
 export default function TrajectoryFigure({ scene }) {
   const key = scene.degree ?? 'samples';
-  const { path, coefficients, times } = fits[key];
+  const { path, coefficients, times, values = coefficients } = fits[key];
   const { counts, jerkCounts } = metrics[key];
   const transition = useFitTransition(scene.id, {
-    terms: coefficients.length,
+    terms: values.length,
     ...metrics[key],
   });
-  const showPayload = scene.showPayload;
 
   return (
     <FitScene
@@ -60,12 +64,9 @@ export default function TrajectoryFigure({ scene }) {
       path={path}
       pathBounds={plots[key].pathBounds}
       samples={times}
-      metricLabel={
-        showPayload ? (times ? '5 positions' : '8 free coefficients') : 'Free coefficients'
-      }
-      metric={showPayload ? '32 bytes' : Math.round(transition.terms)}
-      payload={showPayload ? coefficients : undefined}
-      coefficients={showPayload ? undefined : coefficients}
+      metricLabel={times ? '5 positions' : 'Free coefficients'}
+      metric={times ? '32 bytes' : Math.round(transition.terms)}
+      values={values}
       progress={transition.progress}
       error={transition.error}
       jerk={transition.jerk}

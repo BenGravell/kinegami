@@ -1,7 +1,6 @@
 export const trajectoryBeats = [
   {
     id: 'samples',
-    showPayload: true,
     model: 'Position Samples',
     title: 'Lose-Lose',
     introduction:

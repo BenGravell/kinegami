@@ -3,36 +3,10 @@ import FitPlot from './FitPlot.jsx';
 import ActionPlot from './ActionPlot.jsx';
 import { Grid, GridSpan } from '@astryxdesign/core/Grid';
 
-function PayloadBits({ payload }) {
-  // Store each float in big-endian byte order, most significant bit first.
-  const bytes = new DataView(new ArrayBuffer(payload.length * Float32Array.BYTES_PER_ELEMENT));
-  payload.forEach((value, i) => bytes.setFloat32(i * Float32Array.BYTES_PER_ELEMENT, value));
-  const bits = Array.from(
-    { length: bytes.byteLength * 8 },
-    (_, i) => (bytes.getUint8(Math.floor(i / 8)) >> (7 - (i % 8))) & 1,
-  );
-  return (
-    <figure className="fit-payload">
-      <figcaption>Payload bits</figcaption>
-      <svg
-        viewBox="0 0 16 16"
-        preserveAspectRatio="xMinYMid meet"
-        shapeRendering="geometricPrecision"
-        role="img"
-        aria-label="256 payload bits in a 16 by 16 grid. Black is one, white is zero. IEEE 754 binary32, most significant bit first."
-      >
-        {bits.map((bit, i) => (
-          <rect key={i} x={i % 16} y={Math.floor(i / 16)} width="1" height="1" data-bit={bit} />
-        ))}
-      </svg>
-    </figure>
-  );
-}
-
-function Coefficients({ values }) {
+function AxisValues({ values, label }) {
   const terms = values.length / 2;
   return (
-    <section className="fit-coefficients" aria-label="Coefficient values">
+    <section className="fit-coefficients" aria-label={label}>
       {['Forward', 'Lateral'].map((channel, index) => (
         <figure key={channel}>
           <figcaption>{channel}</figcaption>
@@ -100,8 +74,7 @@ export default function FitScene({
   samples,
   metricLabel,
   metric,
-  coefficients,
-  payload,
+  values,
   error,
   jerk,
   counts,
@@ -167,14 +140,11 @@ export default function FitScene({
           <dd>{jerk.toFixed(2)} m/s³</dd>
         </section>
       </dl>
-      <section
-        className="fit-histogram"
-        aria-label={
-          payload ? 'Payload and distributions across windows' : 'Distribution across windows'
-        }
-      >
-        {coefficients && <Coefficients values={coefficients} />}
-        {payload && <PayloadBits payload={payload} />}
+      <section className="fit-histogram" aria-label="Model values and distributions across windows">
+        <AxisValues
+          values={values}
+          label={samples ? 'Stored sample points (m)' : 'Coefficient values'}
+        />
         <Distribution
           max={histogram.windows}
           counts={counts}
