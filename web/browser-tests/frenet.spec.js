@@ -99,6 +99,6 @@ test('both parameter grids support free points, edge drags and origin landmarks'
     await expect(readout).toHaveText(i === 3 ? '6, 6' : '6, 0.6');
     await expect(grid.getByRole('button')).toHaveCount(i === 3 ? 4 : 5);
     await grid.locator(i === 3 ? '[data-label="C"]' : '[data-label="1"]').click();
-    await expect(readout).toHaveText(i === 3 ? '-4.338, -1.387' : '4, 0.46');
+    await expect(readout).toHaveText(i === 3 ? '-5.722, -1.376' : '4, 0.46');
   }
 });

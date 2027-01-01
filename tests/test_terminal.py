@@ -14,6 +14,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from data.models.trajectory_decoder import (
+    DURATION,
     compose_trajectories,
     decode_lateral,
     decode_station,
@@ -23,7 +24,7 @@ from data.models.trajectory_decoder import (
 )
 from scripts import stream_terminal
 from scripts.download_corpus import download
-from scripts.learn_terminal import SHAPES, U, coverage, road_windows
+from scripts.learn_terminal import SHAPES, U, coverage, road_windows, station_features
 from scripts.pack_terminal import pack
 from scripts.stream_terminal import eligible, shard
 
@@ -64,6 +65,24 @@ def lane(k):
 
 
 class TerminalTests(unittest.TestCase):
+    def test_station_features_preserve_weighted_curve_distances(self):
+        offsets = np.array([[0, 0], [3, 0], [0, -2], [-4, 1.5]])
+        features = station_features(offsets)
+        self.assertEqual(features.shape, offsets.shape)
+        station = decode_station(offsets, initial_speed=10)
+        time = U * DURATION
+        # Differentiate the decoded quintics independently of the training basis.
+        velocity = np.array(
+            [np.polynomial.Polynomial.fit(time, row, 5).deriv()(time) for row in station]
+        )
+        for i in range(len(offsets)):
+            expected = (station - station[i]) ** 2 + 3 * DURATION**2 / 20 * (
+                velocity - velocity[i]
+            ) ** 2
+            np.testing.assert_allclose(
+                ((features - features[i]) ** 2).sum(axis=1), expected.sum(axis=1)
+            )
+
     def test_download_matches_chart_and_planner(self):
         features = Path(__file__).resolve().parents[1] / "web/src/features"
         rollout = features / "rollout"

@@ -55,7 +55,7 @@ const frenetExplanations = [
 const dictionaryExplanations = [
   {
     title: 'Building the dictionary',
-    text: 'Station measures distance along the road. K-means learns station offsets from the drives. Each offset pairs a speed change with a distance residual relative to constant acceleration.',
+    text: 'Station measures distance along the road. K-means groups drives by station and speed over time. Each offset pairs a speed change with a distance residual relative to constant acceleration.',
   },
   {
     title: 'Lateral skews',

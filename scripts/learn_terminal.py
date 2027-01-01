@@ -121,6 +121,17 @@ def road_windows(raw, tracks):
             )
 
 
+def station_features(offsets):
+    """Preserve joint station and speed distances in two coordinates."""
+    station = decode_station(np.eye(2), initial_speed=0)
+    # Time derivatives of the two quintic station bases, with u = t / T.
+    velocity = np.array([U**2 * (3 - 2 * U), 30 * U**2 * (1 - U) ** 2 / DURATION])
+    # Equate integrated squared position and speed contributions for constant acceleration.
+    tau = DURATION * np.sqrt(3 / 20)
+    basis = np.hstack((station, tau * velocity))
+    return offsets @ np.linalg.qr(basis.T)[1].T
+
+
 def cluster(samples, features, count):
     # Deterministic farthest-first seeding followed by Lloyd updates.
     def distances(center):
@@ -237,9 +248,7 @@ def learn(path, coverage_path=None, bundle_path=None, dictionaries_path=None):
         [table[n].to_numpy() for n in ("delta_v", "residual", "skew")]
     ).astype(float)
     train = samples[~holdout, :2]
-    # QR preserves station curve distances in two coordinates.
-    basis = decode_station(np.eye(2), initial_speed=0)
-    features = train @ np.linalg.qr(basis.T)[1].T
+    features = station_features(train)
     sizes = SIZES if any((coverage_path, bundle_path, dictionaries_path)) else (DEFAULT_SIZE,)
     station_models = {}
     for size in sizes:

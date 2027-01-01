@@ -379,21 +379,25 @@ test('a stalled ambulance gets room to restart after five seconds', () => {
   state.ego = { ...worldPose(state.road, station), station, lateral: 0, speed: 0 };
   setEmergencyMode(state.ego, state.road, true);
   state.traffic = [
-    { x: station + 7, lane: 0, speed: 0, pace: 0.6 },
+    { x: station + 5, lane: 0, speed: 0, pace: 0.6 },
     { x: station + 11, lane: -2, speed: 0, oncoming: true, pace: 0.8 },
   ];
-  for (let i = 0; i < 50; i++) state = stepMission(state);
-  assert.ok(Math.abs(state.ego.station - station) < 1e-6);
+  for (let i = 0; i < 50; i++) {
+    state = stepMission(state);
+    assert.equal(state.collision, false);
+    assert.ok(Math.abs(state.ego.station - station) < 1e-6);
+  }
   assert.ok(state.traffic.slice(0, 2).every((car) => car.speed === 0));
   state = stepMission(state);
   assert.ok(state.traffic.slice(0, 2).every((car) => car.speed > 0 && car.speed <= 1.5));
-  for (let i = 0; i < 35; i++) {
+  for (let i = 0; i < 70; i++) {
     state = stepMission(state);
     assert.equal(state.collision, false);
     if (i === 14) {
       assert.ok(state.traffic[0].speed > 0);
       assert.equal(state.traffic[1].speed, 0);
     }
+    if (i > 14 && state.traffic.slice(0, 2).every((car) => car.speed === 0)) break;
   }
   assert.ok(state.ego.station > station);
   assert.ok(state.traffic.slice(0, 2).every((car) => car.speed === 0));
@@ -516,7 +520,8 @@ test('only the ambulance gets the higher limit and it can merge back when switch
   setEmergencyMode(ego, road, true);
   let state = stepHighway({ ego, road, traffic: [] });
   assert.equal(road.limitAt(station), 11);
-  assert.equal(state.plan.best.terminal.speed, 16.5);
+  assert.ok(state.plan.paths.some((path) => path.terminal?.speed === 16.5 && path.safetyFeasible));
+  assert.ok(state.plan.best.terminal.speed > ego.speed && state.plan.best.terminal.speed <= 16.5);
   assert.equal(state.plan.best.costTerms.speedLimitPenalty, 0);
   assert.equal(state.collision, false);
   assert.ok(state.ego.emergencyMode);

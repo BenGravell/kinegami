@@ -56,11 +56,13 @@ test('passing uses early skew with a clear lane and waits for a car alongside', 
       if (i === 30) assert.equal(state.ego.y < 0, !blocked);
       const feasible = state.plan.paths.filter((path) => path.safetyFeasible);
       assert.equal(best.score, Math.max(...feasible.map((path) => path.score)));
-      if (best.brake) {
-        brakeBeatQuintic ||= feasible.some(
-          (path) => path.constantAcceleration === null && path.score < best.score,
-        );
-        near(state.ego.speed, Math.max(0, before.speed - best.brake / sampleRate));
+      if (best.constantAcceleration !== null) {
+        if (best.brake) {
+          brakeBeatQuintic ||= feasible.some(
+            (path) => path.constantAcceleration === null && path.score < best.score,
+          );
+        }
+        near(state.ego.speed, Math.max(0, before.speed + best.constantAcceleration / sampleRate));
         continue;
       }
       const y = axis(
