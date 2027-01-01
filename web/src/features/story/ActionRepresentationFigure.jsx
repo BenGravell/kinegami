@@ -330,9 +330,9 @@ export default function ActionRepresentationFigure({ children, playing }) {
         {children}
         <p>
           What if we knew what the driver did? A minimal kinematic model captures the essence of how
-          cars drive. The state is the position (x, y) at the midpoint of the rear axle, the angle
-          (theta) the body forward direction makes with the x-axis, and the signed speed (v) in the
-          body forward direction.
+          cars drive. The state is the position (<var>x</var>, <var>y</var>) at the midpoint of the
+          rear axle, the angle (<var>θ</var>) the body forward direction makes with the <var>x</var>
+          -axis, and the signed speed (<var>v</var>) in the body forward direction.
         </p>
       </header>
       <section className="story-evidence" aria-label="Trajectory representation interactive figure">

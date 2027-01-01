@@ -1495,11 +1495,13 @@ footer a {
   white-space: nowrap;
   line-height: 1.25;
 }
+.drive-reading var,
+.story-action-representation .story-intro var {
+  font-family: Cambria, Georgia, serif;
+  font-style: italic;
+}
 .drive-reading var {
-  font:
-    italic 1.45em Cambria,
-    Georgia,
-    serif;
+  font-size: 1.45em;
   margin-right: 0.15em;
 }
 .drive-reading strong {
