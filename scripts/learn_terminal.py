@@ -11,7 +11,6 @@ from data.models.trajectory_decoder import (
     DURATION,
     LANE_WIDTH,
     U,
-    decode_lateral,
     decode_station,
     decode_trajectories,
 )
@@ -184,11 +183,8 @@ def coverage(actual, candidates, thresholds):
 
 
 def fit_lateral_skews(shifts, count):
-    """Learn evenly spaced quantiles, preserving the planner's zero middle skew."""
-    skews = np.quantile(shifts, np.arange(1, count + 1) / (count + 1)).round(3)
-    if count == 3:
-        skews[1] = 0.0
-    return skews
+    """Learn evenly spaced quantiles of the fitted lateral skews."""
+    return np.quantile(shifts, np.arange(1, count + 1) / (count + 1)).round(3)
 
 
 def coverage_by_size(windows, models):
@@ -199,7 +195,7 @@ def coverage_by_size(windows, models):
     return {"windows": len(windows), "matches": matches}
 
 
-def export_bundle(path, station_models, lateral_models, centers, chart, metrics):
+def export_bundle(path, station_models, lateral_models, chart, metrics):
     schema = {
         "version": 1,
         "station_sizes": list(station_models),
@@ -219,14 +215,12 @@ def export_bundle(path, station_models, lateral_models, centers, chart, metrics)
         "holdout": "First eight hex digits of slice_id modulo 5 equal zero",
         "training_windows": metrics["train"],
         "training_lane_changes": metrics["train_shifts"],
-        "lateral_comparison": "lateral/kmeans-3.json",
         "coverage": chart,
     }
     files = {"schema.json": schema, "metadata.json": metadata}
     for family, models in [("station", station_models), ("lateral", lateral_models)]:
         for size, model in models.items():
             files[f"{family}/dictionary-{size}.json"] = model.tolist()
-    files["lateral/kmeans-3.json"] = centers.tolist()
     contents = {
         name: json.dumps(value, indent=2, allow_nan=False) + "\n" for name, value in files.items()
     }
@@ -255,7 +249,6 @@ def learn(path, coverage_path=None, bundle_path=None, dictionaries_path=None):
         print(f"Fitting {size} station offsets", flush=True)
         station_models[size] = cluster(train, features, size).round(3)
     shifts = samples[~holdout & change, 2]
-    centers = np.sort(cluster(shifts, decode_lateral(shifts), 3)).round(3)
     counts = range(1, len(SIZES) + 1) if sizes == SIZES else (3,)
     lateral_models = {count: fit_lateral_skews(shifts, count) for count in counts}
     speeds = station_models[DEFAULT_SIZE]
@@ -273,13 +266,7 @@ def learn(path, coverage_path=None, bundle_path=None, dictionaries_path=None):
     )
     moving = change[holdout]
     metrics["keeping"] = evaluate(actual[~moving], speeds, None)
-    for name, options in [
-        ("neutral", [0]),
-        ("manual", [-0.5, 0, 0.5]),
-        ("centers", centers),
-        ("learned", skews),
-    ]:
-        metrics[name] = evaluate(actual[moving], speeds, options)
+    metrics["learned"] = evaluate(actual[moving], speeds, skews)
     changes = list(zip(station_models.values(), lateral_models.values(), strict=True))
     if dictionaries_path is not None:
         dictionaries = [
@@ -300,7 +287,7 @@ def learn(path, coverage_path=None, bundle_path=None, dictionaries_path=None):
         if coverage_path is not None:
             coverage_path.write_text(json.dumps(chart, indent=2) + "\n")
         if bundle_path is not None:
-            export_bundle(bundle_path, station_models, lateral_models, centers, chart, metrics)
+            export_bundle(bundle_path, station_models, lateral_models, chart, metrics)
     return result, metrics
 
 

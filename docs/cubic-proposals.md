@@ -91,19 +91,7 @@ Keep longitudinal time unwarped. Each learned pair selects a speed change and di
 
 The original 1,000-scene pilot found 76 training shifts and 18 evaluation shifts. The full extraction applied the shared track-quality checks and six-window grid to all 199,908 AV2 training scenarios. It retained 433,255 quality-checked vehicle and bus tracks. The map and motion filters retained 455,377 road-relative windows from 84,825 scenarios, including 6,824 adjacent-lane shifts on 5,091 distinct scenario/track pairs. Overlapping windows can describe the same maneuver. These shifts are geometric proxies for lane changes. Passing intent is unknown.
 
-The source-slice split reserved 90,230 windows including 1,339 shifts for evaluation. The remaining 365,147 windows including 5,485 shifts supplied 12 longitudinal centers and two lateral skews. Fit each shift by least squares over a grid from −1 to 1. Use the 25th and 75th percentiles alongside zero skew.
-
-| Skew menu | Mean best lateral RMS | Mean best joint RMS | Time to pass, 20 m gap |
-| --- | ---: | ---: | ---: |
-| Zero | .471 m | .883 m | Over 8 s |
-| Hand-picked −.5, 0, .5 | .333 m | .802 m | 4.8 s |
-| Cluster centers −.480, .099, .643 | .335 m | .803 m | — |
-| Training percentiles −.50, .14, .72 | .336 m | .803 m | 3.9 s |
-| Quartiles and zero −.22, 0, .46 | .360 m | .819 m | 5.1 s |
-
-The errors are best achievable over the candidate set on the 1,339 held-out shift windows. They assume a 3.4 m lane and zero initial acceleration and lateral velocity. The quartile menu reduces the timing extremes at a cost of 2.4 cm in mean lateral error compared with the previous percentiles.
-
-For initial gaps of 20 through 45 m at 5 m intervals, passes took 5.1, 4.1, 4.5, 5.1, 5.7 and 6.3 seconds. With an adjacent vehicle initially alongside at 18 m/s, the 20 m crossing moved from 2.1 to 3.2 seconds. No collisions occurred in these short runs.
+The source-slice split reserved 90,230 windows including 1,339 shifts for evaluation. The remaining 365,147 windows including 5,485 shifts supplied 12 longitudinal centers and the lateral skew distribution. Fit each shift by least squares over a grid from −1 to 1. The default three skews are the 25th, 50th and 75th percentiles; zero is not required.
 
 See [data sources](data_sources.md#road-relative-terminal-state-corpus) for extraction and verification. To refit from the local packed Parquet and evaluate the simulator, run
 

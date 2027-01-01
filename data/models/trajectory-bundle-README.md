@@ -37,7 +37,7 @@ The last axis contains station relative to the start, s, and lateral offset, d, 
 
 With starting speed v, the final speed is v plus the learned change. The final station is five times the mean of the two speeds plus the residual. The quintic has zero acceleration at both ends. The default decoder reproduces the curves used for coverage. Set `clamp_speed=True` to floor terminal speed at zero as the planner does. The decoder returns all curves before vehicle, road and traffic checks.
 
-**Lateral skews.** Each shift is fitted independently to estimate its skew. Positive skew advances the shift and negative skew delays it. The lateral quintic starts and ends with zero velocity and acceleration. The requested displacement sets its amplitude. For K lateral skews we use quantiles i/(K + 1) for i = 1 through K of the fitted training skews. The model with three skews uses the lower quartile, zero and upper quartile. The additional `lateral/kmeans-3.json` contains three skews learned by clustering lateral curves. Pass its JSON array to `decode_lateral` in place of the quantile skews.
+**Lateral skews.** Each shift is fitted independently to estimate its skew. Positive skew advances the shift and negative skew delays it. The lateral quintic starts and ends with zero velocity and acceleration. The requested displacement sets its amplitude. For K lateral skews we use quantiles i/(K + 1) for i = 1 through K of the fitted training skews. The model with three skews uses the lower quartile, median and upper quartile.
 
 ## Coverage
 

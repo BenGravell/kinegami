@@ -24,9 +24,24 @@ from data.models.trajectory_decoder import (
 )
 from scripts import stream_terminal
 from scripts.download_corpus import download
-from scripts.learn_terminal import SHAPES, U, coverage, road_windows, station_features
+from scripts.learn_terminal import (
+    SHAPES,
+    U,
+    coverage,
+    fit_lateral_skews,
+    road_windows,
+    station_features,
+)
 from scripts.pack_terminal import pack
 from scripts.stream_terminal import eligible, shard
+
+
+class LateralFitTest(unittest.TestCase):
+    def test_three_skews_use_the_training_median(self):
+        np.testing.assert_array_equal(
+            fit_lateral_skews(np.array([-0.4, 0.1, 0.2, 0.3, 0.6]), 3),
+            [0.1, 0.2, 0.3],
+        )
 
 
 def sample(missing=False):
