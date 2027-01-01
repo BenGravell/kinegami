@@ -2219,6 +2219,8 @@ footer a {
 }
 
 .highway-scene-button {
+  inline-size: var(--spacing-10);
+  block-size: var(--spacing-10);
   background: var(--color-background-surface);
   color: var(--color-text-primary);
   border: var(--border-width) solid currentColor;
@@ -2279,8 +2281,6 @@ footer a {
   .highway-metrics-trigger {
     display: inline-flex;
     position: absolute;
-    block-size: var(--spacing-10);
-    inline-size: var(--spacing-10);
     inset-inline-end: var(--spacing-2);
     inset-block-end: var(--spacing-2);
   }
@@ -2538,10 +2538,6 @@ footer a {
   inset: auto auto var(--spacing-2) var(--spacing-2);
   display: flex;
   gap: var(--spacing-1);
-}
-.map-camera > button {
-  inline-size: var(--spacing-10);
-  block-size: var(--spacing-10);
 }
 .map-camera .map-center-button:is(:disabled, [aria-disabled='true']) {
   opacity: 1;
