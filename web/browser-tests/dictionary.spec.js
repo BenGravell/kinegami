@@ -1,24 +1,22 @@
 import { test, expect } from '@playwright/test';
 
-test('the dictionary samples five lateral offsets at 10 m/s', async ({ page }) => {
+test('the dictionary shows straight paths and left turns at 10 m/s', async ({ page }) => {
   await page.goto('/#dictionary');
   const panel = page.locator('.primitive-panel');
   const paths = panel.locator('.bank-plot polyline');
-  await expect(paths).toHaveCount(156);
+  await expect(paths).toHaveCount(84);
   await expect(paths.filter({ hasText: 'Straight' })).toHaveCount(12);
-  for (const direction of ['Left', 'Right']) {
-    await expect(paths.filter({ hasText: `${direction}, 2 m lateral` })).toHaveCount(36);
-    await expect(paths.filter({ hasText: `${direction}, 4 m lateral` })).toHaveCount(36);
-  }
+  await expect(paths.filter({ hasText: 'Left, 2 m lateral' })).toHaveCount(36);
+  await expect(paths.filter({ hasText: 'Left, 4 m lateral' })).toHaveCount(36);
   await expect(panel.locator('.bank-plot figcaption')).toHaveCount(0);
   await expect(panel.locator('.bank-plot svg')).toHaveAccessibleName(/from 10 m\/s/);
   const grid = panel.locator('.bank-plot pattern');
   await expect(grid).toHaveAttribute('width', '2');
   await expect(grid).toHaveAttribute('height', '2');
   await expect(panel.locator('.timing-plot')).toHaveCount(0);
-  await expect(page.getByRole('slider')).toHaveCount(0);
+  await expect(page.getByRole('slider')).toHaveCount(1);
   const markers = panel.locator('.bank-motion path');
-  await expect(markers).toHaveCount(156);
+  await expect(markers).toHaveCount(84);
   await expect(markers.first()).toBeHidden();
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect(markers.first()).toBeVisible();
@@ -30,6 +28,35 @@ test('the dictionary samples five lateral offsets at 10 m/s', async ({ page }) =
   const file = await download;
   expect(file.suggestedFilename()).toBe('trajectory-dictionaries.zip');
   expect(await file.failure()).toBeNull();
+});
+
+test('dragging the scanline and using the keyboard change the dictionary together', async ({
+  page,
+}) => {
+  await page.goto('/#dictionary');
+  const slider = page.getByRole('slider', { name: 'Dictionary size' });
+  const paths = page.locator('.bank-plot polyline');
+  const scanline = slider.locator('line[stroke-width="2.5"]');
+  const handle = slider.locator('rect');
+  const start = await handle.boundingBox();
+  const target = await slider.locator('circle').first().boundingBox();
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(target.x + target.width / 2, start.y + start.height / 2);
+  await page.mouse.up();
+  await expect(slider).toHaveAttribute('aria-valuetext', '4 station offsets × 1 lateral skews');
+  await expect(scanline).toHaveAttribute('x1', '58');
+  await expect(paths).toHaveCount(12);
+  await expect(page.locator('.dictionary-coverage')).toContainText('48,716 of 88,891');
+  await slider.press('ArrowRight');
+  await expect(paths).toHaveCount(40);
+  await slider.press('End');
+  await expect(scanline).toHaveAttribute('x1', '476');
+  await expect(paths).toHaveCount(1088);
+  await expect(page.locator('.bank-motion path')).toHaveCount(1088);
+  await expect(page.locator('.dictionary-coverage')).toContainText('1,305 of 1,339');
+  await slider.press('Home');
+  await expect(paths).toHaveCount(12);
 });
 
 for (const viewport of [
@@ -57,9 +84,9 @@ for (const viewport of [
     await expect(chart.locator('circle')).toHaveCount(16);
     await expect(chart.locator('circle title').first()).toHaveText('4×1 · Lane keeping 54.8%');
     await expect(chart.locator('circle title').last()).toHaveText('64×8 · Lane changes 97.5%');
-    await expect(page.getByRole('slider')).toHaveCount(0);
+    await expect(chart.getByRole('slider')).toHaveAttribute('aria-valuenow', '2');
     await expect(chart.getByRole('link', { name: /Download models/ })).toBeInViewport({ ratio: 1 });
-    await expect(page.locator('.bank-plot polyline')).toHaveCount(156);
+    await expect(page.locator('.bank-plot polyline')).toHaveCount(84);
     await page.evaluate(() => document.fonts.ready);
     const overflow = await page
       .locator('.story, .story-contents, .story-intro, .story-evidence, .dictionary-coverage dl')

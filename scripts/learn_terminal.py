@@ -228,7 +228,7 @@ def export_bundle(path, station_models, lateral_models, centers, chart, metrics)
             archive.writestr(ZipInfo(name), text, compress_type=ZIP_DEFLATED)
 
 
-def learn(path, coverage_path=None, bundle_path=None):
+def learn(path, coverage_path=None, bundle_path=None, dictionaries_path=None):
     table = pq.read_table(path)
     # All overlapping tracks and scenarios in the same AV2 source slice stay together.
     holdout = np.array([int(key[:8], 16) % 5 == 0 for key in table["slice_id"].to_pylist()])
@@ -240,7 +240,7 @@ def learn(path, coverage_path=None, bundle_path=None):
     # QR preserves station curve distances in two coordinates.
     basis = decode_station(np.eye(2), initial_speed=0)
     features = train @ np.linalg.qr(basis.T)[1].T
-    sizes = SIZES if coverage_path is not None or bundle_path is not None else (DEFAULT_SIZE,)
+    sizes = SIZES if any((coverage_path, bundle_path, dictionaries_path)) else (DEFAULT_SIZE,)
     station_models = {}
     for size in sizes:
         print(f"Fitting {size} station offsets", flush=True)
@@ -271,9 +271,15 @@ def learn(path, coverage_path=None, bundle_path=None):
         ("learned", skews),
     ]:
         metrics[name] = evaluate(actual[moving], speeds, options)
+    changes = list(zip(station_models.values(), lateral_models.values(), strict=True))
+    if dictionaries_path is not None:
+        dictionaries = [
+            {"longitudinal": station.tolist(), "skew": lateral.tolist()}
+            for station, lateral in changes
+        ]
+        dictionaries_path.write_text(json.dumps(dictionaries, indent=2) + "\n")
     if coverage_path is not None or bundle_path is not None:
         straight = [(rows, None) for rows in station_models.values()]
-        changes = zip(station_models.values(), lateral_models.values(), strict=True)
         chart = {
             "threshold_m": THRESHOLD_M,
             "default_size": DEFAULT_SIZE,
@@ -303,8 +309,11 @@ if __name__ == "__main__":
     parser.add_argument(
         "--bundle", type=Path, default=Path("web/src/features/rollout/trajectory-dictionaries.zip")
     )
+    parser.add_argument(
+        "--dictionaries", type=Path, default=Path("web/src/features/rollout/dictionaries.json")
+    )
     args = parser.parse_args()
-    bank, metrics = learn(args.corpus, args.coverage, args.bundle)
+    bank, metrics = learn(args.corpus, args.coverage, args.bundle, args.dictionaries)
     print(json.dumps(metrics, indent=2))
     print(bank)
     pairs = ",\n".join("    " + json.dumps(pair, allow_nan=False) for pair in bank["longitudinal"])

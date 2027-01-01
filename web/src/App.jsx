@@ -43,7 +43,7 @@ const dictionaryExplanations = [
   },
   {
     title: 'Lateral skews',
-    text: 'We learn lateral skews separately from recorded lane changes. Positive skew advances the shift and negative skew delays it. The planner combines 12 station offsets with 3 lateral skews for 36 paths in each direction.',
+    text: 'We learn lateral skews separately from recorded lane changes. Positive skew advances the shift and negative skew delays it. Drag the scanline to see how each dictionary combines station offsets and skews for left turns.',
   },
   {
     title: 'Measuring coverage',

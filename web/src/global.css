@@ -184,6 +184,15 @@ footer a {
   min-height: 0;
   fill: var(--color-text-secondary);
   font-size: var(--font-size-base);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.dictionary-coverage > svg:active {
+  cursor: grabbing;
+}
+.dictionary-coverage > svg:focus-visible {
+  outline: var(--border-width) solid var(--color-border-emphasized);
 }
 .dictionary-coverage dt {
   display: flex;

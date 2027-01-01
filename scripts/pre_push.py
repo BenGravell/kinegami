@@ -22,6 +22,7 @@ TESTS = [
     "data/models/*.json",
     "web/src/assets/story-raster.json",
     "web/src/features/planner/terminalStates.json",
+    "web/src/features/rollout/dictionaries.json",
     "web/src/features/rollout/terminalCoverage.json",
     "web/src/features/rollout/trajectory-dictionaries.zip",
 ]

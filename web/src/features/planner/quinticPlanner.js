@@ -113,17 +113,10 @@ function* lateralTargets(
 
 // The story shows the learned entries on a straight reference, with a
 // full set of timings for each requested lateral displacement.
-export function learnedTrajectories(speed, offsets, { checkFeasibility = true } = {}) {
+export function learnedTrajectories(speed, offsets, options = {}) {
   const ego = { x: 0, y: 0, heading: 0, speed };
   const targets = offsets.map((target) => ({ target, offset: 0 }));
-  return generateProposals(
-    ego,
-    { straight: true },
-    { roadCenter: () => 0 },
-    targets,
-    [],
-    checkFeasibility,
-  )
+  return generateProposals(ego, { straight: true }, { roadCenter: () => 0 }, targets, [], options)
     .map(({ path }) => path())
     .filter(Boolean);
 }
@@ -241,7 +234,14 @@ function checkReturn(road, line, geometry, { q, d, slope, second, speed, x, y })
   return false;
 }
 
-function generateProposals(ego, road, geometry, targets, lanes, checkFeasibility = true) {
+function generateProposals(
+  ego,
+  road,
+  geometry,
+  targets,
+  lanes,
+  { checkFeasibility = true, dictionary = terminalStates } = {},
+) {
   const mapped = !!road?.samples;
   const station = ego.station ?? ego.x;
   const line = referenceLine(road, geometry);
@@ -267,12 +267,12 @@ function generateProposals(ego, road, geometry, targets, lanes, checkFeasibility
   const anchors = lanes.length
     ? [...new Set([forward, limit, 0])].map((speed) => [speed - forward, 0])
     : [];
-  const proposals = [...anchors, ...terminalStates.longitudinal];
+  const proposals = [...anchors, ...dictionary.longitudinal];
   const candidates = [];
   for (const { lane, target, offset } of targets) {
     const settled =
       Math.abs(target - d0) < 1e-6 && Math.abs(lateralSpeed) < 1e-6 && Math.abs(across) < 1e-6;
-    const skews = settled ? [0] : terminalStates.skew;
+    const skews = settled ? [0] : dictionary.skew;
     for (const [index, [dv, residual]] of proposals.entries()) {
       const speed = Math.max(0, forward + dv);
       const distance = (duration * (forward + speed)) / 2 + residual;

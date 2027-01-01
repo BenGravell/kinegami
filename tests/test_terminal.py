@@ -68,6 +68,7 @@ class TerminalTests(unittest.TestCase):
         features = Path(__file__).resolve().parents[1] / "web/src/features"
         rollout = features / "rollout"
         chart = json.loads((rollout / "terminalCoverage.json").read_text())
+        dictionaries = json.loads((rollout / "dictionaries.json").read_text())
         planner = json.loads((features / "planner/terminalStates.json").read_text())
         self.assertEqual(chart["threshold_m"], 2)
         with ZipFile(rollout / "trajectory-dictionaries.zip") as archive:
@@ -78,6 +79,11 @@ class TerminalTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 archive.extractall(tmp)
                 default = schema["default"]
+                for model, size, count in zip(
+                    dictionaries, chart["sizes"], chart["timing_counts"], strict=True
+                ):
+                    np.testing.assert_array_equal(model["longitudinal"], load_station(size, tmp))
+                    np.testing.assert_array_equal(model["skew"], load_lateral(count, tmp))
                 np.testing.assert_array_equal(
                     load_station(default["station"], tmp), planner["longitudinal"]
                 )
