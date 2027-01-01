@@ -4,17 +4,19 @@ Proposal based on Kinegami at `204f907`. Package names below are illustrative.
 
 ## Migration log
 
-The [Journey repository](https://github.com/BenGravell/journey) was initialized separately. The first local extraction keeps both projects runnable during the transition.
+The [Journey migration plan](https://github.com/BenGravell/journey/blob/main/docs/migration.md) tracks ongoing simulator work. The original proposal below is historical.
 
-- [x] Copy the simulator, guide, workers, Pixi map, atlas and tests into the Journey checkout. Preserve the original implementation at Kinegami commit 204f907.
-- [x] Add a standalone React host and source entry points for the viewer, headless expert simulation and motion library. Use theme font fallbacks so the new app does not load Kinegami font files.
-- [x] Capture reference observations at ticks 1 and 12 on Stockholm legs 0 and 2, seed 23. Exercise the production build at a nested URL in Chromium.
-- [ ] Extend the reference traces to reroutes, emergency driving and the full default drive. The original ambulance test at mission.test.js line 403 fails in Kinegami because traffic does not stop simultaneously. Journey checks the individual stops and subsequent resumption without changing simulation code.
-- [x] Pin Journey 0.1.0 at commit a90f43a through its public source archive and npm integrity lock. The first production build has a 5.36 MB entry script and 4.42 MB and 4.39 MB worker scripts before compression. Investigate duplicate map data before distributing. Keep motion imports free of the atlas.
-- [x] Switch Kinegami to the package and remove its planner tree. The story imports Journey’s stylesheet from the installed archive and keeps chapter layout overrides. Vite processes worker URLs and tile globs directly. Exclude Journey from development prebundling and include Pixi for CommonJS compatibility. No separate asset plugin was needed.
-- [x] Export the training fixture to `web/src/features/rollout/terminalStates.json`. The story unit test compares it with Journey’s bundled dictionary. A changed fixture needs a corresponding Journey update.
-- [ ] Move the optional map builders out of Kinegami. For now the maintainers’ rebuild scripts target a sibling Journey checkout. Publish a CSS export so the story can drop its relative stylesheet path. Consider splitting the large archive if install time becomes a problem.
-- [ ] Expose external policy control, replay and a Gymnasium prototype. Benchmark before selecting a native implementation.
+- [x] Extract the Stockholm simulation, standalone viewer, Pixi atlas, workers, tests and lightweight motion imports.
+- [x] Replace the local planner with a source archive locked by commit and npm integrity. The first pin was a90f43a. Vite resolves worker modules and tile URLs directly.
+- [x] Export the training fixture to `web/src/features/rollout/terminalStates.json`. Both repositories compare the dictionary against Journey's motion export.
+- [x] Add external action control, deterministic replay, Gymnasium, PPO, SPO and throughput measurements in Journey.
+- [x] Transfer the atlas builders and tests, remove geospatial dependencies and consume the public `journey/viewer.css` export.
+- [x] Freeze per-tick default drive, emergency reroute and collision traces. Journey CI verifies them and checks compatibility with the story. Matching version tags trigger release automation.
+- [ ] Phase 7 in Journey will use PufferLib for a native batched simulation prototype while preserving browser compatibility and deterministic replay.
+
+## Updating the simulator
+
+Phase 6 pins Journey 0.2.0 at [e0d1f08](https://github.com/BenGravell/journey/commit/e0d1f0810a041cc55e36dd760a9abd53d7f13f26). From `web/`, run `npm install journey@https://codeload.github.com/BenGravell/journey/tar.gz/FULL_COMMIT_SHA` with the verified revision. Review the resolved archive and integrity in package-lock.json. Run `npm test`, `npm run build` and the planner browser tests before deploying. Roll back the package manifest and lock together. Versions before 0.2.0 also need the previous stylesheet import.
 
 ## Original design and future work
 

@@ -23,7 +23,7 @@
     "earcut": "^3.2.4",
     "fzstd": "0.1.1",
     "hyparquet": "1.33.2",
-    "journey": "https://codeload.github.com/BenGravell/journey/tar.gz/a90f43aaa13fda32691613bb37484b53cb5363ad",
+    "journey": "https://codeload.github.com/BenGravell/journey/tar.gz/e0d1f0810a041cc55e36dd760a9abd53d7f13f26",
     "lucide-react": "^1.82.0",
     "pixi.js": "8.24.0",
     "react": "^19.0.0",

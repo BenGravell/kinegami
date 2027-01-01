@@ -22,34 +22,10 @@ NVDB Bredd is a roadway width, sometimes a minimum or a design value. It can inc
 
 ## Rebuild
 
-Only map maintainers need a sibling Journey checkout at `../journey`. These rebuild commands write into that checkout. Install its npm dependencies first. Use the Kinegami project dev dependencies for the Python steps. The committed roads.json contains OSM widths. If regenerating that file, first run the existing city builder with the original Stockholm extract.
-
-```sh
-python -m scripts.stockholm_city .tools/city.osm.pbf --roads-only
-```
-
-For the first NVDB download put a personal [API key](https://data.trafikverket.se/oauth2/Account/register) in .tools/trafikverket.key and run the following command.
-
-```sh
-python scripts/stockholm_nvdb.py --download
-```
-
-The two raw responses are cached in .tools/nvdb. Both the key and cache are ignored by Git. Move the cache aside before requesting a fresh snapshot or changing the map bounds. To reproduce the overlay offline from the cache, omit --download. The city test checks the overlay's atlas digest so that reordering OSM ways requires regeneration.
+Journey maintains the [Stockholm atlas builders, source requirements and rebuild instructions](https://github.com/BenGravell/journey/blob/main/docs/stockholm-nvdb.md#rebuild). Update the pinned Journey archive to adopt rebuilt maps. Kinegami needs no geospatial build dependencies.
 
 ## Lane and pavement transitions
 
 Every shared OSM node has one pavement radius. Changes spread along connected roads, including short links, and ease into the adjoining widths. A grade-separated crossing without a shared node does not transfer width. The canvas draws the same tapered discs used for the vehicle footprint check. Routing retains the original OSM nodes.
 
 [Trafikverket's lane numbering](https://bransch.trafikverket.se/contentassets/50e12058cb4747ea9809b2ffa8c3dbe2/viktiga-begrepp-att-kanna-till-for-pms-systemen_justerad_pdf_2024-07-03.pdf) starts at K1 on the right and distinguishes ramp lanes. For one-way through roads, Kinegami matches continuations using heading, class and name. It keeps K1 and the other through lanes in order and opens or closes the extra lane on the left. This is a simulator assumption where lane connections are missing. A ramp branch is handled separately at a fork. Both the planner and the divider lines use a cubic transition extending 18 m on each side of the change. Junction rounding, ramp handoffs and curvature corrections can move the planner reference locally.
-
-After updating either atlas data file, run the turn audit from the repository root to regenerate the corner patches and restrictions.
-
-```sh
-node web/scripts/stockholm-corners.mjs
-```
-
-Then regenerate the transparent road tiles from the updated pavement and corner geometry. Run this from `web/` with Playwright Chromium installed.
-
-```sh
-node scripts/stockholm-roads.mjs
-```

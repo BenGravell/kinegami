@@ -8,7 +8,7 @@ Read the interactive data story at [https://bengravell.github.io/kinegami/](http
 
 ## Journey simulator
 
-The [Journey simulator](https://github.com/BenGravell/journey) ships as a pinned npm dependency. The story uses `journey/motion` for trajectory figures and lazy-loads `journey/viewer` for the Stockholm chapter. The normal setup below includes the atlas. A sibling checkout is only needed to [rebuild map data](docs/stockholm-nvdb.md#rebuild).
+The [Journey simulator](https://github.com/BenGravell/journey) ships as a pinned npm dependency. The story uses `journey/motion` for trajectory figures and lazy-loads `journey/viewer` for the Stockholm chapter. The normal setup below includes the atlas. Journey owns the [optional map rebuild tools](https://github.com/BenGravell/journey/blob/main/docs/stockholm-nvdb.md#rebuild). No sibling checkout is needed.
 
 To upgrade, replace COMMIT with a full Journey commit SHA and run these commands from `web/`.
 
