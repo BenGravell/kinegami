@@ -2571,11 +2571,13 @@ footer a {
 .frenet {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-content: space-evenly;
-  min-height: 100%;
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  height: 100%;
   margin: 0;
 }
 .frenet svg {
+  min-height: 0;
+  height: 100%;
   width: 100%;
   fill: var(--color-text-primary);
   font-size: 0.84rem;
@@ -2586,36 +2588,117 @@ footer a {
 }
 .frenet [role='button'] {
   cursor: pointer;
-  color: var(--color-fit-linear);
+  color: var(--color-text-secondary);
 }
 .frenet [aria-pressed='true'] {
   color: var(--color-story-action);
 }
-.frenet [role='button']:focus-visible circle:last-of-type {
-  stroke: var(--color-text-primary);
-  stroke-width: 3;
+.frenet [role='button']:focus {
+  outline: none;
 }
-@container (max-width: 35rem) {
+.frenet [role='button']:focus-visible circle:first-of-type {
+  stroke: var(--color-text-accent);
+  stroke-width: 2;
+}
+@container (aspect-ratio < 1/1) {
   .frenet {
-    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 0.75fr) repeat(2, minmax(0, 1fr));
   }
 }
-@container (width > 35rem) {
+.story-frenet .story-evidence {
+  container-type: size;
+  overflow: clip;
+}
+@container (aspect-ratio > 8/5) {
   .frenet {
-    height: 100%;
-    grid-template-rows: repeat(3, minmax(11rem, 1fr));
-  }
-  .frenet svg {
-    height: 100%;
-    min-height: 0;
+    grid-auto-flow: column;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
   }
 }
-.story-spread:has(.frenet) .story-prose {
-  overflow-y: auto;
+.frenet-guide {
+  display: none;
 }
-@media (max-width: 57rem), (max-height: 42rem), (max-width: 65rem) and (max-height: 48rem) {
-  .story-spread:has(.frenet) .story-prose {
-    overflow: visible;
+@media (max-width: 70rem), (height < 48rem) {
+  .story-spread.story-frenet {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
     gap: var(--spacing-1);
+    padding: 0;
   }
+  .story-frenet .story-intro {
+    position: relative;
+    max-width: none;
+    max-block-size: none;
+    gap: var(--spacing-1);
+    padding: var(--spacing-2) var(--spacing-3);
+  }
+  .story-frenet h1 {
+    font-size: clamp(1.25rem, 4vw, 2rem);
+  }
+  .story-frenet .story-prose {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-1) var(--spacing-3);
+  }
+  .story-frenet .story-lead {
+    width: 100%;
+    font-size: var(--font-size-sm);
+    line-height: 1.35;
+  }
+  .story-frenet .dictionary-explanation-full {
+    display: none;
+  }
+  .story-frenet details.dictionary-explanation-compact {
+    display: block;
+  }
+  .story-frenet details {
+    position: static;
+    font-size: var(--font-size-sm);
+  }
+  .story-frenet summary {
+    cursor: pointer;
+    font-weight: bold;
+  }
+  .story-frenet details > section {
+    position: absolute;
+    inset-inline-start: var(--spacing-2);
+    top: 100%;
+    z-index: 3;
+    width: min(30rem, calc(100% - 2 * var(--spacing-2)));
+    padding: var(--spacing-3);
+    background: var(--color-background-surface);
+    border: var(--border-width) solid var(--color-border);
+    box-shadow: var(--shadow-med);
+  }
+}
+@media (max-height: 42rem) {
+  .story:has(.story-frenet) .story-header {
+    display: contents;
+  }
+  .story:has(.story-frenet) .story-contents,
+  .story-frenet .story-lead {
+    display: none;
+  }
+  .story-frenet .frenet-guide {
+    display: block;
+  }
+  .story-frenet .story-intro {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    padding: var(--spacing-1) var(--spacing-2);
+  }
+  .story-frenet h1 {
+    font-size: 1.25rem;
+  }
+  .story-frenet .story-prose {
+    column-gap: var(--spacing-2);
+  }
+}
+.frenet .parameter-grid {
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
 }

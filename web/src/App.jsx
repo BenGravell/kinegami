@@ -39,16 +39,16 @@ class FigureBoundary extends Component {
 
 const frenetExplanations = [
   {
-    title: 'Station motion',
-    text: 'Start at 10 m/s. Each letter pairs a change in speed with a distance residual. For B, the car finishes 0.54 m farther along the road after five seconds than it would with constant acceleration to the same final speed.',
+    title: 'Station',
+    text: 'Start at 10 m/s. A holds that speed. Each letter pairs a speed change with a distance residual. For C, the car travels 1.39 m less in five seconds than it would under constant acceleration to the same final speed.',
   },
   {
-    title: 'Lateral motion',
-    text: 'Each number pairs a final sideways offset with a skew. Positive skew moves the car across earlier. Negative skew delays the shift. Compare 1 and 2 as they reach the same offset.',
+    title: 'Lateral',
+    text: 'A stays on the centerline. Each number pairs a final sideways offset with a skew. Positive skew moves the car across earlier. Negative skew delays the shift. Compare 1 and 2 as they reach the same offset.',
   },
   {
-    title: 'Combining the motions',
-    text: 'Choose a letter and a number on the curves or grids. The two quintics run independently on the same clock. Pairing their values every second gives the dots on both paths.',
+    title: 'Combine',
+    text: 'Select a landmark or drag anywhere in either grid. A marks (0, 0) in both. The dots pair the two independent quintics at one-second intervals.',
   },
 ];
 
@@ -338,7 +338,7 @@ export default function App() {
         </section>
       ) : (
         <section
-          className={`story-spread${dataset ? ' story-paths' : fitScene ? ' story-fit' : page === 'journey' ? ' story-road' : page === 'dictionary' ? ' story-dictionary' : ''}`}
+          className={`story-spread${dataset ? ' story-paths' : fitScene ? ' story-fit' : page === 'journey' ? ' story-road' : page === 'dictionary' ? ' story-dictionary' : page === 'frenet' ? ' story-frenet' : ''}`}
           aria-labelledby="chapter-title"
         >
           <header className="story-intro">
@@ -368,10 +368,21 @@ export default function App() {
               page !== 'journey' && (
                 <section className="story-prose" aria-label="Chapter prose" ref={prose}>
                   <p className="story-lead">{chapter.introduction}</p>
+                  {page === 'frenet' && (
+                    <details className="frenet-guide" name="frenet">
+                      <summary>Grid</summary>
+                      <section>
+                        <p>{chapter.introduction}</p>
+                      </section>
+                    </details>
+                  )}
                   {chapter.explanations?.map(({ title, text }) => (
                     <section className="dictionary-explanation" key={title}>
                       <p className="dictionary-explanation-full">{text}</p>
-                      <details className="dictionary-explanation-compact">
+                      <details
+                        className="dictionary-explanation-compact"
+                        name={page === 'frenet' ? 'frenet' : undefined}
+                      >
                         <summary>{title}</summary>
                         <section>
                           <p>{text}</p>
