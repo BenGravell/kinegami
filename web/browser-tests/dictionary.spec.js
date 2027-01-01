@@ -22,8 +22,8 @@ test('the dictionary samples five lateral offsets at 10 m/s', async ({ page }) =
   await expect(markers.first()).toBeHidden();
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect(markers.first()).toBeVisible();
-  await expect(markers.first()).toHaveAttribute('stroke', 'black');
-  await expect(markers.first()).toHaveCSS('fill', 'rgb(236, 66, 1)');
+  await expect(markers.first()).toHaveCSS('stroke', 'none');
+  await expect(markers.first()).toHaveCSS('fill', 'rgb(0, 0, 0)');
   await expect(markers.first()).not.toHaveAttribute('transform', 'translate(0 0) rotate(0)');
   const download = page.waitForEvent('download');
   await page.getByRole('link', { name: /Download models/ }).click();

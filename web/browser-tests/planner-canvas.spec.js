@@ -797,22 +797,41 @@ test('planner info icon matches the heading capital height and alignment', async
   }
 });
 
-test('center on ego is grey when ego lock is turned off', async ({ page }) => {
+test('center on ego highlights only when the camera is off center', async ({ page }) => {
   await page.goto('/#journey');
   const center = page.getByRole('button', { name: 'Center on ego', exact: true });
   const lock = page.getByRole('button', { name: 'Ego lock', exact: true });
+  const icon = center.locator('svg');
+  const appearance = (control) =>
+    control.evaluate((button) => {
+      const { backgroundColor, border, opacity } = getComputedStyle(button);
+      const { strokeWidth } = getComputedStyle(button.querySelector('svg'));
+      return { backgroundColor, border, opacity, strokeWidth };
+    });
   await expect(center).toBeDisabled();
-  await expect(center.locator('svg')).toHaveCSS('stroke-width', '2.75px');
+  const active = await appearance(lock);
+  const inactive = await appearance(page.getByRole('button', { name: 'Emergency mode' }));
+  const expectCentered = async () => {
+    await expect.poll(() => appearance(center)).toEqual(inactive);
+    await expect(icon).toHaveCSS('stroke', 'rgb(82, 82, 82)');
+  };
+  const expectOffCenter = async () => {
+    await expect.poll(() => appearance(center)).toEqual(active);
+    await expect(icon).toHaveCSS('stroke', 'rgb(196, 56, 0)');
+  };
+  await expectCentered();
   await lock.click();
   await expect(lock).toHaveAttribute('aria-pressed', 'false');
   await expect(center).toBeEnabled();
-  const inactiveColor = await lock.evaluate((button) => getComputedStyle(button).color);
-  await expect(center.locator('svg')).toHaveCSS('color', inactiveColor);
-  await expect(center.locator('svg')).toHaveCSS('stroke', inactiveColor);
-  await expect(center.locator('svg')).toHaveCSS('stroke-width', '1.5px');
+  await expectCentered();
+  await page.getByRole('button', { name: 'Show all Stockholm' }).click();
+  await expectOffCenter();
+  await lock.click();
+  await expect(lock).toHaveAttribute('aria-pressed', 'true');
+  await expectOffCenter();
   await center.click();
   await expect(center).toBeDisabled();
-  await expect(center.locator('svg')).toHaveCSS('stroke-width', '2.75px');
+  await expectCentered();
 });
 
 test('Stockholm reroutes from the car and keeps drag, wheel and follow separate from clicks', async ({

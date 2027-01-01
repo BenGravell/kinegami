@@ -1125,7 +1125,7 @@ footer a {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .story-actions > .story-next-prompt,
+  .story-actions > .story-next-prompt:not(:active),
   .mission-completion > .mission-completion-banner {
     animation: story-next-pulse 1.4s ease-in-out infinite;
   }
@@ -1935,6 +1935,7 @@ footer a {
   color: var(--color-text-secondary);
 }
 .highway-visibility .highway-visibility-toggle[aria-pressed='true'],
+.map-camera .map-center-button[data-centered='false'],
 .map-camera .highway-scene-button[aria-pressed='true'],
 .highway-scene-button[aria-expanded='true'] {
   border-color: var(--color-text-primary);
@@ -2213,11 +2214,13 @@ footer a {
 }
 
 .highway-scene-button[aria-expanded='true'] svg,
+.map-camera .map-center-button[data-centered='false'] svg,
 .map-camera .highway-scene-button[aria-pressed='true'] svg {
   stroke-width: 2.75;
 }
 
 .highway-scene-button[aria-expanded='false'],
+.map-camera .map-center-button[data-centered='true'],
 .map-camera .highway-scene-button[aria-pressed='false'],
 .map-camera .highway-scene-button:disabled {
   background: var(--color-background-muted);
@@ -2225,13 +2228,15 @@ footer a {
   border-color: var(--color-border);
 }
 
-/* Give enabled buttons a physical response while they are being pressed. */
+/* Translucent inset edges shade each button's own fill while pressed. */
 :is(button, .story-actions > a, .story-contents a):not(:disabled):not(
     [aria-disabled='true']
   ):active {
   box-shadow:
-    inset 0 var(--spacing-1) var(--spacing-1) var(--color-border),
-    inset 0 calc(-1 * var(--border-width)) var(--border-width) var(--color-background-surface);
+    inset 0 var(--spacing-1) var(--spacing-1)
+      color-mix(in srgb, var(--color-overlay) 50%, transparent),
+    inset 0 calc(-1 * var(--border-width)) var(--border-width)
+      color-mix(in srgb, var(--color-background-surface) 20%, transparent);
 }
 @media (prefers-reduced-motion: no-preference) {
   :is(button, .story-actions > a, .story-contents a):not(:disabled):not([aria-disabled='true']) {
@@ -2527,17 +2532,11 @@ footer a {
   inline-size: var(--spacing-10);
   block-size: var(--spacing-10);
 }
-.map-camera .map-center-button:not(:disabled):not([aria-disabled='true']) {
-  color: var(--color-text-secondary);
-  background: var(--color-background-muted);
-  border-color: var(--color-border);
+.map-camera .map-center-button:is(:disabled, [aria-disabled='true']) {
+  opacity: 1;
 }
-.map-camera .map-center-button:not(:disabled):not([aria-disabled='true']) svg {
-  stroke-width: 1.5;
-}
-.map-camera .map-center-button:is(:disabled, [aria-disabled='true']) svg {
-  stroke: var(--color-text-disabled);
-  stroke-width: 2.75;
+.map-camera .map-center-button[data-centered='false'] svg {
+  color: var(--color-story-action);
 }
 .map-camera .emergency-mode[aria-pressed='true'] {
   color: var(--color-background-surface);

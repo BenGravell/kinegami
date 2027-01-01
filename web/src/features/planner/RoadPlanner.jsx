@@ -566,6 +566,7 @@ export default function HighwayPlanner({ running, guideTitle, onCloseGuide }) {
             className="highway-scene-button map-center-button"
             label="Center on ego"
             icon={<LocateFixed size={18} />}
+            data-centered={controls.centered}
             isDisabled={controls.centered && controls.locked}
             onClick={controls.center}
           />

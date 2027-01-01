@@ -62,10 +62,7 @@ function MovingCandidates() {
           key={index}
           transform={`translate(${points[0][0]} ${points[0][1]}) rotate(${(headings[0] * 180) / Math.PI})`}
           d="M -0.6 -0.7 H 0 L 0.65 0 L 0 0.7 H -0.6 L 0.05 0 Z"
-          fill="var(--color-text-accent)"
-          stroke="black"
-          strokeLinejoin="round"
-          vectorEffect="non-scaling-stroke"
+          fill="black"
         />
       ))}
     </g>
