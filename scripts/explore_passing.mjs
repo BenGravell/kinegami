@@ -1,4 +1,8 @@
 // Straight-road sensitivity experiment. Run from repo root with Node 24.
+// Historical cubic planner experiment. Set KINEGAMI_CUBIC_ROOT to a checkout
+// before 04b1a42. Journey implements the later quintic planner.
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -66,7 +70,10 @@ registerHooks({
     return { format: 'module', shortCircuit: true, source: quintic.toString() + '\n' + source };
   },
 });
-const { stepHighway } = await import('../web/src/features/planner/roadPlanner.js');
+if (!process.env.KINEGAMI_CUBIC_ROOT)
+  throw new Error('Set KINEGAMI_CUBIC_ROOT to a Kinegami checkout at 04b1a42^ for the historical cubic planner.');
+const planner = (file) => pathToFileURL(resolve(process.env.KINEGAMI_CUBIC_ROOT, 'web/src/features/planner', file));
+const { stepHighway } = await import(planner('roadPlanner.js'));
 const bank = JSON.parse(readFileSync('data/models/continuous-speed-bank.json'));
 const gaps = [20, 25, 30, 35, 40, 45];
 for (const [mode, duration, deadline] of [

@@ -2,8 +2,8 @@
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { build } from 'esbuild';
-import { startMission, stepMission } from '../src/features/planner/mission.js';
-import { candidateCostColors } from '../src/features/planner/candidateCostColors.js';
+import { startMission, stepMission } from 'journey';
+import { candidateCostColors } from '../node_modules/journey/src/features/planner/candidateCostColors.js';
 const frames = [];
 for (const leg of [0, 4]) {
   let s = startMission(leg, 'stockholm');
@@ -33,7 +33,7 @@ import { flushSync } from 'react-dom';
 import { Theme } from '@astryxdesign/core/theme';
 import { themes, defaultThemeSlug } from './src/themes/instrument-theme';
 import './src/themes/astryx-themes';
-import CostSwarm from './src/features/planner/CostSwarm.jsx';
+import CostSwarm from './node_modules/journey/src/features/planner/CostSwarm.jsx';
 const root = createRoot(document.getElementById('root'));
 // Count grouped dots without reading pixels or forcing canvas rasterization.
 let dots = 0;

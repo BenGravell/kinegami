@@ -46,6 +46,9 @@ export default defineConfig(({ command }) => {
       storyCorpusAssets(command === 'build' ? new URL('../data/corpus/', import.meta.url) : null),
     ],
     resolve: { conditions: ['visgl:webgl-only', 'module', 'browser', 'development|production'] },
+    // Keep Journey's worker URLs and tile globs visible to Vite in development.
+    // Prebundle Pixi separately so its CommonJS dependencies get ESM interop.
+    optimizeDeps: { exclude: ['journey'], include: ['pixi.js'] },
     publicDir: false,
     server: {
       fs: {

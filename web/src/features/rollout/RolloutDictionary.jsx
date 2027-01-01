@@ -1,8 +1,6 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { trajectoryPose } from '../../visualization/trajectoryPose.js';
-import { learnedTrajectories } from '../planner/quinticPlanner.js';
-import { duration } from '../planner/quinticAxis.js';
-import { laneWidth } from '../planner/roadGeometry.js';
+import { duration, laneWidth, learnedTrajectories } from 'journey/motion';
 import DictionaryCoverage from './DictionaryCoverage.jsx';
 import dictionaries from './dictionaries.json';
 import report from './terminalCoverage.json';

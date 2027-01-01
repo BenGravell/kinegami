@@ -6,6 +6,21 @@ Kinegami (Kinematic Origami) follows recorded trajectories to see how cars drive
 
 Read the interactive data story at [https://bengravell.github.io/kinegami/](https://bengravell.github.io/kinegami/)
 
+## Journey simulator
+
+The [Journey simulator](https://github.com/BenGravell/journey) ships as a pinned npm dependency. The story uses `journey/motion` for trajectory figures and lazy-loads `journey/viewer` for the Stockholm chapter. The normal setup below includes the atlas. A sibling checkout is only needed to [rebuild map data](docs/stockholm-nvdb.md#rebuild).
+
+To upgrade, replace COMMIT with a full Journey commit SHA and run these commands from `web/`.
+
+```sh
+npm install --save-exact journey@https://codeload.github.com/BenGravell/journey/tar.gz/COMMIT
+npm test
+npm run build
+node scripts/check-journey-pages.mjs
+```
+
+The last check requires Playwright Chromium. Commit both npm manifests together. The [migration plan](docs/journey-extraction.md) records the current boundaries and remaining work.
+
 ## Run locally
 
 Install [mise](https://mise.jdx.dev/getting-started.html), then run setup from the repository root in PowerShell, Bash, or another supported shell:
@@ -85,7 +100,7 @@ Run `python -m scripts.export_position_fits` to rebuild `data/models/position-fi
 
 **Writing a Dictionary**, the cover and the Stockholm planner use the same skewed quintic generator. The dictionary stores 12 station offsets, each a pair of speed change and distance residual, plus three lateral skews. The chapter shows paths starting at 10 m/s with five lateral offsets spaced 2 m apart, alongside coverage on held-out drives. The planner also checks cruise, speed-limit and braking candidates against the road and traffic.
 
-The [road-relative terminal-state corpus](docs/data_sources.md#road-relative-terminal-state-corpus) supplies the training windows for `python -m scripts.learn_terminal`. The command fits eight dictionaries with 4 to 64 station offsets and eight independent dictionaries with 1 to 8 lateral skews. It writes the default with 12 offsets and 3 skews to `web/src/features/planner/terminalStates.json`. The chart compares eight pairings at a fixed 2 m position error limit using `web/src/features/rollout/terminalCoverage.json`. The [dictionaries and Python decoder](web/src/features/rollout/trajectory-dictionaries.zip) support any pairing.
+The [road-relative terminal-state corpus](docs/data_sources.md#road-relative-terminal-state-corpus) supplies the training windows for `python -m scripts.learn_terminal`. The command fits eight dictionaries with 4 to 64 station offsets and eight independent dictionaries with 1 to 8 lateral skews. It writes the default with 12 offsets and 3 skews to `web/src/features/rollout/terminalStates.json`. The chart compares eight pairings at a fixed 2 m position error limit using `web/src/features/rollout/terminalCoverage.json`. The [dictionaries and Python decoder](web/src/features/rollout/trajectory-dictionaries.zip) support any pairing.
 
 ## Offline action experiments
 

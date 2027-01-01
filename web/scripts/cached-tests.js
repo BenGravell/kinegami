@@ -1,6 +1,6 @@
 // Use esbuild for dependency discovery only. Node runs the original, isolated test files.
 import { createHash } from 'node:crypto';
-import { existsSync, globSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, globSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { run } from 'node:test';
 import { spec } from 'node:test/reporters';
@@ -54,14 +54,6 @@ async function fingerprints() {
       const inputs = [...files, ...(fixtures[test] ?? [])]
         .sort()
         .map((file) => [file, digest(file)]);
-      // The city test checks tile presence, not the contents of the images.
-      if (test === 'src/features/planner/city.test.js') {
-        inputs.push(
-          readdirSync('src/features/planner/atlas/city')
-            .filter((name) => name.endsWith('.webp'))
-            .sort(),
-        );
-      }
       const key = createHash('sha256')
         .update(JSON.stringify([common, inputs]))
         .digest('hex');

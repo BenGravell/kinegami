@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PIL import Image
 
-ATLAS = Path("web/src/features/planner/atlas")
+ATLAS = Path("../journey/src/features/planner/atlas")
 
 
 def combine(source, x, y):

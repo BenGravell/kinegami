@@ -1,8 +1,7 @@
-import dictionary from '../web/src/features/planner/terminalStates.json' with { type: 'json' };
-import { stepHighway } from '../web/src/features/planner/roadPlanner.js';
-import { startMission, stepMission } from '../web/src/features/planner/mission.js';
+import dictionary from '../web/node_modules/journey/src/features/planner/terminalStates.json' with { type: 'json' };
+import { stepHighway } from '../web/node_modules/journey/src/features/planner/roadPlanner.js';
+import { startMission, stepMission } from '../web/node_modules/journey/src/features/planner/mission.js';
 
-const model = { frames: 51, sample_rate_hz: 10 };
 if (process.argv.includes('--mission')) {
   let state = startMission(),
     emergencyStops = 0,
@@ -10,7 +9,7 @@ if (process.argv.includes('--mission')) {
     steps = 0;
   const start = performance.now();
   while (!state.complete && steps < 9000) {
-    state = stepMission(model, state, [], 'quintic');
+    state = stepMission(state);
     if (state.plan.best.emergency) emergencyStops++;
     if (state.collision) collisions++;
     steps++;
@@ -45,7 +44,7 @@ if (process.argv.includes('--mission')) {
         unsafe = 0,
         emergency = 0;
       for (let i = 1; i <= 80; i++) {
-        state = stepHighway(model, state, [], 'quintic');
+        state = stepHighway(state);
         const {
           ego,
           plan: { best },

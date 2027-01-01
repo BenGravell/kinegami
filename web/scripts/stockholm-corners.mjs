@@ -1,8 +1,8 @@
 import { writeFileSync } from 'node:fs';
-import { city } from '../src/features/planner/cityMap.js';
-import { radiusAt } from '../src/features/planner/streetProfiles.js';
-import { customRoute, streetWidth, worldPose } from '../src/features/planner/mission.js';
-import { junctionWidth, minimumInnerRadius } from '../src/features/planner/roadGeometry.js';
+import { city } from '../../../journey/src/features/planner/cityMap.js';
+import { radiusAt } from '../../../journey/src/features/planner/streetProfiles.js';
+import { customRoute, streetWidth, worldPose } from '../../../journey/src/features/planner/mission.js';
+import { junctionWidth, minimumInnerRadius } from '../../../journey/src/features/planner/roadGeometry.js';
 
 // Independent check of both polyline turning angles and the interpolated
 // heading used by the simulation. Two-sample links are straight chords.
@@ -93,6 +93,6 @@ const summary = {
 };
 console.log(summary);
 writeFileSync(
-  new URL('../src/features/planner/atlas/city/corners.json', import.meta.url),
+  new URL('../../../journey/src/features/planner/atlas/city/corners.json', import.meta.url),
   JSON.stringify({ summary, blocked, patches }) + '\n',
 );

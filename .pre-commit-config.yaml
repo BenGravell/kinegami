@@ -39,7 +39,7 @@ repos:
         language: system
         pass_filenames: false
         files: ^web/(src/.*\.(js|jsx|css|json|html)|scripts/cached-tests\.js|index\.html|vite\.config\.js|storyCorpusAssets\.js|package(-lock)?\.json|eslint\.config\.js|\.prettier.*)$
-        exclude: ^web/src/(themes/astryx-themes\.js|features/planner/atlas/city/(roads|nvdb|corners)\.json)$
+        exclude: ^web/src/themes/astryx-themes\.js$
       - id: pre-push
         name: Local checks
         entry: mise exec -- uv run --locked --extra dev --extra corpus --extra cluster python scripts/pre_push.py --cached --parallel-build

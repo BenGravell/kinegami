@@ -16,7 +16,7 @@ from rasterio.warp import transform
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / ".tools" / "nvdb"
 SERVICE = "https://api.trafikinfo.trafikverket.se/v2/data.json"
-ATLAS = ROOT / "web/src/features/planner/atlas/city"
+ATLAS = ROOT / "../journey/src/features/planner/atlas/city"
 
 
 def fetch(name, bounds):

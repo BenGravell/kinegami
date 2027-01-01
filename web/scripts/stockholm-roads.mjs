@@ -1,13 +1,15 @@
 // Regenerate the transparent road atlas after stockholm-corners.mjs.
 // Run from web/ with Playwright Chromium installed.
 import { mkdir, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
-import { roadLevels, roadTile } from '../src/features/planner/roadTiles.js';
+import { roadLevels, roadTile } from '../../../journey/src/features/planner/roadTiles.js';
 
-const output = new URL('../src/features/planner/atlas/', import.meta.url);
+const output = new URL('../../../journey/src/features/planner/atlas/', import.meta.url);
 await mkdir(new URL('roads/', output), { recursive: true });
-const server = await createServer({ server: { host: '127.0.0.1' } });
+const root = fileURLToPath(new URL('../../../journey/', import.meta.url));
+const server = await createServer({ root, server: { host: '127.0.0.1' } });
 await server.listen();
 let browser;
 try {

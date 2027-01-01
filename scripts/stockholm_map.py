@@ -30,7 +30,7 @@ from scripts.stockholm_areas import (
     polygon_pixels,
 )
 
-OUT = Path("web/src/features/planner/atlas")
+OUT = Path("../journey/src/features/planner/atlas")
 S = 3
 SIZE = 2304 * S
 ESA = "https://esa-worldcover-s2.s3.eu-central-1.amazonaws.com/rgbnir/2021/N59/ESA_WorldCover_10m_2021_v200_N59E018_S2RGBNIR.tif"

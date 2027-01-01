@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { axis, duration } from '../planner/quinticAxis.js';
-import dictionary from '../planner/terminalStates.json' with { type: 'json' };
+import { axis, dictionary, duration } from 'journey/motion';
 
 const speed = 10;
 function profile(station, pair, label) {

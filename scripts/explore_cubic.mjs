@@ -1,4 +1,8 @@
 // Run with Node 24 from repo root. Instrument proposal selection and retries in memory.
+// Historical cubic planner experiment. Set KINEGAMI_CUBIC_ROOT to a checkout
+// before 04b1a42. Journey implements the later quintic planner.
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 
@@ -61,8 +65,11 @@ registerHooks({
     };
   },
 });
-const { startMission, stepMission } = await import('../web/src/features/planner/mission.js');
-const { randomHighway, stepHighway } = await import('../web/src/features/planner/roadPlanner.js');
+if (!process.env.KINEGAMI_CUBIC_ROOT)
+  throw new Error('Set KINEGAMI_CUBIC_ROOT to a Kinegami checkout at 04b1a42^ for the historical cubic planner.');
+const planner = (file) => pathToFileURL(resolve(process.env.KINEGAMI_CUBIC_ROOT, 'web/src/features/planner', file));
+const { startMission, stepMission } = await import(planner('mission.js'));
+const { randomHighway, stepHighway } = await import(planner('roadPlanner.js'));
 const modes = {
   guarded: [[0, 4], pairs],
   targeted: [[0, 4], pairs],

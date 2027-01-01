@@ -297,7 +297,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corpus", type=Path, default=ROOT / "road-windows.parquet")
     parser.add_argument(
-        "--output", type=Path, default=Path("web/src/features/planner/terminalStates.json")
+        "--output", type=Path, default=Path("web/src/features/rollout/terminalStates.json")
     )
     parser.add_argument(
         "--coverage", type=Path, default=Path("web/src/features/rollout/terminalCoverage.json")

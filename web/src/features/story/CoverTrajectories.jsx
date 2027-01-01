@@ -6,9 +6,7 @@ import {
 } from '../../visualization/trajectoryDrawing.js';
 import { prepareCanvas } from '../../visualization/useSceneCanvas.js';
 import { useLayoutEffect, useRef } from 'react';
-import { frames, sampleRate } from '../planner/quinticPlanner.js';
-import { duration } from '../planner/quinticAxis.js';
-import { cityRoadBorder } from '../planner/streetProfiles.js';
+import { duration, frames, sampleRate } from 'journey/motion';
 import {
   carBodyCenter,
   carLength,
@@ -17,6 +15,8 @@ import {
 } from '../../visualization/carGeometry.js';
 import { ease } from '../../visualization/trajectoryPose.js';
 import { blendCandidates, makeCandidates, makeCoverRoad, planCoverPath } from './coverRoad.js';
+
+const cityRoadBorder = { color: '#a6a6a6', width: 0.275 };
 
 const width = 960;
 const height = 1040;

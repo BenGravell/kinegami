@@ -45,7 +45,7 @@ AV2 is licensed [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/
 
 ## Road-relative terminal-state corpus
 
-This optional training artifact uses the full AV2 Motion Forecasting **train** split. It is separate from the ego-only viewer release. The browser uses the fitted dictionary at `web/src/features/planner/terminalStates.json` and the held-out coverage counts at `web/src/features/rollout/terminalCoverage.json`.
+This optional training artifact uses the full AV2 Motion Forecasting **train** split. It is separate from the ego-only viewer release. The browser uses Journey’s pinned copy of the fitted dictionary exported to `web/src/features/rollout/terminalStates.json` and the held-out coverage counts at `web/src/features/rollout/terminalCoverage.json`.
 
 **Refit from a local copy** with `python -m scripts.learn_terminal`. The only required input is `data/terminal/road-windows.parquet`. The optional `mise run terminal-corpus` task checks both local files against `scripts/terminal-release.json`. On a cache miss it requires the corresponding assets on GitHub under `terminal-v1`. Normal builds never run this task.
 

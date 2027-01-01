@@ -103,7 +103,7 @@ class TerminalTests(unittest.TestCase):
         rollout = features / "rollout"
         chart = json.loads((rollout / "terminalCoverage.json").read_text())
         dictionaries = json.loads((rollout / "dictionaries.json").read_text())
-        planner = json.loads((features / "planner/terminalStates.json").read_text())
+        planner = json.loads((rollout / "terminalStates.json").read_text())
         self.assertEqual(chart["threshold_m"], 2)
         with ZipFile(rollout / "trajectory-dictionaries.zip") as archive:
             schema = json.loads(archive.read("schema.json"))

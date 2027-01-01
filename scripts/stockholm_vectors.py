@@ -6,7 +6,7 @@ from pathlib import Path
 
 from shapely import LineString, Polygon, box
 
-ROOT = Path("web/src/features/planner/atlas/detail")
+ROOT = Path("../journey/src/features/planner/atlas/detail")
 
 
 class VectorTile:

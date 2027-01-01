@@ -15,7 +15,7 @@ import FitSceneIntro from './features/fit/FitSceneIntro.jsx';
 
 const CorpusExplorer = lazy(() => import('./features/corpus/CorpusExplorer.jsx'));
 const RolloutDictionary = lazy(() => import('./features/rollout/RolloutDictionary.jsx'));
-const HighwayPlanner = lazy(() => import('./features/planner/RoadPlanner.jsx'));
+const HighwayPlanner = lazy(() => import('journey/viewer'));
 
 class FigureBoundary extends Component {
   state = { failed: false };

@@ -22,7 +22,7 @@ NVDB Bredd is a roadway width, sometimes a minimum or a design value. It can inc
 
 ## Rebuild
 
-Use the project dev dependencies. The committed roads.json contains OSM widths. If regenerating that file, first run the existing city builder with the original Stockholm extract.
+Only map maintainers need a sibling Journey checkout at `../journey`. These rebuild commands write into that checkout. Install its npm dependencies first. Use the Kinegami project dev dependencies for the Python steps. The committed roads.json contains OSM widths. If regenerating that file, first run the existing city builder with the original Stockholm extract.
 
 ```sh
 python -m scripts.stockholm_city .tools/city.osm.pbf --roads-only

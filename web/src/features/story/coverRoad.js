@@ -1,6 +1,10 @@
-import { frenetEndpoint, projectStart, referenceLine } from '../planner/frenetReference.js';
-import { axis } from '../planner/quinticAxis.js';
-import { learnedTrajectories } from '../planner/quinticPlanner.js';
+import {
+  axis,
+  frenetEndpoint,
+  learnedTrajectories,
+  projectStart,
+  referenceLine,
+} from 'journey/motion';
 import { mix } from '../../visualization/trajectoryPose.js';
 
 // Keep the learned terminal states and lateral timing stable as the road bends.
