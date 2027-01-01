@@ -797,7 +797,9 @@ test('planner info icon matches the heading capital height and alignment', async
   }
 });
 
-test('center on ego highlights only when the camera is off center', async ({ page }) => {
+test('center on ego shows a bold target when centered and an orange crosshair otherwise', async ({
+  page,
+}) => {
   await page.goto('/#journey');
   const center = page.getByRole('button', { name: 'Center on ego', exact: true });
   const lock = page.getByRole('button', { name: 'Ego lock', exact: true });
@@ -810,13 +812,16 @@ test('center on ego highlights only when the camera is off center', async ({ pag
     });
   await expect(center).toBeDisabled();
   const active = await appearance(lock);
+  const activeStroke = await lock.locator('svg').evaluate((svg) => getComputedStyle(svg).stroke);
   const inactive = await appearance(page.getByRole('button', { name: 'Emergency mode' }));
   const expectCentered = async () => {
-    await expect.poll(() => appearance(center)).toEqual(inactive);
-    await expect(icon).toHaveCSS('stroke', 'rgb(82, 82, 82)');
+    await expect.poll(() => appearance(center)).toEqual(active);
+    await expect(icon).toHaveClass(/lucide-locate-fixed/);
+    await expect(icon).toHaveCSS('stroke', activeStroke);
   };
   const expectOffCenter = async () => {
-    await expect.poll(() => appearance(center)).toEqual(active);
+    await expect.poll(() => appearance(center)).toEqual(inactive);
+    await expect(icon).toHaveClass(/lucide-crosshair/);
     await expect(icon).toHaveCSS('stroke', 'rgb(196, 56, 0)');
   };
   await expectCentered();

@@ -1946,7 +1946,7 @@ footer a {
   color: var(--color-text-secondary);
 }
 .highway-visibility .highway-visibility-toggle[aria-pressed='true'],
-.map-camera .map-center-button[data-centered='false'],
+.map-camera .map-center-button[data-centered='true'],
 .map-camera .highway-scene-button[aria-pressed='true'],
 .highway-scene-button[aria-expanded='true'] {
   border-color: var(--color-text-primary);
@@ -2227,15 +2227,15 @@ footer a {
 }
 
 .highway-scene-button[aria-expanded='true'] svg,
-.map-camera .map-center-button[data-centered='false'] svg,
+.map-camera .map-center-button[data-centered='true'] svg,
 .map-camera .highway-scene-button[aria-pressed='true'] svg {
   stroke-width: 2.75;
 }
 
 .highway-scene-button[aria-expanded='false'],
-.map-camera .map-center-button[data-centered='true'],
+.map-camera .map-center-button[data-centered='false'],
 .map-camera .highway-scene-button[aria-pressed='false'],
-.map-camera .highway-scene-button:disabled {
+.map-camera .highway-scene-button:disabled:not(.map-center-button) {
   background: var(--color-background-muted);
   color: var(--color-text-secondary);
   border-color: var(--color-border);

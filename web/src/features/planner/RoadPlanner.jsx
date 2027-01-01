@@ -5,6 +5,7 @@ import { IconButton } from '@astryxdesign/core/IconButton';
 import { ToggleButton, ToggleButtonGroup } from '@astryxdesign/core/ToggleButton';
 import {
   ChartColumn,
+  Crosshair,
   Goal,
   LocateFixed,
   Lock,
@@ -565,7 +566,7 @@ export default function HighwayPlanner({ running, guideTitle, onCloseGuide }) {
           <IconButton
             className="highway-scene-button map-center-button"
             label="Center on ego"
-            icon={<LocateFixed size={18} />}
+            icon={controls.centered ? <LocateFixed size={18} /> : <Crosshair size={18} />}
             data-centered={controls.centered}
             isDisabled={controls.centered && controls.locked}
             onClick={controls.center}
