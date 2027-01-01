@@ -5,6 +5,7 @@ import { TopNav, TopNavItem } from '@astryxdesign/core/TopNav';
 import { ArrowLeft, ArrowRight, Info, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import ActionRepresentationFigure from './features/story/ActionRepresentationFigure.jsx';
+import FrenetFigure from './features/story/FrenetFigure.jsx';
 import TrajectoryFigure from './features/fit/TrajectoryFigure.jsx';
 import CoverTrajectories from './features/story/CoverTrajectories.jsx';
 import useStoryCorpus from './features/corpus/useStoryCorpus.js';
@@ -35,6 +36,21 @@ class FigureBoundary extends Component {
     return this.props.children;
   }
 }
+
+const frenetExplanations = [
+  {
+    title: 'Station motion',
+    text: 'Start at 10 m/s. Each letter pairs a change in speed with a distance residual. For B, the car finishes 0.54 m farther along the road after five seconds than it would with constant acceleration to the same final speed.',
+  },
+  {
+    title: 'Lateral motion',
+    text: 'Each number pairs a final sideways offset with a skew. Positive skew moves the car across earlier. Negative skew delays the shift. Compare 1 and 2 as they reach the same offset.',
+  },
+  {
+    title: 'Combining the motions',
+    text: 'Choose a letter and a number on the curves or grids. The two quintics run independently on the same clock. Pairing their values every second gives the dots on both paths.',
+  },
+];
 
 const dictionaryExplanations = [
   {
@@ -82,7 +98,16 @@ const chapters = [
     scenes: trajectoryBeats,
   },
   {
+    id: 'frenet',
+    label: 'Frenet coordinates',
+    title: 'Adapting to the Road',
+    introduction:
+      'Imagine straightening the S-bend. Station s measures distance along the centerline. Lateral offset d measures distance perpendicular to it, positive to the left.',
+    explanations: frenetExplanations,
+  },
+  {
     id: 'dictionary',
+    explanations: dictionaryExplanations,
     label: 'Motion planning',
     title: 'Writing a Dictionary',
     introduction:
@@ -343,18 +368,17 @@ export default function App() {
               page !== 'journey' && (
                 <section className="story-prose" aria-label="Chapter prose" ref={prose}>
                   <p className="story-lead">{chapter.introduction}</p>
-                  {page === 'dictionary' &&
-                    dictionaryExplanations.map(({ title, text }) => (
-                      <section className="dictionary-explanation" key={title}>
-                        <p className="dictionary-explanation-full">{text}</p>
-                        <details className="dictionary-explanation-compact">
-                          <summary>{title}</summary>
-                          <section>
-                            <p>{text}</p>
-                          </section>
-                        </details>
-                      </section>
-                    ))}
+                  {chapter.explanations?.map(({ title, text }) => (
+                    <section className="dictionary-explanation" key={title}>
+                      <p className="dictionary-explanation-full">{text}</p>
+                      <details className="dictionary-explanation-compact">
+                        <summary>{title}</summary>
+                        <section>
+                          <p>{text}</p>
+                        </section>
+                      </details>
+                    </section>
+                  ))}
                 </section>
               )
             )}
@@ -373,6 +397,7 @@ export default function App() {
                   />
                 )}
                 {fitScene && <TrajectoryFigure scene={fitScene} />}
+                {page === 'frenet' && <FrenetFigure />}
                 {page === 'dictionary' && <RolloutDictionary />}
                 {page === 'journey' && (
                   <HighwayPlanner

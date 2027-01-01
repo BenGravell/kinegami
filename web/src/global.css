@@ -2570,3 +2570,54 @@ footer a {
   color: var(--color-text-secondary);
   border-color: var(--color-border);
 }
+.frenet {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: space-evenly;
+  min-height: 100%;
+  margin: 0;
+}
+.frenet svg {
+  width: 100%;
+  fill: var(--color-text-primary);
+  font-size: 0.84rem;
+}
+.frenet .plot-rule {
+  stroke: var(--color-border);
+  opacity: 0.36;
+}
+.frenet [role='button'] {
+  cursor: pointer;
+  color: var(--color-fit-linear);
+}
+.frenet [aria-pressed='true'] {
+  color: var(--color-story-action);
+}
+.frenet [role='button']:focus-visible circle:last-of-type {
+  stroke: var(--color-text-primary);
+  stroke-width: 3;
+}
+@container (max-width: 35rem) {
+  .frenet {
+    grid-template-columns: 1fr;
+  }
+}
+@container (width > 35rem) {
+  .frenet {
+    height: 100%;
+    grid-template-rows: repeat(3, minmax(11rem, 1fr));
+  }
+  .frenet svg {
+    height: 100%;
+    min-height: 0;
+  }
+}
+.story-spread:has(.frenet) .story-prose {
+  overflow-y: auto;
+}
+@media (max-width: 57rem), (max-height: 42rem), (max-width: 65rem) and (max-height: 48rem) {
+  .story-spread:has(.frenet) .story-prose {
+    overflow: visible;
+    gap: var(--spacing-1);
+  }
+}

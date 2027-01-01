@@ -108,7 +108,7 @@ test('move from position samples through the three fits in one chapter', async (
       await expect(path).toHaveCSS('color', ink);
     }
     await expect(page.getByText(/the same 8 numbers as the position samples/)).toBeVisible();
-    await expect(page.locator('.story-next')).toHaveAttribute('href', '#dictionary');
+    await expect(page.locator('.story-next')).toHaveAttribute('href', '#frenet');
     await page.locator('.story-previous').click();
     await expect(page).toHaveURL(/#trajectory\/degree-21$/);
     await page.locator('.story-previous').click();
