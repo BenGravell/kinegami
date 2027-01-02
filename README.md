@@ -23,7 +23,7 @@ npm run build
 node scripts/check-journey-pages.mjs
 ```
 
-The last check requires Playwright Chromium. Commit both npm manifests together. The [migration plan](docs/journey-extraction.md) records the current boundaries and remaining work.
+The last check requires Playwright Chromium. Commit both npm manifests together. Journey's [migration plan](https://github.com/BenGravell/journey/blob/main/docs/migration.md) records the current boundaries and remaining work.
 
 ## Run locally
 
