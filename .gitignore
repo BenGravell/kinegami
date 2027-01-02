@@ -2,6 +2,7 @@
 !/data/models/
 **/__pycache__/
 web/node_modules/
+web/.env.local
 web/dist/
 web/test-results/
 web/viewer-assets/

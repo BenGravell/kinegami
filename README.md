@@ -10,6 +10,10 @@ Read the interactive data story at [https://bengravell.github.io/kinegami/](http
 
 The [Journey simulator](https://github.com/BenGravell/journey) ships as a pinned npm dependency. The story uses `journey/motion` for trajectory figures and lazy-loads `journey/viewer` for the Stockholm chapter. The normal setup below includes the atlas. Journey owns the [optional map rebuild tools](https://github.com/BenGravell/journey/blob/main/docs/stockholm-nvdb.md#rebuild). No sibling checkout is needed.
 
+To preview local changes, check out Journey next to Kinegami and set `JOURNEY_LOCAL=1` in `web/.env.local`. Restart Vite or rebuild the story. This overrides the viewer, stylesheet and motion imports for local Vite runs. Remove the setting to test the pinned version again. The lockfile and Pages deployment stay on the pinned version.
+
+From `web/`, run `node scripts/profile-journey.mjs` after building to measure planner time and gaps between canvas redraws. Add `--all` to enable all trajectory layers and the smoothed reference. Pass the published story URL as an argument to measure the deployed version. Set `PLAYWRIGHT_CHANNEL=msedge` to use Edge. Compare results with the same renderer.
+
 To upgrade, replace COMMIT with a full Journey commit SHA and run these commands from `web/`.
 
 ```sh

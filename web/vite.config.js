@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { defineConfig, searchForWorkspaceRoot } from 'vite';
+import { defineConfig, loadEnv, searchForWorkspaceRoot } from 'vite';
 import react from '@vitejs/plugin-react';
 import { storyCorpusAssets } from './storyCorpusAssets.js';
 
@@ -36,7 +36,21 @@ const nonBlockingStyles = {
   },
 };
 
-export default defineConfig(({ command }) => {
+export default defineConfig(({ command, mode }) => {
+  // Opt in for cross-repo profiling. CI and normal installs use the locked archive.
+  const local = loadEnv(mode, process.cwd(), 'JOURNEY_').JOURNEY_LOCAL === '1';
+  const journey = new URL('../../journey/', import.meta.url);
+  const manifest = local
+    ? JSON.parse(readFileSync(new URL('package.json', journey), 'utf8'))
+    : null;
+  const alias = manifest
+    ? Object.entries(manifest.exports)
+        .filter(([name]) => name.startsWith('./'))
+        .map(([name, path]) => ({
+          find: 'journey' + name.slice(1),
+          replacement: fileURLToPath(new URL(path, journey)),
+        }))
+    : [];
   return {
     base: './',
     plugins: [
@@ -45,7 +59,11 @@ export default defineConfig(({ command }) => {
       serviceWorker,
       storyCorpusAssets(command === 'build' ? new URL('../data/corpus/', import.meta.url) : null),
     ],
-    resolve: { conditions: ['visgl:webgl-only', 'module', 'browser', 'development|production'] },
+    resolve: {
+      alias,
+      dedupe: manifest ? Object.keys(manifest.dependencies) : [],
+      conditions: ['visgl:webgl-only', 'module', 'browser', 'development|production'],
+    },
     // Keep Journey's worker URLs and tile globs visible to Vite in development.
     // Prebundle Pixi separately so its CommonJS dependencies get ESM interop.
     optimizeDeps: { exclude: ['journey'], include: ['pixi.js'] },
@@ -54,6 +72,7 @@ export default defineConfig(({ command }) => {
       fs: {
         allow: [
           searchForWorkspaceRoot(process.cwd()),
+          ...(local ? [fileURLToPath(journey)] : []),
           fileURLToPath(new URL('../assets/fonts', import.meta.url)),
         ],
       },
